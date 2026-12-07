@@ -4009,7 +4009,8 @@ export default function App() {
       {/* ===== SWAP MODAL ===== */}
       {/* ===== PLAN SCREEN OVERLAY ===== */}
       {planScreen && (() => {
-        const allEx = getAllExercises();
+        // одно упражнение - одна строка (lvUnique, src/features/liveedit.jsx)
+        const allEx = typeof lvUnique === "function" ? lvUnique(getAllExercises()) : getAllExercises();
         const isEditing = planScreen && planScreen.editing;
         const editingId = isEditing ? planScreen.editing : null;
         const COLORS = ["#ff6b35","#00d4aa","#c084fc","#4488ff","#f7c948","#ff4d88","#44ddaa","#ff8844"];
@@ -4097,9 +4098,11 @@ export default function App() {
                       <span style={{ fontSize: 9, color: "var(--tx-444)" }}>{exList.length}</span>
                     </div>
                     {exList.map(ex => {
-                      const selected = builderExercises.some(e => e.id === ex.id);
+                      // уже выбрано то же упражнение под другим id (старая тренировка) - строка отмечена, нажатие его убирает
+                      const picked = builderExercises.find(e => e.id === ex.id || (typeof lvKeyOf === "function" && lvKeyOf(e.name) === lvKeyOf(ex.name)));
+                      const selected = !!picked;
                       return (
-                        <div key={ex.id} onClick={() => toggleBuilderExercise(ex)}
+                        <div key={ex.id} onClick={() => toggleBuilderExercise(picked || ex)}
                           style={{ display: "flex", alignItems: "center", gap: 10, background: selected ? `${builderColor}12` : "var(--bg-0f0f12)", border: `1px solid ${selected ? builderColor + "60" : "var(--bd-1a1a22)"}`, borderRadius: 8, padding: "10px 12px", marginBottom: 5, cursor: "pointer" }}>
                           <div style={{ width: 16, height: 16, borderRadius: 4, border: `1px solid ${selected ? builderColor : "var(--bd-333)"}`, background: selected ? builderColor : "none", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                             {selected && <span style={{ fontSize: 10, color: "#000", fontWeight: 700 }}>v</span>}
@@ -4241,11 +4244,11 @@ export default function App() {
       )}
 
       {addExModal && (() => {
-        const all = getAllExercises();
+        // одно упражнение - одна строка (lvUnique: в пуле есть копии под разными id), src/features/liveedit.jsx
+        const all = typeof lvUnique === "function" ? lvUnique(getAllExercises()) : getAllExercises();
         // занято и то упражнение, что стоит в слоте заменой (lvBusy, src/features/liveedit.jsx): иначе два слота писали бы подходы в одно место
-        const inSession = typeof lvBusy === "function"
-          ? Object.keys(lvBusy(data, sessionKey, (getWorkout(activeDay) || PROGRAM.push).exercises || []))
-          : getSessionExercises().map(e => e.id);
+        const busyMap = typeof lvBusy === "function" ? lvBusy(data, sessionKey, (getWorkout(activeDay) || PROGRAM.push).exercises || []) : null;
+        const inSession = busyMap ? Object.keys(busyMap) : getSessionExercises().map(e => e.id);
         const q = addExSearch.trim().toLowerCase();
         const filtered = q
           ? all.filter(e => e.name.toLowerCase().includes(q) || (e._group || "").toLowerCase().includes(q))
@@ -4272,7 +4275,7 @@ export default function App() {
                     <span style={{ color: "var(--tx-555)" }}>{list.length}</span>
                   </div>
                   {list.map(ex => {
-                    const already = inSession.indexOf(ex.id) >= 0;
+                    const already = busyMap && typeof lvIsBusy === "function" ? lvIsBusy(busyMap, ex) : inSession.indexOf(ex.id) >= 0;
                     return (
                       <div key={ex.id} onClick={() => { if (!already) { addExerciseToSession(ex); setAddExModal(false); } }}
                         style={{ display: "flex", alignItems: "center", gap: 10, background: already ? "var(--bg-0a0a0c)" : "var(--bg-0f0f12)", border: `1px solid ${already ? "var(--bd-161620)" : "var(--bd-1a1a22)"}`, borderRadius: 10, padding: "12px 14px", marginBottom: 6, cursor: already ? "default" : "pointer", opacity: already ? 0.45 : 1 }}>

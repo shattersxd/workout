@@ -2754,9 +2754,10 @@ test('Service worker is a real file, registered by URL (blob workers are rejecte
 test('sw.js precaches the page and every vendor file, all of which exist', () => {
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const list = JSON.parse(sw.match(/const PRECACHE = (\[[\s\S]*?\]);/)[1]);
-  assert(list.includes('index.html') && list.includes('./'), 'page must be precached');
+  assert(list.includes('index.html'), 'page must be precached');
+  assertNot(list.includes('./'), 'the page has ONE cached copy (index.html): a second copy under "./" was never refreshed and opened weeks-old code');
   VENDOR.forEach(f => assert(list.includes('vendor/' + f), f + ' not precached - first offline start would fail'));
-  list.filter(u => u !== './').forEach(u => assert(fs.existsSync(path.join(ROOT, u)), 'precache entry does not exist: ' + u + ' (addAll would reject and the worker never installs)'));
+  list.forEach(u => assert(fs.existsSync(path.join(ROOT, u)), 'precache entry does not exist: ' + u + ' (addAll would reject and the worker never installs)'));
   assert(/const CACHE = "sila-v\d+"/.test(sw), 'cache name missing');
   info('Precache list complete and every entry exists');
 });
@@ -2766,14 +2767,14 @@ function runSw(store, fetchImpl, file, cacheKeys) {
   let code = fs.readFileSync(path.join(ROOT, file || 'sw.js'), 'utf8').replace('const NETWORK_WAIT_MS = 3000', 'const NETWORK_WAIT_MS = 40');
   const handlers = {};
   const key = r => (typeof r === 'string' ? (r === 'index.html' ? 'https://x.test/index.html' : r) : r.url);
-  const self_ = { location: { origin: 'https://x.test' }, addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting: () => Promise.resolve(), clients: { claim: () => Promise.resolve() } };
+  const self_ = { location: { origin: 'https://x.test', pathname: '/sw.js' }, addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting: () => Promise.resolve(), clients: { claim: () => Promise.resolve() } };
   const caches = {
-    open: async () => ({ addAll: async () => {}, put: async (r, res) => { store.set(key(r), res); } }),
+    open: async () => ({ addAll: async () => {}, put: async (r, res) => { store.set(key(r), res); }, delete: async r => { store.entriesDeleted = (store.entriesDeleted || []).concat(r); return store.delete(key(r)); } }),
     match: async r => store.get(key(r)),
     keys: async () => cacheKeys || ['sila-v5', 'sila-v6', 'sila-beta-v1'], delete: async k => { store.deleted = (store.deleted || []).concat(k); return true; },
   };
   class Response { constructor(body, o) { this.body = body; this.ok = !(o && o.ok === false); } clone() { return this; } static error() { const r = new Response('ERR', { ok: false }); r.isError = true; return r; } }
-  class Request { constructor(u) { this.url = u; } }
+  class Request { constructor(u, o) { this.url = u; this.cache = o && o.cache; } }
   new Function('self', 'caches', 'fetch', 'Response', 'Request', code)(self_, caches, fetchImpl, Response, Request);
   const get = async url => { let p; handlers.fetch({ request: { method: 'GET', url }, respondWith: x => { p = x; } }); return p; };
   return { handlers, get, Response, self_, caches };
@@ -2815,6 +2816,43 @@ testAsync('sw.js behaviour: vendor cache-first, page network-first with a cache 
   sw.handlers.fetch({ request: { method: 'GET', url: 'https://other.test/a.js' }, respondWith: () => { called = true; } });
   assert(!called, 'POST and cross-origin requests must pass through untouched');
   info('Cache-first vendor, network-first page, offline and slow-network fallbacks');
+});
+
+// Было на телефоне: при медленной сети открывался интерфейс многонедельной давности. Копия страницы лежала под
+// адресом запроса, а запасная выбиралась без учёта параметров - и находилась копия "./" со дня установки воркера.
+testAsync('sw.js keeps ONE copy of the page: whatever address opened it, a slow network gets the latest page', async () => {
+  const store = new Map();
+  let mode = 'ok', n = 0, lastReq = null;
+  const fetchImpl = req => {
+    lastReq = req;
+    if (mode === 'hang') return new Promise(() => {});
+    n++;
+    return Promise.resolve(new sw.Response('BUILD-' + n));
+  };
+  const sw = runSw(store, fetchImpl);
+  store.set('./', new sw.Response('INSTALL-DAY-COPY'));   // копия от прежнего воркера
+  store.set('https://x.test/index.html', new sw.Response('INSTALL-DAY-COPY'));
+  // приложение открывают по разным адресам; каждый ответ сети становится единственной копией
+  for (const u of ['https://x.test/', 'https://x.test/?source=home', 'https://x.test/index.html']) {
+    mode = 'ok';
+    const r = await sw.get(u);
+    assert(r.body === 'BUILD-' + n && store.get('https://x.test/index.html').body === 'BUILD-' + n, u + ': the fresh page must become the one cached copy');
+    assert(lastReq.cache === 'no-cache', 'the page must bypass the HTTP cache (GitHub Pages: max-age=600), got ' + lastReq.cache);
+  }
+  for (const u of ['https://x.test/', 'https://x.test/?source=home', 'https://x.test/index.html?x=1']) {
+    mode = 'hang';
+    const r = await sw.get(u);
+    assert(r.body === 'BUILD-3', u + ' on a slow network must open the latest page, got ' + r.body);
+  }
+  // страница во вложенной папке (beta/ до установки своего воркера) копию основной не перезаписывает
+  mode = 'ok';
+  await sw.get('https://x.test/beta/');
+  assert(store.get('https://x.test/index.html').body === 'BUILD-3', 'a page from beta/ must not overwrite the main page copy');
+  // version.txt идёт мимо воркера: иначе без сети страница получила бы вместо номера сборки копию страницы
+  let called = false;
+  sw.handlers.fetch({ request: { method: 'GET', url: 'https://x.test/version.txt?t=1' }, respondWith: () => { called = true; } });
+  assert(!called, 'version.txt must go straight to the network');
+  info('One page copy for "/", "?..." and "index.html"; slow network opens the latest one; version.txt bypasses the worker');
 });
 
 testAsync('sw.js activate deletes old caches (the inline sila-v5 worker)', async () => {
@@ -4106,6 +4144,63 @@ test('--check covers beta, and the default build writes all three files', () => 
   assert(b.includes('BETA_OUT') && b.includes('BETA_SW_OUT') && b.includes('build(beta=True)'), 'build.py must build the test version');
   assert(b.includes('def replace_once'), 'beta substitutions must fail loudly when they miss');
   info('build.py builds and checks index.html, beta/index.html, beta/sw.js');
+});
+
+// iOS держит открытое приложение в памяти днями: после деплоя при возврате видна старая страница со старым кодом
+testAsync('A page left open before a deploy reloads itself on return, but never mid-workout, mid-rest or while typing', async () => {
+  [['index.html', 'version.txt', 'ppl_tracker_v4', 'sila_timer'], ['beta/index.html', 'beta/version.txt', 'ppl_tracker_beta', 'sila_timer_beta']].forEach(([pg, ver, dk, tk]) => {
+    const page = fs.readFileSync(path.join(ROOT, pg), 'utf8');
+    const id = (page.match(/var APP_BUILD = '([0-9a-f]{12})';/) || [])[1];
+    assert(id && fs.readFileSync(path.join(ROOT, ver), 'utf8').trim() === id, ver + ' must hold the build id of ' + pg + ', got ' + id);
+    assert(page.includes("var UPDATE_DATA_KEY = '" + dk + "'") && page.includes("var UPDATE_TIMER_KEY = '" + tk + "'"), pg + ' must look at its own workout and timer keys');
+    assertNot(page.includes('__APP_BUILD__'), pg + ': build id placeholder left in the page');
+  });
+  assert(fs.readFileSync(path.join(ROOT, 'version.txt'), 'utf8').trim() !== fs.readFileSync(path.join(ROOT, 'beta', 'version.txt'), 'utf8').trim(), 'beta and main version have different build ids');
+  const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const code = page.slice(page.indexOf("var APP_BUILD = '"), page.indexOf('window.onerror'));
+  assert(page.indexOf('watchForUpdate();') > page.indexOf("register('sw.js')"), 'the page must start watching for updates after it starts');
+  const BUILD = (page.match(/var APP_BUILD = '([0-9a-f]{12})';/) || [])[1];
+  const OTHER = 'abcdefabcdef';
+  const pad = x => ('0' + x).slice(-2);
+  const d = new Date(), today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  async function run(o) {
+    const ls = Object.assign({}, o.ls || {}), ss = Object.assign({}, o.ss || {});
+    let reloads = 0, fetches = 0, listener = null, clock = Date.now();
+    const doc = { visibilityState: o.hidden ? 'hidden' : 'visible', activeElement: o.focus ? { tagName: o.focus } : { tagName: 'BODY' }, addEventListener: (t, f) => { if (t === 'visibilitychange') listener = f; } };
+    const win = { fetch: true };
+    const fetchFn = async () => { fetches++; return { ok: true, text: async () => (o.remote || OTHER) + '\n' }; };
+    const api = new Function('document', 'window', 'fetch', 'localStorage', 'sessionStorage', 'location', 'Date', code + '; return { watchForUpdate: watchForUpdate };')(
+      doc, win, fetchFn,
+      { getItem: k => (k in ls ? ls[k] : null) }, { getItem: k => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); } },
+      { reload: () => { reloads++; } },
+      Object.assign(function (x) { return x === undefined ? new d.constructor() : new d.constructor(x); }, { now: () => clock })
+    );
+    api.watchForUpdate();
+    clock += o.later === undefined ? 61000 : o.later;
+    for (let i = 0; i < (o.returns || 1); i++) { listener(); await new Promise(r => setTimeout(r, 5)); }
+    return { reloads, fetches, ss };
+  }
+  let r = await run({});
+  assert(r.fetches === 1 && r.reloads === 1, 'new version on the server -> reload on return, got ' + JSON.stringify(r));
+  r = await run({ remote: BUILD });
+  assert(r.fetches === 1 && r.reloads === 0, 'same version -> nothing happens');
+  r = await run({ later: 1000 });
+  assert(r.fetches === 0, 'no check right after the page opened (once a minute at most)');
+  r = await run({ hidden: true });
+  assert(r.fetches === 0, 'no check while the app is hidden');
+  r = await run({ focus: 'INPUT' });
+  assert(r.reloads === 0, 'never reload while a weight is being typed');
+  r = await run({ ls: { sila_timer: JSON.stringify({ total: 120, endsAt: Date.now() + 60000 + 90000 }) } });
+  assert(r.reloads === 0, 'never reload during a rest (the main version does not restore it after a reload)');
+  r = await run({ ls: { sila_timer: JSON.stringify({ total: 120, endsAt: Date.now() - 5000 }) } });
+  assert(r.reloads === 1, 'a finished rest does not block the update');
+  r = await run({ ls: { ppl_tracker_v4: JSON.stringify({ sessions: { [today + '_push']: { bench: { 0: { weight: '60', done: true } } } } }) } });
+  assert(r.reloads === 0, 'never reload in the middle of today\'s workout (the app would open the scheduled day)');
+  r = await run({ ls: { ppl_tracker_v4: JSON.stringify({ sessions: { [today + '_push']: { bench: { 0: { weight: '60', done: false } } }, '2020-01-01_pull': { row: { 0: { weight: '50', done: true } } } } }) } });
+  assert(r.reloads === 1, 'weights typed but nothing done today, or an old session -> the update goes ahead');
+  r = await run({ ss: { sila_update: OTHER + '|' + (Date.now() + 60000) } });
+  assert(r.reloads === 0, 'one reload per version per 5 minutes: a stale page from a slow network does not loop');
+  info('Build id in the page = version.txt; reload on return only when safe');
 });
 
 // ── SECTION 24: LIGHT / DARK THEME ──────────────────────────────────────────
@@ -5539,7 +5634,7 @@ const lvUi = lvFile.slice(lvMark);
 // Чистая часть модуля исполняется как есть на данных бета-страницы (программы, замены, 25 новых упражнений, сплит, фулбади)
 function loadLv() {
   const d = loadExercises(3);
-  const names = 'LV_PARTS, LV_UNDO_MS, lvGet, lvPut, lvSnapshot, lvRestore, lvFind, lvOrdered, lvList, lvIsSkipped, lvSlot, lvBusy, lvAddedRec, lvCompact, lvIds, lvCanMove, lvMove, lvToEnd, lvReplace, lvSkip, lvUnskip, lvSwapOf, lvDayOf, lvPlan, lvKeep, lvForget, lvChanged, lvReset, lvNorm, lvWord, lvCandidates, LV_SETS, LV_EXES';
+  const names = 'LV_PARTS, LV_UNDO_MS, lvGet, lvPut, lvSnapshot, lvRestore, lvFind, lvOrdered, lvList, lvIsSkipped, lvSlot, lvBusy, lvAddedRec, lvCompact, lvIds, lvCanMove, lvMove, lvToEnd, lvReplace, lvSkip, lvUnskip, lvSwapOf, lvDayOf, lvPlan, lvKeep, lvForget, lvChanged, lvReset, lvNorm, lvWord, lvCandidates, LV_SETS, LV_EXES, lvKeyOf, lvUnique, lvIsBusy';
   const api = new Function('PROGRAM', 'ALTERNATIVES', lvPure + '; return { ' + names + ' };')(d.PROGRAM, d.ALTERNATIVES);
   api.PROGRAM = d.PROGRAM; api.ALTERNATIVES = d.ALTERNATIVES;
   return api;
@@ -5786,9 +5881,10 @@ test('Live edit: the replacement picker - best options first, taken ones last, s
   assert(g.filter(i => i.busy).map(i => i.ex.id).sort().join() === 'bench,chest_fly_stretch', 'busy ones are exactly those of today: ' + g.filter(i => i.busy).map(i => i.ex.id).join());
   const flat = r => [].concat.apply([], r.sections.map(x => x.items.map(i => i.ex.id)));
   assert(!flat(res).includes('incline') && new Set(flat(res)).size === flat(res).length, 'the current exercise is not offered, nothing is listed twice');
-  assert(res.rest === all.length - 1 - flat(res).length && res.rest > 100, 'the rest of the pool waits behind one button: ' + res.rest);
+  const uniq = lv.lvUnique(all);   // одно упражнение - одна строка (копии под разными id не показываются)
+  assert(res.rest === uniq.length - 1 - flat(res).length && res.rest > 100, 'the rest of the pool waits behind one button: ' + res.rest);
   const full = lv.lvCandidates(all, s, 'incline', busy, '', true);
-  assert(full.rest === 0 && flat(full).length === all.length - 1 && new Set(flat(full)).size === all.length - 1, 'show all: the whole pool, once each');
+  assert(full.rest === 0 && flat(full).length === uniq.length - 1 && new Set(flat(full)).size === uniq.length - 1, 'show all: the whole pool, once each');
   // поиск: слова в любом порядке, ё = е, группа мышц тоже ищется
   const q1 = flat(lv.lvCandidates(all, s, 'incline', busy, 'гантел лежа', false));
   assert(q1.includes('bench_db') && q1.every(id => /гантел/i.test(betaById[id].name)), 'words in any order, "е" finds "ё": ' + q1.slice(0, 4).join());
@@ -5808,6 +5904,44 @@ test('Live edit: the replacement picker - best options first, taken ones last, s
   // слова
   assert([1, 2, 5, 11, 21, 22, 25, 111].map(n => lv.lvWord(n, lv.LV_SETS)).join() === 'подход,подхода,подходов,подходов,подход,подхода,подходов,подходов', 'Russian plural forms');
   info(res.sections.map(x => x.title + ' (' + x.items.length + ')').join(', ') + ', +' + res.rest);
+});
+
+// В пуле одно упражнение лежит под разными id (копии у каждой группы замен и у фулбади): в окне выбора
+// "Гак-присед" был четыре раза. Записи не удаляются (к id привязаны журнал и замены) - повторы убираются в списках.
+test('One exercise - one row: copies under other ids are not listed twice and count as already in the workout', () => {
+  const lv = loadLv();
+  const all = runGetAll(betaEx, true);
+  const uniq = lv.lvUnique(all);
+  const keys = uniq.map(e => lv.lvKeyOf(e.name));
+  assert(new Set(keys).size === uniq.length, 'no exercise is listed twice');
+  assert(new Set(all.map(e => lv.lvKeyOf(e.name))).size === uniq.length, 'no exercise is lost: every name of the pool is still there');
+  assert(uniq.length < all.length - 40, 'the copies are gone: ' + all.length + ' -> ' + uniq.length);
+  assert(all.filter(e => e.name === 'Гак-присед (Hack Squat)').length === 4 && uniq.filter(e => e.name === 'Гак-присед (Hack Squat)').length === 1, 'hack squat: four copies -> one row');
+  const same = (a, b) => lv.lvKeyOf(a) === lv.lvKeyOf(b);
+  assert(same('Румынская тяга', 'Румынская тяга (RDL)') && same('Тяга к лицу (face pull)', 'Тяга к лицу (Face Pull)') && same('Жим гантелей наклонная 30-45°', 'Жим гантелей наклонная 30-45') && same('Тяга Пендлея', 'Тяга Пендлея (Pendlay Row)'),
+    'case, signs and a missing note in brackets do not make a different exercise');
+  assert(!same('Отжимания на брусьях (+вес)', 'Отжимания на брусьях (трицепс)') && !same('Ягодичный мостик со штангой на полу (Glute Bridge)', 'Ягодичный мостик с штангой (Hip Thrust)') && !same('Сгибания ног сидя', 'Сгибания ног в тренажёре'),
+    'different notes or names stay different exercises');
+  assert(JSON.stringify(lv.PROGRAM) === JSON.stringify(betaEx.PROGRAM), 'the data itself is untouched');
+  // окно замены: у слота "squat" рекомендована его собственная запись (как раньше), никакое название не повторяется
+  const base = lv.PROGRAM.legs.exercises, LK = '2026-11-25_legs', d = lvData();
+  const s = lv.lvSlot(d, LK, base, 'squat');
+  const full = lv.lvCandidates(all, s, 'squat', lv.lvBusy(d, LK, base), '', true);
+  const rows = [].concat.apply([], full.sections.map(x => x.items.map(i => i.ex)));
+  assert(new Set(rows.map(e => lv.lvKeyOf(e.name))).size === rows.length, 'the picker lists every exercise once');
+  assert(full.sections[0].items.some(i => i.ex.id === 'hack_squat_2'), 'best options keep the slot\'s own records: ' + full.sections[0].items.map(i => i.ex.id).join());
+  assert(!rows.some(e => e.name === 'Приседания со штангой'), 'the copy of the current exercise (fb_squat) is not offered');
+  const found = [].concat.apply([], lv.lvCandidates(all, s, 'squat', {}, 'гак', false).sections.map(x => x.items.map(i => i.ex.name)));
+  assert(found.filter(n => n === 'Гак-присед (Hack Squat)').length === 1, 'search shows one row too: ' + found.join(' | '));
+  // копия того, что уже в тренировке, занята: второй раз то же упражнение не добавить и не поставить заменой
+  const pd = lvData(), pbase = lv.PROGRAM.push.exercises;
+  const busy = lv.lvBusy(pd, LV_KEY, pbase);
+  assert(lv.lvIsBusy(busy, lv.lvFind('fb_bench')) && !lv.lvIsBusy(busy, lv.lvFind('bench_db')), 'fb_bench is the same bench press: taken; dumbbell bench is free');
+  assert(lv.lvReplace(pd, LV_KEY, pbase, 'incline', lv.lvFind('fb_bench')).mode === 'none', 'a copy of an exercise already in the workout is not put into another slot');
+  // основная страница: окно "Добавить" и конструктор своей тренировки показывают список без повторов
+  assert(/const all = typeof lvUnique === "function" \? lvUnique\(getAllExercises\(\)\)/.test(src) && /const allEx = typeof lvUnique === "function" \? lvUnique\(getAllExercises\(\)\)/.test(src), 'add window and plan builder use lvUnique');
+  assert(/lvIsBusy\(busyMap, ex\)/.test(src) && /lvKeyOf\(e\.name\) === lvKeyOf\(ex\.name\)/.test(src), 'add window marks copies as taken, the builder marks a picked copy');
+  info('Pool rows: ' + all.length + ' -> ' + uniq.length + ' (beta data)');
 });
 
 test('Remembered replacement: "always" keeps the swap for the next workouts of the same day, today\'s edit always wins', () => {
@@ -5914,7 +6048,7 @@ test('Remembered replacement: travels in the backup file, wired into the app', (
   // швы
   assert(src.includes('const swappedId = typeof lvSwapOf === "function" ? lvSwapOf(data, sessionKey, originalId, prog) : (data.swaps && data.swaps[sessionKey] && data.swaps[sessionKey][originalId]);'), 'the card resolves the replacement through lvSwapOf, without the module - today only');
   assert(src.indexOf('const prog = getSessionExercises().find(e => e.id === originalId);') < src.indexOf('const swappedId = typeof lvSwapOf'), 'the slot record is known before the swap is resolved (added exercises have no remembered swaps)');
-  assert(/const inSession = typeof lvBusy === "function"\s*\? Object\.keys\(lvBusy\(data, sessionKey, /.test(src), 'the add window treats a replacement standing in a slot as taken');
+  assert(/const busyMap = typeof lvBusy === "function" \? lvBusy\(data, sessionKey, /.test(src) && /const inSession = busyMap \? Object\.keys\(busyMap\)/.test(src), 'the add window treats a replacement standing in a slot as taken');
   // окна
   const picker = lvUi.slice(lvUi.indexOf('function LvPicker('), lvUi.indexOf('function LvOverview('));
   assert(picker.includes('const [always, setAlways] = useState(false);') && picker.includes('[[false, "ТОЛЬКО СЕГОДНЯ"], [true, "ВСЕГДА"]]') && picker.includes('aria-pressed={sel}'), 'the picker asks "today only / always", today only by default');

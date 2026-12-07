@@ -187,6 +187,62 @@ function onDocumentParsed(fn) {
   else fn();
 }
 
+// Новая версия, пока приложение висело в памяти. iOS держит открытое с экрана "Домой" приложение днями
+// и при возврате показывает ту же страницу со старым кодом. Поэтому при каждом возврате (не чаще раза в
+// минуту) номер сборки сверяется с version.txt на сервере; другой - страница перезагружается (данные в
+// localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
+// бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
+// APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
+var APP_BUILD = '__APP_BUILD__';
+var UPDATE_DATA_KEY = 'ppl_tracker_v4';
+var UPDATE_TIMER_KEY = 'sila_timer';
+var UPDATE_EVERY_MS = 60000;
+var UPDATE_RETRY_MS = 300000;
+var updateCheckedAt = 0;
+
+function updateBlocked(now) {
+  var a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return true;
+  try {
+    var t = JSON.parse(localStorage.getItem(UPDATE_TIMER_KEY) || 'null');
+    if (t && t.endsAt > now) return true;
+    var d = JSON.parse(localStorage.getItem(UPDATE_DATA_KEY) || 'null');
+    var n = new Date(now);
+    var today = n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2) + '_';
+    var sessions = (d && d.sessions) || {};
+    for (var k in sessions) {
+      if (k.indexOf(today) !== 0) continue;
+      for (var ex in sessions[k]) for (var i in sessions[k][ex]) if (sessions[k][ex][i] && sessions[k][ex][i].done) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function checkForUpdate() {
+  var now = Date.now();
+  if (document.visibilityState !== 'visible' || !window.fetch || now - updateCheckedAt < UPDATE_EVERY_MS) return;
+  updateCheckedAt = now;
+  fetch('version.txt?t=' + now, { cache: 'no-store' })
+    .then(function(r) { return r.ok ? r.text() : ''; })
+    .then(function(v) {
+      v = String(v).trim();
+      if (!/^[0-9a-f]{12}$/.test(v) || v === APP_BUILD || updateBlocked(Date.now())) return;
+      // если сеть всё же отдала старую страницу - не перезагружаться по кругу: снова не раньше чем через 5 минут
+      try {
+        var last = (sessionStorage.getItem('sila_update') || '').split('|');
+        if (last[0] === v && Date.now() - Number(last[1]) < UPDATE_RETRY_MS) return;
+        sessionStorage.setItem('sila_update', v + '|' + Date.now());
+      } catch (e) {}
+      location.reload();
+    })
+    .catch(function() {});
+}
+
+function watchForUpdate() {
+  updateCheckedAt = Date.now();
+  document.addEventListener('visibilitychange', checkForUpdate);
+}
+
 window.onerror = function(msg, src, line, col, err) {
   showErr('Ошибка JS:\n' + msg + '\n(строка ' + line + ')');
   return false;
@@ -230,6 +286,7 @@ loadScript('vendor/react.production.min.js', function() {
             navigator.serviceWorker.register('sw.js').catch(function() {});
           } catch(e2) {}
         }
+        watchForUpdate();
       } catch(e) {
         showErr('Ошибка компиляции:\n' + e.message);
         console.error(e);

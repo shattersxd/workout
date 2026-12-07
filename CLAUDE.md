@@ -26,6 +26,7 @@ src/beta/*.jsx               <- только для тестовой верси�
         v  python3 scripts/build.py
 index.html                   <- то, что отдаётся GitHub Pages
 beta/index.html, beta/sw.js  <- тестовая версия
+version.txt, beta/version.txt <- номер сборки: открытая страница по нему узнаёт о новой версии
 
 vendor/                      <- React 18.3.1, ReactDOM 18.3.1, Babel 7.23.10 (не с CDN)
 sw.js                        <- настоящий service worker, регистрируется из index.html
@@ -53,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 420/420
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 423/423
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -61,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **420/420 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **423/423 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -190,7 +191,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 31 секция, 420 тестов. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 31 секция, 423 теста. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 

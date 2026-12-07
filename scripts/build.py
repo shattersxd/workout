@@ -5,6 +5,7 @@ Build the single-file PWA from src/.
     index.html       =  src/shell/head.html  +  src/workout_tracker.jsx (+ src/features/*.jsx)  +  src/shell/tail.html
     beta/index.html  =  то же + src/beta/*.jsx, с отдельными ключами хранилища
     beta/sw.js       =  sw.js с кэшем "sila-beta-*" и путями к ../vendor/
+    version.txt      =  номер сборки index.html (beta/version.txt - беты): по нему открытая страница узнаёт о новой версии
 
 src/workout_tracker.jsx is authored as a normal ES module so editors and
 linters understand it. The browser runs it through Babel standalone inside a
@@ -24,12 +25,13 @@ system, so the build rewrites the module boundary:
     getItem('sila_theme')              ->  getItem('sila_theme_beta')  (тема беты - всегда тёмная)
 
 Usage:
-    python3 scripts/build.py                 # пишет index.html, beta/index.html, beta/sw.js
+    python3 scripts/build.py                 # пишет index.html, beta/index.html, beta/sw.js, version.txt, beta/version.txt
     python3 scripts/build.py --out other.html   # только боевая сборка в другой файл
-    python3 scripts/build.py --check         # проверить, что все три файла свежие
+    python3 scripts/build.py --check         # проверить, что все файлы свежие
 """
 
 import argparse
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -44,6 +46,9 @@ SW = ROOT / "sw.js"
 DEFAULT_OUT = ROOT / "index.html"
 BETA_OUT = ROOT / "beta" / "index.html"
 BETA_SW_OUT = ROOT / "beta" / "sw.js"
+VERSION_OUT = ROOT / "version.txt"
+BETA_VERSION_OUT = ROOT / "beta" / "version.txt"
+BUILD_MARK = "__APP_BUILD__"   # в head.html: var APP_BUILD = '__APP_BUILD__';
 
 IMPORT_RE = re.compile(
     r'^import[ \t]*\{([^}]*)\}[ \t]*from[ \t]*["\']react["\'];?[ \t]*$', re.MULTILINE
@@ -127,10 +132,26 @@ def build(beta: bool = False) -> str:
         # ключ темы у беты свой (в приложении то же самое делает THEME_KEY); у беты он никем не пишется,
         # поэтому она всегда тёмная
         head = replace_once(head, "localStorage.getItem('sila_theme')", "localStorage.getItem('sila_theme_beta')", "ключ темы")
+        # проверка новой версии читает свои ключи беты: тренировка и отдых (STORAGE_KEY и TIMER_KEY в приложении)
+        head = replace_once(head, "var UPDATE_DATA_KEY = 'ppl_tracker_v4';", "var UPDATE_DATA_KEY = 'ppl_tracker_beta';", "UPDATE_DATA_KEY")
+        head = replace_once(head, "var UPDATE_TIMER_KEY = 'sila_timer';", "var UPDATE_TIMER_KEY = 'sila_timer_beta';", "UPDATE_TIMER_KEY")
         for lib in LIBS:
             head = replace_once(head, "loadScript('vendor/%s'" % lib, "loadScript('../vendor/%s'" % lib, lib)
 
-    return head + body + tail
+    return stamp(head + body + tail)
+
+
+def stamp(page: str) -> str:
+    """Номер сборки: первые 12 знаков sha1 страницы (с меткой вместо номера). Страница сверяет его с version.txt."""
+    build_id = hashlib.sha1(page.encode("utf-8")).hexdigest()[:12]
+    return replace_once(page, BUILD_MARK, build_id, "метка номера сборки")
+
+
+def build_id_of(page: str) -> str:
+    m = re.search(r"var APP_BUILD = '([0-9a-f]{12})';", page)
+    if not m:
+        sys.exit("build: no build id in the page")
+    return m.group(1) + "\n"
 
 
 def build_beta_sw() -> str:
@@ -163,7 +184,9 @@ def main() -> None:
     prod_out = Path(args.out)
     files = [(prod_out, build(beta=False))]
     if prod_out.resolve() == DEFAULT_OUT.resolve():   # --out собирает только боевую страницу
-        files += [(BETA_OUT, build(beta=True)), (BETA_SW_OUT, build_beta_sw())]
+        beta_page = build(beta=True)
+        files += [(BETA_OUT, beta_page), (BETA_SW_OUT, build_beta_sw()),
+                  (VERSION_OUT, build_id_of(files[0][1])), (BETA_VERSION_OUT, build_id_of(beta_page))]
 
     if args.check:
         for out, text in files:

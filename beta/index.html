@@ -187,6 +187,62 @@ function onDocumentParsed(fn) {
   else fn();
 }
 
+// Новая версия, пока приложение висело в памяти. iOS держит открытое с экрана "Домой" приложение днями
+// и при возврате показывает ту же страницу со старым кодом. Поэтому при каждом возврате (не чаще раза в
+// минуту) номер сборки сверяется с version.txt на сервере; другой - страница перезагружается (данные в
+// localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
+// бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
+// APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
+var APP_BUILD = '455497c4ee4a';
+var UPDATE_DATA_KEY = 'ppl_tracker_beta';
+var UPDATE_TIMER_KEY = 'sila_timer_beta';
+var UPDATE_EVERY_MS = 60000;
+var UPDATE_RETRY_MS = 300000;
+var updateCheckedAt = 0;
+
+function updateBlocked(now) {
+  var a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return true;
+  try {
+    var t = JSON.parse(localStorage.getItem(UPDATE_TIMER_KEY) || 'null');
+    if (t && t.endsAt > now) return true;
+    var d = JSON.parse(localStorage.getItem(UPDATE_DATA_KEY) || 'null');
+    var n = new Date(now);
+    var today = n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2) + '_';
+    var sessions = (d && d.sessions) || {};
+    for (var k in sessions) {
+      if (k.indexOf(today) !== 0) continue;
+      for (var ex in sessions[k]) for (var i in sessions[k][ex]) if (sessions[k][ex][i] && sessions[k][ex][i].done) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function checkForUpdate() {
+  var now = Date.now();
+  if (document.visibilityState !== 'visible' || !window.fetch || now - updateCheckedAt < UPDATE_EVERY_MS) return;
+  updateCheckedAt = now;
+  fetch('version.txt?t=' + now, { cache: 'no-store' })
+    .then(function(r) { return r.ok ? r.text() : ''; })
+    .then(function(v) {
+      v = String(v).trim();
+      if (!/^[0-9a-f]{12}$/.test(v) || v === APP_BUILD || updateBlocked(Date.now())) return;
+      // если сеть всё же отдала старую страницу - не перезагружаться по кругу: снова не раньше чем через 5 минут
+      try {
+        var last = (sessionStorage.getItem('sila_update') || '').split('|');
+        if (last[0] === v && Date.now() - Number(last[1]) < UPDATE_RETRY_MS) return;
+        sessionStorage.setItem('sila_update', v + '|' + Date.now());
+      } catch (e) {}
+      location.reload();
+    })
+    .catch(function() {});
+}
+
+function watchForUpdate() {
+  updateCheckedAt = Date.now();
+  document.addEventListener('visibilitychange', checkForUpdate);
+}
+
 window.onerror = function(msg, src, line, col, err) {
   showErr('Ошибка JS:\n' + msg + '\n(строка ' + line + ')');
   return false;
@@ -230,6 +286,7 @@ loadScript('../vendor/react.production.min.js', function() {
             navigator.serviceWorker.register('sw.js').catch(function() {});
           } catch(e2) {}
         }
+        watchForUpdate();
       } catch(e) {
         showErr('Ошибка компиляции:\n' + e.message);
         console.error(e);
@@ -2057,17 +2114,62 @@ function lvSlot(data, key, base, slotId) {
   return { slot: slot, ex: ex, swapped: ex !== slot, added: !!slot._added, n: n, done: done, skipped: lvIsSkipped(data, key, slotId), plan: plan, kept: !!plan && plan === ex.id };
 }
 
+// ---- Одно упражнение - одна строка в списках ----
+// В пуле одно и то же упражнение лежит под разными id: у каждой группы замен и у фулбади свои копии записи
+// ("Гак-присед (Hack Squat)" - четыре раза, "Жим штанги лёжа" - bench и fb_bench). Сами записи не трогаем: к их id
+// привязаны журнал, прошлые веса и запомненные замены. Повторы убираются в списках выбора (lvUnique) и при проверке
+// "уже есть в тренировке" (lvIsBusy). Одинаковыми считаются названия без учёта регистра, ё/е и знаков; пояснение в
+// скобках не важно, если у второго названия его нет ("Румынская тяга" = "Румынская тяга (RDL)"), а разные
+// пояснения - разные упражнения ("Отжимания на брусьях (+вес)" и "(трицепс)").
+function lvSplitName(name) {
+  const s = lvNorm(name);
+  // скобки - через [(] и [)]: так их баланс в исходнике не нарушается (тест считает скобки)
+  const m = s.match(/[(]([^()]*)[)]/);
+  const clean = function (t) { return t.replace(/[^a-zа-я0-9]+/g, " ").trim(); };
+  return { base: clean(s.replace(/[(][^()]*[)]/g, " ")), note: m ? clean(m[1]) : "" };
+}
+// пояснения в скобках у каждого названия пула (строится один раз, как lvPool)
+let lvNotes = null;
+function lvKeyOf(name) {
+  if (!lvNotes) {
+    lvNotes = {};
+    const add = function (e) { const p = lvSplitName(e.name); (lvNotes[p.base] = lvNotes[p.base] || {})[p.note] = true; };
+    Object.keys(PROGRAM).forEach(function (k) { PROGRAM[k].exercises.forEach(add); });
+    Object.keys(ALTERNATIVES).forEach(function (k) { ALTERNATIVES[k].forEach(add); });
+  }
+  const p = lvSplitName(name);
+  let note = p.note;
+  if (!note) {
+    const notes = Object.keys(lvNotes[p.base] || {}).filter(Boolean);
+    if (notes.length === 1) note = notes[0];
+  }
+  return p.base + "|" + note;
+}
+// Список без повторов: из одинаковых остаётся первое
+function lvUnique(list) {
+  const seen = {};
+  return (list || []).filter(function (e) {
+    const k = lvKeyOf(e.name);
+    if (seen[k]) return false;
+    seen[k] = true;
+    return true;
+  });
+}
+
 // Какие id уже заняты в тренировке (слоты и стоящие в них замены): второй раз то же упражнение не берём,
-// иначе два слота писали бы подходы в одно место
+// иначе два слота писали бы подходы в одно место. Ключи "n:..." - названия (lvKeyOf): то же упражнение под
+// другим id тоже занято.
 function lvBusy(data, key, base) {
   const busy = {};
   lvList(data, key, base).forEach(function (e) {
     busy[e.id] = true;
+    busy["n:" + lvKeyOf(e.name)] = true;
     const s = lvSlot(data, key, base, e.id);
-    if (s) busy[s.ex.id] = true;
+    if (s) { busy[s.ex.id] = true; busy["n:" + lvKeyOf(s.ex.name)] = true; }
   });
   return busy;
 }
+function lvIsBusy(busy, e) { return !!(busy[e.id] || busy["n:" + lvKeyOf(e.name)]); }
 
 // Запись добавленного упражнения (тот же вид, что делает addExerciseToSession в основном файле)
 function lvAddedRec(rec, sets) {
@@ -2151,7 +2253,7 @@ function lvReplace(data, key, base, slotId, rec, always) {
       if (keep) return { data: lvSetSwap(lvSetPlan(data, key, slotId, null), key, slotId, null), mode: "swap" };
       return { data: lvSetSwap(data, key, slotId, s.plan ? slotId : null), mode: "swap" };
     }
-    if (lvBusy(data, key, base)[rec.id]) return { data: data, mode: "none" };
+    if (lvIsBusy(lvBusy(data, key, base), rec)) return { data: data, mode: "none" };
     if (s.added) {
       // добавленное упражнение заменяется записью на том же месте
       const ids = lvIds(data, key, base).map(function (id) { return id === slotId ? rec.id : id; });
@@ -2163,7 +2265,7 @@ function lvReplace(data, key, base, slotId, rec, always) {
     const swapped = lvSetSwap(data, key, slotId, rec.id);
     return { data: keep ? lvSetPlan(swapped, key, slotId, rec.id) : swapped, mode: "swap" };
   }
-  if (lvBusy(data, key, base)[rec.id]) return { data: data, mode: "none" };
+  if (lvIsBusy(lvBusy(data, key, base), rec)) return { data: data, mode: "none" };
   // подходы уже были: оставляем сделанное, замену ставим следом
   const ids = lvIds(data, key, base);
   const c = lvCompact(data, key, s.ex.id, s.n);
@@ -2257,46 +2359,47 @@ function lvWord(n, forms) {
 const LV_SETS = ["подход", "подхода", "подходов"];
 const LV_EXES = ["упражнение", "упражнения", "упражнений"];
 
-// Разделы окна выбора. all - пул с группами мышц (getAllExercises), s - слот (lvSlot), busy - занятые id,
+// Разделы окна выбора. all - пул с группами мышц (getAllExercises), s - слот (lvSlot), busy - занятые (lvBusy),
 // q - строка поиска, showAll - показать весь пул. Возвращает { sections: [{ title, items: [{ ex, busy, orig }] }], rest }
+// Каждое упражнение показывается один раз (lvKeyOf): в "ЛУЧШИХ ЗАМЕНАХ" - запись из замен этого слота (как раньше
+// у кнопки "заменить"), дальше - первая запись пула.
 function lvCandidates(all, s, slotId, busy, q, showAll) {
   // занятые (уже в тренировке) уходят в конец раздела: сначала то, что можно выбрать
   const items = function (list) {
     const free = [], taken = [];
-    list.forEach(function (e) { (busy[e.id] ? taken : free).push({ ex: e, busy: !!busy[e.id], orig: false }); });
+    list.forEach(function (e) { const b = lvIsBusy(busy, e); (b ? taken : free).push({ ex: e, busy: b, orig: false }); });
     return free.concat(taken);
   };
   const cur = s.ex.id;
+  const used = {};
+  const fresh = function (e) { return !used[lvKeyOf(e.name)]; };
+  const take = function (list) { const out = lvUnique(list.filter(fresh)); out.forEach(function (e) { used[lvKeyOf(e.name)] = true; }); return out; };
+  used[lvKeyOf(s.ex.name)] = true;
   const words = lvNorm(q).split(/\s+/).filter(Boolean);
   if (words.length) {
-    const found = all.filter(function (e) {
-      if (e.id === cur) return false;
+    const found = take(all.filter(function (e) {
       const hay = lvNorm(e.name) + " " + lvNorm(e._group);
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
-    });
+    }));
     return { sections: [{ title: "НАЙДЕНО: " + found.length, items: items(found) }], rest: 0 };
   }
   const sections = [];
-  const used = {};
-  used[cur] = true;
   // исходное упражнение слота, если сейчас стоит замена и подходов ещё нет
   if (s.swapped && s.done === 0) {
     sections.push({ title: "ИСХОДНОЕ УПРАЖНЕНИЕ", items: [{ ex: s.slot, busy: false, orig: true }] });
-    used[slotId] = true;
+    used[lvKeyOf(s.slot.name)] = true;
   }
   const recIds = {};
   (ALTERNATIVES[slotId] || []).concat(ALTERNATIVES[cur] || []).forEach(function (e) { recIds[e.id] = true; });
-  const recs = all.filter(function (e) { return recIds[e.id] && !used[e.id]; });
-  recs.forEach(function (e) { used[e.id] = true; });
+  const recs = take(all.filter(function (e) { return recIds[e.id]; }));
   if (recs.length) sections.push({ title: "ЛУЧШИЕ ЗАМЕНЫ", items: items(recs) });
   let group = null;
   all.forEach(function (e) { if (e.id === cur || (!group && e.id === slotId)) group = e._group; });
   if (group && group !== "Другое") {
-    const same = all.filter(function (e) { return e._group === group && !used[e.id]; });
-    same.forEach(function (e) { used[e.id] = true; });
+    const same = take(all.filter(function (e) { return e._group === group; }));
     if (same.length) sections.push({ title: "ТА ЖЕ ГРУППА: " + group.toUpperCase(), items: items(same) });
   }
-  const others = all.filter(function (e) { return !used[e.id]; });
+  const others = take(all);
   if (!showAll) return { sections: sections, rest: others.length };
   const byGroup = {}, order = [];
   others.forEach(function (e) {
@@ -9199,7 +9302,8 @@ function App() {
       {/* ===== SWAP MODAL ===== */}
       {/* ===== PLAN SCREEN OVERLAY ===== */}
       {planScreen && (() => {
-        const allEx = getAllExercises();
+        // одно упражнение - одна строка (lvUnique, src/features/liveedit.jsx)
+        const allEx = typeof lvUnique === "function" ? lvUnique(getAllExercises()) : getAllExercises();
         const isEditing = planScreen && planScreen.editing;
         const editingId = isEditing ? planScreen.editing : null;
         const COLORS = ["#ff6b35","#00d4aa","#c084fc","#4488ff","#f7c948","#ff4d88","#44ddaa","#ff8844"];
@@ -9287,9 +9391,11 @@ function App() {
                       <span style={{ fontSize: 9, color: "var(--tx-444)" }}>{exList.length}</span>
                     </div>
                     {exList.map(ex => {
-                      const selected = builderExercises.some(e => e.id === ex.id);
+                      // уже выбрано то же упражнение под другим id (старая тренировка) - строка отмечена, нажатие его убирает
+                      const picked = builderExercises.find(e => e.id === ex.id || (typeof lvKeyOf === "function" && lvKeyOf(e.name) === lvKeyOf(ex.name)));
+                      const selected = !!picked;
                       return (
-                        <div key={ex.id} onClick={() => toggleBuilderExercise(ex)}
+                        <div key={ex.id} onClick={() => toggleBuilderExercise(picked || ex)}
                           style={{ display: "flex", alignItems: "center", gap: 10, background: selected ? `${builderColor}12` : "var(--bg-0f0f12)", border: `1px solid ${selected ? builderColor + "60" : "var(--bd-1a1a22)"}`, borderRadius: 8, padding: "10px 12px", marginBottom: 5, cursor: "pointer" }}>
                           <div style={{ width: 16, height: 16, borderRadius: 4, border: `1px solid ${selected ? builderColor : "var(--bd-333)"}`, background: selected ? builderColor : "none", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                             {selected && <span style={{ fontSize: 10, color: "#000", fontWeight: 700 }}>v</span>}
@@ -9431,11 +9537,11 @@ function App() {
       )}
 
       {addExModal && (() => {
-        const all = getAllExercises();
+        // одно упражнение - одна строка (lvUnique: в пуле есть копии под разными id), src/features/liveedit.jsx
+        const all = typeof lvUnique === "function" ? lvUnique(getAllExercises()) : getAllExercises();
         // занято и то упражнение, что стоит в слоте заменой (lvBusy, src/features/liveedit.jsx): иначе два слота писали бы подходы в одно место
-        const inSession = typeof lvBusy === "function"
-          ? Object.keys(lvBusy(data, sessionKey, (getWorkout(activeDay) || PROGRAM.push).exercises || []))
-          : getSessionExercises().map(e => e.id);
+        const busyMap = typeof lvBusy === "function" ? lvBusy(data, sessionKey, (getWorkout(activeDay) || PROGRAM.push).exercises || []) : null;
+        const inSession = busyMap ? Object.keys(busyMap) : getSessionExercises().map(e => e.id);
         const q = addExSearch.trim().toLowerCase();
         const filtered = q
           ? all.filter(e => e.name.toLowerCase().includes(q) || (e._group || "").toLowerCase().includes(q))
@@ -9462,7 +9568,7 @@ function App() {
                     <span style={{ color: "var(--tx-555)" }}>{list.length}</span>
                   </div>
                   {list.map(ex => {
-                    const already = inSession.indexOf(ex.id) >= 0;
+                    const already = busyMap && typeof lvIsBusy === "function" ? lvIsBusy(busyMap, ex) : inSession.indexOf(ex.id) >= 0;
                     return (
                       <div key={ex.id} onClick={() => { if (!already) { addExerciseToSession(ex); setAddExModal(false); } }}
                         style={{ display: "flex", alignItems: "center", gap: 10, background: already ? "var(--bg-0a0a0c)" : "var(--bg-0f0f12)", border: `1px solid ${already ? "var(--bd-161620)" : "var(--bd-1a1a22)"}`, borderRadius: 10, padding: "12px 14px", marginBottom: 6, cursor: already ? "default" : "pointer", opacity: already ? 0.45 : 1 }}>

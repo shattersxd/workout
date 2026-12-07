@@ -125,17 +125,62 @@ function lvSlot(data, key, base, slotId) {
   return { slot: slot, ex: ex, swapped: ex !== slot, added: !!slot._added, n: n, done: done, skipped: lvIsSkipped(data, key, slotId), plan: plan, kept: !!plan && plan === ex.id };
 }
 
+// ---- Одно упражнение - одна строка в списках ----
+// В пуле одно и то же упражнение лежит под разными id: у каждой группы замен и у фулбади свои копии записи
+// ("Гак-присед (Hack Squat)" - четыре раза, "Жим штанги лёжа" - bench и fb_bench). Сами записи не трогаем: к их id
+// привязаны журнал, прошлые веса и запомненные замены. Повторы убираются в списках выбора (lvUnique) и при проверке
+// "уже есть в тренировке" (lvIsBusy). Одинаковыми считаются названия без учёта регистра, ё/е и знаков; пояснение в
+// скобках не важно, если у второго названия его нет ("Румынская тяга" = "Румынская тяга (RDL)"), а разные
+// пояснения - разные упражнения ("Отжимания на брусьях (+вес)" и "(трицепс)").
+function lvSplitName(name) {
+  const s = lvNorm(name);
+  // скобки - через [(] и [)]: так их баланс в исходнике не нарушается (тест считает скобки)
+  const m = s.match(/[(]([^()]*)[)]/);
+  const clean = function (t) { return t.replace(/[^a-zа-я0-9]+/g, " ").trim(); };
+  return { base: clean(s.replace(/[(][^()]*[)]/g, " ")), note: m ? clean(m[1]) : "" };
+}
+// пояснения в скобках у каждого названия пула (строится один раз, как lvPool)
+let lvNotes = null;
+function lvKeyOf(name) {
+  if (!lvNotes) {
+    lvNotes = {};
+    const add = function (e) { const p = lvSplitName(e.name); (lvNotes[p.base] = lvNotes[p.base] || {})[p.note] = true; };
+    Object.keys(PROGRAM).forEach(function (k) { PROGRAM[k].exercises.forEach(add); });
+    Object.keys(ALTERNATIVES).forEach(function (k) { ALTERNATIVES[k].forEach(add); });
+  }
+  const p = lvSplitName(name);
+  let note = p.note;
+  if (!note) {
+    const notes = Object.keys(lvNotes[p.base] || {}).filter(Boolean);
+    if (notes.length === 1) note = notes[0];
+  }
+  return p.base + "|" + note;
+}
+// Список без повторов: из одинаковых остаётся первое
+function lvUnique(list) {
+  const seen = {};
+  return (list || []).filter(function (e) {
+    const k = lvKeyOf(e.name);
+    if (seen[k]) return false;
+    seen[k] = true;
+    return true;
+  });
+}
+
 // Какие id уже заняты в тренировке (слоты и стоящие в них замены): второй раз то же упражнение не берём,
-// иначе два слота писали бы подходы в одно место
+// иначе два слота писали бы подходы в одно место. Ключи "n:..." - названия (lvKeyOf): то же упражнение под
+// другим id тоже занято.
 function lvBusy(data, key, base) {
   const busy = {};
   lvList(data, key, base).forEach(function (e) {
     busy[e.id] = true;
+    busy["n:" + lvKeyOf(e.name)] = true;
     const s = lvSlot(data, key, base, e.id);
-    if (s) busy[s.ex.id] = true;
+    if (s) { busy[s.ex.id] = true; busy["n:" + lvKeyOf(s.ex.name)] = true; }
   });
   return busy;
 }
+function lvIsBusy(busy, e) { return !!(busy[e.id] || busy["n:" + lvKeyOf(e.name)]); }
 
 // Запись добавленного упражнения (тот же вид, что делает addExerciseToSession в основном файле)
 function lvAddedRec(rec, sets) {
@@ -219,7 +264,7 @@ function lvReplace(data, key, base, slotId, rec, always) {
       if (keep) return { data: lvSetSwap(lvSetPlan(data, key, slotId, null), key, slotId, null), mode: "swap" };
       return { data: lvSetSwap(data, key, slotId, s.plan ? slotId : null), mode: "swap" };
     }
-    if (lvBusy(data, key, base)[rec.id]) return { data: data, mode: "none" };
+    if (lvIsBusy(lvBusy(data, key, base), rec)) return { data: data, mode: "none" };
     if (s.added) {
       // добавленное упражнение заменяется записью на том же месте
       const ids = lvIds(data, key, base).map(function (id) { return id === slotId ? rec.id : id; });
@@ -231,7 +276,7 @@ function lvReplace(data, key, base, slotId, rec, always) {
     const swapped = lvSetSwap(data, key, slotId, rec.id);
     return { data: keep ? lvSetPlan(swapped, key, slotId, rec.id) : swapped, mode: "swap" };
   }
-  if (lvBusy(data, key, base)[rec.id]) return { data: data, mode: "none" };
+  if (lvIsBusy(lvBusy(data, key, base), rec)) return { data: data, mode: "none" };
   // подходы уже были: оставляем сделанное, замену ставим следом
   const ids = lvIds(data, key, base);
   const c = lvCompact(data, key, s.ex.id, s.n);
@@ -325,46 +370,47 @@ function lvWord(n, forms) {
 const LV_SETS = ["подход", "подхода", "подходов"];
 const LV_EXES = ["упражнение", "упражнения", "упражнений"];
 
-// Разделы окна выбора. all - пул с группами мышц (getAllExercises), s - слот (lvSlot), busy - занятые id,
+// Разделы окна выбора. all - пул с группами мышц (getAllExercises), s - слот (lvSlot), busy - занятые (lvBusy),
 // q - строка поиска, showAll - показать весь пул. Возвращает { sections: [{ title, items: [{ ex, busy, orig }] }], rest }
+// Каждое упражнение показывается один раз (lvKeyOf): в "ЛУЧШИХ ЗАМЕНАХ" - запись из замен этого слота (как раньше
+// у кнопки "заменить"), дальше - первая запись пула.
 function lvCandidates(all, s, slotId, busy, q, showAll) {
   // занятые (уже в тренировке) уходят в конец раздела: сначала то, что можно выбрать
   const items = function (list) {
     const free = [], taken = [];
-    list.forEach(function (e) { (busy[e.id] ? taken : free).push({ ex: e, busy: !!busy[e.id], orig: false }); });
+    list.forEach(function (e) { const b = lvIsBusy(busy, e); (b ? taken : free).push({ ex: e, busy: b, orig: false }); });
     return free.concat(taken);
   };
   const cur = s.ex.id;
+  const used = {};
+  const fresh = function (e) { return !used[lvKeyOf(e.name)]; };
+  const take = function (list) { const out = lvUnique(list.filter(fresh)); out.forEach(function (e) { used[lvKeyOf(e.name)] = true; }); return out; };
+  used[lvKeyOf(s.ex.name)] = true;
   const words = lvNorm(q).split(/\s+/).filter(Boolean);
   if (words.length) {
-    const found = all.filter(function (e) {
-      if (e.id === cur) return false;
+    const found = take(all.filter(function (e) {
       const hay = lvNorm(e.name) + " " + lvNorm(e._group);
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
-    });
+    }));
     return { sections: [{ title: "НАЙДЕНО: " + found.length, items: items(found) }], rest: 0 };
   }
   const sections = [];
-  const used = {};
-  used[cur] = true;
   // исходное упражнение слота, если сейчас стоит замена и подходов ещё нет
   if (s.swapped && s.done === 0) {
     sections.push({ title: "ИСХОДНОЕ УПРАЖНЕНИЕ", items: [{ ex: s.slot, busy: false, orig: true }] });
-    used[slotId] = true;
+    used[lvKeyOf(s.slot.name)] = true;
   }
   const recIds = {};
   (ALTERNATIVES[slotId] || []).concat(ALTERNATIVES[cur] || []).forEach(function (e) { recIds[e.id] = true; });
-  const recs = all.filter(function (e) { return recIds[e.id] && !used[e.id]; });
-  recs.forEach(function (e) { used[e.id] = true; });
+  const recs = take(all.filter(function (e) { return recIds[e.id]; }));
   if (recs.length) sections.push({ title: "ЛУЧШИЕ ЗАМЕНЫ", items: items(recs) });
   let group = null;
   all.forEach(function (e) { if (e.id === cur || (!group && e.id === slotId)) group = e._group; });
   if (group && group !== "Другое") {
-    const same = all.filter(function (e) { return e._group === group && !used[e.id]; });
-    same.forEach(function (e) { used[e.id] = true; });
+    const same = take(all.filter(function (e) { return e._group === group; }));
     if (same.length) sections.push({ title: "ТА ЖЕ ГРУППА: " + group.toUpperCase(), items: items(same) });
   }
-  const others = all.filter(function (e) { return !used[e.id]; });
+  const others = take(all);
   if (!showAll) return { sections: sections, rest: others.length };
   const byGroup = {}, order = [];
   others.forEach(function (e) {
