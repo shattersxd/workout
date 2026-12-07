@@ -193,7 +193,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '80b400210cec';
+var APP_BUILD = '30c45933f903';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -1521,6 +1521,32 @@ const STORAGE_KEY = APP_VARIANT === "beta" ? "ppl_tracker_beta" : "ppl_tracker_v
 const TIMER_KEY = APP_VARIANT === "beta" ? "sila_timer_beta" : "sila_timer";
 const HISTORY_LIMIT = 200;   // ~15 месяцев при 3 тренировках в неделю
 const SESSION_KEEP_DAYS = 400;
+
+// ---- Уведомление "Отдых окончен" ----
+// Таймер уведомления живёт в странице: iOS усыпляет свёрнутое приложение (и при заблокированном экране), и
+// уведомление тогда не приходит - без сервера с push это не обойти. Что можно сделать здесь:
+//   - показывать через service worker (registration.showNotification): у приложения с экрана "Домой" на iOS
+//     это надёжный путь, конструктор Notification там работает не всегда; без воркера - конструктор;
+//   - уснувший таймер срабатывает при возврате в приложение - такое опоздавшее уведомление не показываем
+//     (REST_NOTIFY_LATE_MS), карточка отдыха и так видна;
+//   - после перезапуска приложения посреди отдыха уведомление ставится заново (scheduleRestNotify в App).
+const REST_NOTIFY_LATE_MS = 15000;
+function restNotify() {
+  try {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    var title = "Отдых окончен!";
+    var opts = { body: "Следующий подход!", tag: "sila-rest", silent: false };
+    var direct = function() { try { new Notification(title, opts); } catch(e) {} };
+    if (typeof navigator !== "undefined" && navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+      navigator.serviceWorker.getRegistration().then(function(r) {
+        if (r && r.showNotification) return r.showNotification(title, opts);
+        direct();
+      }).catch(direct);
+    } else {
+      direct();
+    }
+  } catch(e) {}
+}
 function pruneOldKeys(d) {
   // Ключи вида YYYY-MM-DD_день. Старше SESSION_KEEP_DAYS - удаляем,
   // иначе localStorage растёт бесконечно.
@@ -3510,7 +3536,7 @@ function App() {
       if (!saved) return;
       var t = JSON.parse(saved);
       var left = Math.round((t.endsAt - Date.now()) / 1000);
-      if (left > 0) setTimer({ total: t.total, endsAt: t.endsAt, left: left, running: true });
+      if (left > 0) { setTimer({ total: t.total, endsAt: t.endsAt, left: left, running: true }); scheduleRestNotify(t.endsAt); }
     } catch(e) {}
   }, []);
 
@@ -3532,7 +3558,7 @@ function App() {
       if (saved) {
         var t = JSON.parse(saved);
         var left = Math.round((t.endsAt - Date.now()) / 1000);
-        if (left > 0) setTimer({ total: t.total, endsAt: t.endsAt, left: left, running: true });
+        if (left > 0) { setTimer({ total: t.total, endsAt: t.endsAt, left: left, running: true }); scheduleRestNotify(t.endsAt); }
         localStorage.removeItem(TIMER_KEY);
       }
     } catch(e) {}
@@ -3626,15 +3652,24 @@ function App() {
       var secs = parseRestSeconds(restStr);
       var endsAt = Date.now() + secs * 1000;
       endsAtRef.current = endsAt;
-      notifTimerRef.current = setTimeout(function() {
-        try {
-          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-            new Notification("Отдых окончен!", { body: "Следующий подход!", silent: false });
-          }
-        } catch(e) {}
-      }, secs * 1000);
+      scheduleRestNotify(endsAt);
       setTimer({ total: secs, endsAt: endsAt, left: secs, running: true });
     } catch(e) {}
+  }
+
+  // Уведомление к концу отдыха (restNotify выше App): один таймер на endsAt, прежний снимается.
+  // Сработал позже конца отдыха больше чем на REST_NOTIFY_LATE_MS - приложение спало и его только что открыли:
+  // уведомление уже ни к чему.
+  function scheduleRestNotify(endsAt) {
+    clearTimeout(notifTimerRef.current);
+    notifTimerRef.current = null;
+    var wait = endsAt ? endsAt - Date.now() : 0;
+    if (wait <= 0) return;
+    notifTimerRef.current = setTimeout(function() {
+      notifTimerRef.current = null;
+      if (Date.now() - endsAt > REST_NOTIFY_LATE_MS) return;
+      restNotify();
+    }, wait);
   }
 
   function stopTimer() {
@@ -3651,14 +3686,7 @@ function App() {
         var newEndsAt = t.endsAt + s * 1000;
         var newLeft = Math.max(0, Math.round((newEndsAt - Date.now()) / 1000));
         endsAtRef.current = newEndsAt;
-        clearTimeout(notifTimerRef.current);
-        notifTimerRef.current = setTimeout(function() {
-          try {
-            if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-              new Notification("Отдых окончен!", { body: "Следующий подход!", silent: false });
-            }
-          } catch(e) {}
-        }, newLeft * 1000);
+        scheduleRestNotify(newEndsAt);
         return Object.assign({}, t, { endsAt: newEndsAt, left: newLeft });
       });
     } catch(e) {}

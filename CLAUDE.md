@@ -54,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 423/423
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 424/424
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -62,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **423/423 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **424/424 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -191,7 +191,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 31 секция, 423 теста. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 31 секция, 424 теста. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 

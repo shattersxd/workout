@@ -311,6 +311,57 @@ test('Notification timeout scheduled via setTimeout on startTimer (not only on t
   assert(src.includes('clearTimeout(notifTimerRef.current)'), 'notification timeout not cleared');
 });
 
+// Уведомление "Отдых окончен" приходило не всегда: на iOS конструктор Notification у приложения с экрана "Домой"
+// работает не всегда, после перезапуска посреди отдыха уведомление не ставилось, уснувший таймер срабатывал
+// при возврате в приложение. Свёрнутое приложение iOS усыпляет - это без сервера не исправить.
+testAsync('Rest-over notification: through the service worker, re-armed after a restart, never late', async () => {
+  const pure = src.slice(src.indexOf('const REST_NOTIFY_LATE_MS'), src.indexOf('function pruneOldKeys'));
+  const mk = o => {
+    const shown = [];
+    function Notification(t, op) { if (o.ctorThrows) throw new TypeError('Illegal constructor'); shown.push('ctor:' + t); }
+    Notification.permission = o.perm || 'granted';
+    const reg = o.noSw ? undefined : { showNotification: async (t, op) => { if (o.swFails) throw new Error('x'); shown.push('sw:' + t + ':' + op.tag); } };
+    const nav = { serviceWorker: { getRegistration: async () => reg } };
+    const api = new Function('Notification', 'navigator', pure + '; return { restNotify: restNotify, LATE: REST_NOTIFY_LATE_MS };')(Notification, nav);
+    return { api, shown };
+  };
+  const tick = () => new Promise(r => setTimeout(r, 5));
+  let m = mk({}); m.api.restNotify(); await tick();
+  assert(m.shown.join() === 'sw:Отдых окончен!:sila-rest', 'shown by the service worker, once: ' + m.shown.join());
+  m = mk({ noSw: true }); m.api.restNotify(); await tick();
+  assert(m.shown.join() === 'ctor:Отдых окончен!', 'no worker -> the Notification constructor');
+  m = mk({ swFails: true }); m.api.restNotify(); await tick();
+  assert(m.shown.join() === 'ctor:Отдых окончен!', 'the worker failed -> the constructor');
+  m = mk({ noSw: true, ctorThrows: true }); m.api.restNotify(); await tick();
+  assert(m.shown.length === 0, 'a throwing constructor (iOS) does not crash the app');
+  m = mk({ perm: 'default' }); m.api.restNotify(); await tick();
+  assert(m.shown.length === 0, 'no permission -> nothing');
+  assert(m.api.LATE === 15000, 'late threshold 15 s');
+  // таймер в App: исполняем настоящую scheduleRestNotify на поддельных часах
+  const fnSrc = src.slice(src.indexOf('  function scheduleRestNotify('), src.indexOf('  function stopTimer('));
+  let now = 1000000, timers = [], calls = 0;
+  const sched = new Function('Date', 'setTimeout', 'clearTimeout', 'notifTimerRef', 'REST_NOTIFY_LATE_MS', 'restNotify', fnSrc + '; return scheduleRestNotify;')(
+    { now: () => now }, (f, ms) => { timers.push({ f, at: now + ms, live: true }); return timers.length; }, id => { if (timers[id - 1]) timers[id - 1].live = false; },
+    { current: null }, 15000, () => { calls++; });
+  const fire = () => timers.filter(t => t.live && t.at <= now).forEach(t => { t.live = false; t.f(); });
+  sched(now + 90000); now += 90000; fire();
+  assert(calls === 1, 'on time -> notified');
+  sched(now + 90000); sched(now + 120000); now += 120000; fire();
+  assert(calls === 2, '+30 s re-arms: one notification, not two');
+  sched(now + 90000); now += 90000 + 60000; fire();
+  assert(calls === 2, 'the app slept and was opened a minute after the rest ended -> no late notification');
+  sched(now - 5000); now += 1; fire();
+  assert(calls === 2 && timers.filter(t => t.live).length === 0, 'a rest already over is not armed');
+  // перезапуск посреди отдыха: оба места восстановления ставят уведомление заново
+  assert((src.match(/setTimer\(\{ total: t\.total, endsAt: t\.endsAt, left: left, running: true \}\); scheduleRestNotify\(t\.endsAt\);/g) || []).length === 2, 'both timer restores re-arm the notification');
+  assert(/function startTimer[\s\S]{0,400}scheduleRestNotify\(endsAt\)/.test(src) && /scheduleRestNotify\(newEndsAt\)/.test(src), 'start and +/- time arm it');
+  assertNot(/new Notification\("Отдых/.test(src.slice(src.indexOf('export default function App'))), 'App shows it only through restNotify');
+  // воркер: нажатие на уведомление открывает приложение
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert(sw.includes('addEventListener("notificationclick"') && sw.includes('c.focus()') && sw.includes('openWindow("./")'), 'tapping the notification opens the app');
+  info('Worker first, constructor as a fallback; re-armed on restart; a late timer stays silent');
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 section('4 · PWA HTML STRUCTURE & LOADING');
 // ═══════════════════════════════════════════════════════════════════════════
@@ -6287,7 +6338,7 @@ test('Rest timer: restored after the app was unloaded (beta), large controls and
   const restore = src.indexOf('// Restore timer on mount if app was killed during rest');
   assert(early > 0 && early < persist && persist < restore, 'the early restore runs before the effect that clears the key');
   const block = src.slice(early, persist);
-  assert(block.includes('if (left > 0) setTimer({ total: t.total, endsAt: t.endsAt, left: left, running: true });') && !block.includes('removeItem'), 'it restarts the rest from the saved end time and does not clear the key itself');
+  assert(block.includes('if (left > 0) { setTimer({ total: t.total, endsAt: t.endsAt, left: left, running: true }); scheduleRestNotify(t.endsAt); }') && !block.includes('removeItem'), 'it restarts the rest from the saved end time and does not clear the key itself');
   // исполняем порядок эффектов: раньше "Persist" стирал ключ до чтения
   const run = variant => {
     const store = { k: JSON.stringify({ total: 180, endsAt: Date.now() + 60000 }) };
