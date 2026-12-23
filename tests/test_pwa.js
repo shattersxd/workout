@@ -1699,8 +1699,10 @@ test('Interactive buttons meet 44pt minimum tap target (Apple HIG)', () => {
 
 test('Header is sticky (navigation stays reachable while scrolling)', () => {
   // в основной версии шапка с вкладками прилипает; в тестовой шапки нет совсем: вкладки внизу (src/beta/nav.jsx)
-  assert(/\{!nx && \(\s*<div style=\{\{ background: "var\(--bg-0c0c0f\)", borderBottom: "1px solid var\(--bd-1a1a22\)", padding: "10px 20px 0", position: "sticky", top: 0, zIndex: 100/.test(src), 'Header not sticky — tabs scroll out of view on long exercise lists');
+  assert(/\{!nx && \(\s*<div style=\{\{ background: "var\(--bg-0c0c0f\)", borderBottom: "1px solid var\(--bd-1a1a22\)", padding: "10px 20px 0", position: "sticky", top: "calc\(env\(safe-area-inset-top\) - 58px\)", zIndex: 100/.test(src), 'Header not sticky — tabs scroll out of view on long exercise lists');
   assert(src.includes('zIndex: 50'), 'Sticky header missing z-index');
+  // уезжает ровно первая строка: 10 + 44 + 4 = 58, вкладки остаются под часами
+  assert(src.includes('gap: 12, height: 44, marginBottom: 4 }}>') && /not\(\[data-theme="light"\]\) body::before\{[^}]*height:env\(safe-area-inset-top\)/.test(html), 'the title row is 58px, and the strip under the clock is opaque in both themes');
   info('Header sticky with z-index');
 });
 
@@ -1888,10 +1890,10 @@ test('Sticky header has isolation + high z-index (content cannot paint over it)'
   info('Header stacking context isolated at z-index 100');
 });
 
-test('Exercise meta row is full-width (no cramped wrapping)', () => {
-  assert(src.includes('META ROW - full width'), 'meta row not extracted into its own full-width row');
-  assert(src.includes('flexWrap: "nowrap", overflowX: "auto"'), 'meta row must not wrap — it should scroll instead');
-  info('Meta row full-width, non-wrapping');
+test('Exercise meta line sits under the name and wraps by words', () => {
+  assert(src.includes('setsLine + ", отдых " + ex.rest') && src.includes('const setsLine = getExSets(baseEx.id) + " x " + repsText(ex.reps);'), 'sets, reps and rest are one plain line');
+  assertNot(src.includes('META ROW'), 'the row with buttons that scrolled sideways is gone');
+  info('4 x 4-6 повт., отдых 3 мин');
 });
 
 
@@ -5233,7 +5235,7 @@ test('Seams: sound settings, calendar tab, record target and rest-done class are
   assert(src.includes('id={"jr-" + entry.ts}') && src.includes('getElementById("jr-" + en.ts)'), 'the calendar scrolls to the opened journal entry');
   assert(/setJournalMode\("log"\); setJournalDay\(null\); setJournalQ\(""\); setOpenEntry\(en\.ts\)/.test(src), 'opening from the calendar clears filters so the entry is certainly in the list');
   assert(/<UxCalendar entries=\{entries\} today=\{todayKey\(\)\} colorOf=\{getPlanColor\} ink=\{ink\}/.test(src), 'calendar gets the entries, today, colours and theme ink');
-  assert(src.includes('className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : undefined}'), 'the rest card gets a wave only when the rest is over');
+  assert(src.includes('className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : "app-anim"}'), 'the rest card gets a wave only when the rest is over');
   assert(/<UxLayer recordPop=\{recordPop\} onRecordClose=\{\(\) => setRecordPop\(null\)\} summary=\{summary\} onSummaryClose=\{\(\) => \{ setSummary\(null\); if \(nx\) nxGo\("home"\); \}\} color=\{w\.color\} ink=\{ink\} \/>/.test(src), 'layer gets both states and their closers');
   assert(/weight: usedWeight, name: exName, unit: weightUnit\(exName\), show: setRecordPop/.test(src), 'record check gets the weight that was really used (typed or suggested)');
   assert(src.includes('usedWeight = sug;'), 'a suggested weight counts as the used weight');
@@ -6248,7 +6250,7 @@ test('Live edit windows: one menu per card, undo after every action, nothing blo
   assert(lvUi.includes('{lvChanged(data, key) && (') && lvUi.includes('ВЕРНУТЬ ПЛАН'), 'the reset button appears only when something was changed');
   // пропущенные видны под списком, карточки с подходами остаются на экране во время правки
   assert(src.includes('{typeof LvSkipped === "function" && <LvSkipped data={data} setData={setData} sessionKey={sessionKey}') && lvUi.includes('ПРОПУЩЕНО СЕГОДНЯ') && lvUi.includes('lvUnskip(prev, key, e.id)'), 'skipped exercises stay visible below the list with a return button');
-  assert(src.includes('const exNo = exList.slice(0, exIdx).filter(e => !isSkipped(e.id)).length + 1;') && src.includes('fontWeight: 700 }}>{exNo}</span>'), 'card numbers have no gaps when something is skipped');
+  assert(src.includes('const exNo = exList.slice(0, exIdx).filter(e => !isSkipped(e.id)).length + 1;') && src.includes('{allDone ? <LineIcon name="check" size={20} /> : exNo}'), 'card numbers have no gaps when something is skipped');
   info('menu, picker, overview, undo: wired');
 });
 
@@ -6591,7 +6593,7 @@ test('Reps seams: guarded by typeof, the production page records and shows sets 
   ['function rxSetReps', 'function RxSheet', 'const RX_ASK_H'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   assert(betaFiles.includes('reps.jsx'), 'reps.jsx is a beta module');
   // без модуля: прежняя подпись в строке подхода, прежние записи журнала и восстановление
-  assert(src.includes('<span style={{ fontSize: 13, color: "var(--tx-888)" }}>{repsText(ex.reps)}</span>'), 'without the module the set row shows the planned range as plain text');
+  assert(src.includes('" x " + repsText(ex.reps)'), 'without the module the card shows the planned range as plain text');
   assert((src.match(/sets\.push\(typeof rxDetail === "function" \? rxDetail\(sd\) : \{ w: sd\.weight \|\| "", done: !!sd\.done \}\);/g) || []).length === 2, 'both the manual save and the autosave build the set through the module, or as before');
   assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{typeof rxLabel === "function" ? rxLabel(s) : (s.w ? s.w : s.done ? "OK" : "-")}'), 'resume and the journal label fall back to the old form');
   // после отметки подхода карточка отдыха спрашивает о повторах; закрылась карточка - вопрос снят
@@ -7146,6 +7148,47 @@ test('Day change in App: yesterday is saved first, the journal in memory gets au
   assert(A.achPlan(rec('2026-12-23', 'auto'), '2026-12-23').fresh.indexOf('w1') < 0, 'no party in the middle of a workout');
   assert(A.achPlan(rec('2026-12-23', 'manual'), '2026-12-23').fresh.indexOf('w1') >= 0 && A.achPlan(rec('2026-12-22', 'auto'), '2026-12-23').fresh.indexOf('w1') >= 0, 'finished today, or left unfinished yesterday - it counts');
   info('no phantom records, nothing lost');
+});
+
+test('Workout card: weight steps, the one-line result, weekdays on the day buttons', () => {
+  const { stepWeight, setsResult, weekdaysOf } = new Function(src.slice(src.indexOf('function plural('), src.indexOf('// "1 упражнение"')) + src.slice(src.indexOf('function stepWeight('), src.indexOf('const stepBtn')) + '; return { stepWeight, setsResult, weekdaysOf };')();
+  assert(stepWeight('60', 2.5) === '62.5' && stepWeight('62,5', -2.5) === '60' && stepWeight('17.3', 2.5) === '19.8', 'from the typed weight, no float tails');
+  assert(stepWeight('', 2.5) === '2.5' && stepWeight('2', -2) === '' && stepWeight('', -2.5) === '', 'never zero or below: the field goes back to empty');
+  assert(setsResult(['60', '60', '60'], 'кг') === '3 x 60 кг' && setsResult(['60', '62.5'], 'кг') === '60, 62.5 кг', 'equal weights collapse');
+  assert(setsResult(['', '', ''], 'кг') === '3 подхода' && setsResult(['10', ''], 'кг') === '10, - кг', 'no weight: the number of sets');
+  const sched = ['push', null, 'pull', 'push', null, null, 'legs'];
+  assert(weekdaysOf(sched, 'push', '2026-12-23').text === 'ПН, ЧТ' && weekdaysOf(sched, 'pull', '2026-12-23').today === true && weekdaysOf(sched, 'legs', '2026-12-27').text === 'СЕГОДНЯ', 'weekdays and today');
+  assert(weekdaysOf(sched, 'custom_1', '2026-12-23').text === '' && src.includes('{when.text || day.label}'), 'a workout outside the plan keeps its label');
+  info('60 + 2.5 = 62.5; 3 x 60 кг; ПН, ЧТ');
+});
+
+test('Workout card: a finished exercise folds after the tick is seen, an unmarked one stays open', () => {
+  assert(src.includes('const folded = foldEx[foldKey] !== undefined ? foldEx[foldKey] : allDone;'), 'no choice - folded when done');
+  assert(src.includes('onClick={() => { holdFold(foldKey, mark); toggleDone('), 'marking keeps the card open first');
+  const from = src.indexOf('function holdFold('), fn = src.slice(from, src.indexOf('function getExProgress', from));
+  let fold = {}, later = null, scrolled = 0;
+  const run = (done, top) => {
+    fold = {}; later = null; scrolled = 0;
+    new Function('setJustSet', 'setFoldEx', 'clearTimeout', 'setTimeout', 'foldTimers', 'foldDone', 'document', 'window', 'getComputedStyle', fn + '; holdFold("k|bench", "k|bench|3");')(
+      () => {}, f => { fold = f(fold); }, () => {}, cb => { later = cb; }, { current: {} }, { current: { 'k|bench': done } },
+      { body: {}, getElementById: id => id === 'exc-bench' ? { getBoundingClientRect: () => ({ top }) } : null },
+      { matchMedia: () => ({ matches: false }), scrollBy: o => { scrolled = o.top; } }, () => ({ paddingTop: '44px' }));
+    const held = fold['k|bench'] === false; later();
+    return held && !('k|bench' in fold);
+  };
+  assert(run(true, 300) && scrolled === 0, 'the usual rule is back, no scroll while the card is on screen');
+  assert(run(true, -200) && scrolled === -314, 'the card whose top is off screen is brought under the tabs, got ' + scrolled);
+  assert(run(false, -200) && scrolled === 0, 'not finished - nothing moves');
+  assert(/gridTemplateRows: bodyOff \? "0fr" : "1fr", visibility: bodyOff \? "hidden" : "visible"/.test(src), 'folded fields are out of reach');
+  info('Tick first, fold a second later');
+});
+
+test('Effects: only the set just pressed is animated; the pale tick replaced the ring', () => {
+  assert(src.includes('const fresh = sd.done && justSet === mark;') && src.includes('animation: fresh ? "setPop') && src.includes('<LineIcon name="check" draw={fresh} />'), 'opening the tab must not replay old ticks');
+  assertNot(/name=\{?"ring"|\bring: "M12/.test(src), 'no ring icon');
+  assert((headSrc.match(/--tick:/g) || []).length === 2, 'the pale tick has a colour in both themes');
+  assert(headSrc.includes('@media (prefers-reduced-motion: reduce){.mainui *{transition:none!important}}'), 'reduced motion also stops transitions of the main version');
+  info('setPop + setTick on the pressed button');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

@@ -44,7 +44,7 @@
       --tx-f7a844:#f7a844; --tx-a89060:#a89060;
       --tx-ff6b6b:#ff6b6b; --tx-ff5555:#ff5555; --tx-cc7777:#cc7777;
       --tx-6a8aaa:#6a8aaa;
-      --ph:#6f6f80;
+      --ph:#6f6f80; --tick:#4a4a58;
       --scrim:rgba(0,0,0,.85); --scrim-lite:rgba(0,0,0,.7); --shadow-pop:0 8px 32px rgba(0,0,0,.6);
     }
     :root[data-theme="light"]{
@@ -63,13 +63,15 @@
       --tx-f7a844:#9a5800; --tx-a89060:#8a6620;
       --tx-ff6b6b:#c93030; --tx-ff5555:#cf2727; --tx-cc7777:#b03f3f;
       --tx-6a8aaa:#3f6a94;
-      --ph:#9a9aa8;
+      --ph:#9a9aa8; --tick:#b4b4c0;
       --scrim:rgba(20,20,35,.5); --scrim-lite:rgba(20,20,35,.4); --shadow-pop:0 8px 32px rgba(30,30,60,.22);
     }
     /* Статус-бар iPhone при black-translucent всегда с БЕЛЫМ текстом: на светлой странице часы
        пропали бы. Поэтому в светлой теме полоса под статус-баром остаётся тёмной (в Safari
        без установки на экран высота полосы 0). */
     :root[data-theme="light"] body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#0c0c0f;z-index:3000;pointer-events:none}
+    /* В тёмной теме та же полоса, но ниже окон: под часами не проступает уехавший вверх текст */
+    :root:not([data-theme="light"]) body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg-0c0c0f);z-index:101;pointer-events:none}
     /* Анимации приложения. Всё, что движется, помечено классом app-anim: у людей с включённым "уменьшить
        движение" в iOS анимаций нет (тест проверяет правило). */
     @keyframes menuFade{from{opacity:0}to{opacity:1}}
@@ -81,7 +83,14 @@
     @keyframes achConf{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--dx),380px) rotate(var(--rot))}}
     @keyframes achQ{0%,55%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.3) rotate(90deg)}}
     @keyframes achText{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    /* Отметка подхода, отдых, окна снизу, столбики графика */
+    @keyframes setPop{0%{transform:scale(.8)}55%{transform:scale(1.12)}100%{transform:none}}
+    @keyframes setTick{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+    @keyframes upIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+    @keyframes restDone{0%,100%{transform:none}40%{transform:scale(1.025)}}
+    @keyframes barGrow{from{transform:scaleY(0)}to{transform:none}}
     @media (prefers-reduced-motion: reduce){.app-anim,.app-anim *{animation:none!important}}
+    @media (prefers-reduced-motion: reduce){.mainui *{transition:none!important}}
     *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
     html{height:100%;background:var(--bg-0c0c0f)}
     body{min-height:100%;background:var(--bg-0c0c0f);max-width:100vw}
@@ -101,6 +110,7 @@
     input,button,select{font-size:16px}
     button{touch-action:manipulation}
     .mainui button{min-height:44px;min-width:44px}
+    .mainui button:active:not(:disabled){transform:scale(.96)}
     .wt::placeholder{color:var(--ph);opacity:1}
     ::-webkit-scrollbar{display:none;width:0;height:0}
     *{scrollbar-width:none;-ms-overflow-style:none}
