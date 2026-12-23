@@ -180,6 +180,23 @@ function uxVolumeOf(detail) {
   return Math.round(v);
 }
 
+function uxSetsOf(e) {
+  let n = 0;
+  (e.detail || []).forEach(function (d) { ((d && d.sets) || []).forEach(function (s) { if (s && s.done) n++; }); });
+  return n;
+}
+// Сравнение с прошлой такой же тренировкой одной строкой: { text, up }. По поднятому весу, если повторы известны в
+// обеих, иначе по числу подходов: сумма весов без повторов ничего не говорит о работе.
+function uxCompare(s) {
+  if (!s.hasPrev) return { text: "Первая такая тренировка в журнале", up: false };
+  if (s.tons !== null && s.prevTons) {
+    const p = Math.round((s.tons - s.prevTons) / s.prevTons * 100);
+    return p === 0 ? { text: "Поднято столько же, сколько в прошлый раз", up: false } : { text: "Поднято на " + Math.abs(p) + "% " + (p > 0 ? "больше" : "меньше") + ", чем в прошлый раз", up: p > 0 };
+  }
+  const d = s.sets - s.prevSets;
+  return d === 0 ? { text: "Подходов столько же, сколько в прошлый раз", up: false } : { text: "Подходов на " + Math.abs(d) + " " + (d > 0 ? "больше" : "меньше") + ", чем в прошлый раз", up: d > 0 };
+}
+
 // Минуты -> части для плитки: 52 -> {52, мин}, 65 -> {1:05, ч}
 function uxDurParts(min) {
   const m = Math.round(min);
@@ -237,6 +254,10 @@ function uxSummary(entry, history, schedule) {
     hasPrev: !!prev, delta: delta, records: records,
     weekCount: weekOthers + 1,
     planned: (schedule || []).filter(Boolean).length,
+    // поднято с учётом повторов (nxTonnage, log.jsx); null - повторы записаны не у всех подходов
+    tons: typeof nxTonnage === "function" ? nxTonnage(entry) : null,
+    prevTons: prev && typeof nxTonnage === "function" ? nxTonnage(prev) : null,
+    prevSets: prev ? uxSetsOf(prev) : 0, prevDate: prev ? prev.date : "",
   };
 }
 
@@ -258,7 +279,7 @@ function uxEntryExtra(data, sessionKey, res, now) {
 // setData, show, update. Возвращает true, если итог показан (тогда обычный тост не нужен).
 function uxOnFinish(p) {
   try {
-    const res = p.data.resuming;
+    const res = p.res !== undefined ? p.res : p.data.resuming;
     const e = res ? Object.assign({}, p.entry, { date: res.date, ts: res.ts }) : p.entry;
     const sum = uxSummary(e, p.data.history, p.data.schedule);
     sum.update = !!p.update;
@@ -289,13 +310,14 @@ function uxCalMonth(entries, year, month, today) {
   (entries || []).forEach(function (e) { if (e && e.date) (byDate[e.date] = byDate[e.date] || []).push(e); });
   const cells = [];
   for (let i = 0; i < offset; i++) cells.push({ date: null });
-  let volume = 0, sets = 0, workouts = 0, days = 0;
+  let volume = 0, sets = 0, workouts = 0, days = 0, dur = 0;
   for (let d = 1; d <= count; d++) {
     const key = uxDateKey(year, month, d);
     const items = (byDate[key] || []).slice().sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
     if (items.length) days++;
     items.forEach(function (e) {
       workouts++;
+      dur += e.dur || 0;
       const det = e.detail || [];
       if (!det.length) sets += e.done || 0;
       det.forEach(function (x) {
@@ -306,7 +328,7 @@ function uxCalMonth(entries, year, month, today) {
   }
   while (cells.length % 7 !== 0) cells.push({ date: null });
   return { year: year, month: month, title: UX_MONTHS[month] + " " + year, cells: cells, rows: cells.length / 7,
-    stats: { workouts: workouts, days: days, sets: sets, volume: Math.round(volume) } };
+    stats: { workouts: workouts, days: days, sets: sets, volume: Math.round(volume), dur: dur } };
 }
 
 // Сдвиг месяца: { y, m } на delta месяцев (через границу года тоже)
@@ -395,20 +417,16 @@ function UxSummary(props) {
   if (!s) return null;
   const col = props.color || "#f7a844";
   const ink = props.ink || function (c) { return c; };
-  const vol = formatVolume(s.volume);
+  const tons = s.tons === null ? null : nxTons(s.tons).split(" ");
   const dur = s.dur ? uxDurParts(s.dur) : null;
   const tiles = [
     { label: "Время", value: dur ? dur.value : "-", unit: dur ? dur.unit : "" },
-    { label: "Объём", value: vol.value, unit: vol.unit },
+    tons ? { label: "Поднято", value: tons[0], unit: tons[1] } : { label: "Рекордов", value: String(s.records.length), unit: "" },
     { label: "Подходов", value: String(s.sets), unit: s.setsTotal ? "из " + s.setsTotal : "" },
     { label: "Упражнений", value: String(s.exDone), unit: s.exTotal ? "из " + s.exTotal : "" },
   ];
-  let cmpText, cmpTone;
-  if (s.delta === null) { cmpText = s.hasPrev ? "В прошлый раз веса не записаны" : "Первая такая тренировка в журнале"; cmpTone = "flat"; }
-  else if (s.delta > 0) { cmpText = "+" + s.delta + "% объёма к прошлой такой же тренировке"; cmpTone = "up"; }
-  else if (s.delta === 0) { cmpText = "Объём как в прошлый раз"; cmpTone = "flat"; }
-  else { cmpText = s.delta + "% объёма к прошлой такой же тренировке"; cmpTone = "flat"; }
-  const cmpStyle = cmpTone === "up"
+  const cmp = uxCompare(s);
+  const cmpStyle = cmp.up
     ? { background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", color: "var(--tx-7fc79a)" }
     : { background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", color: "var(--tx-888)" };
   const shown = s.records.slice(0, UX_RECORDS_SHOWN);
@@ -439,7 +457,7 @@ function UxSummary(props) {
           ))}
         </div>
 
-        <div className="app-anim ux-pop" style={Object.assign({ "--d": "0.42s", borderRadius: 12, padding: "11px 14px", fontSize: 12, lineHeight: 1.5, marginBottom: 12 }, cmpStyle)}>{cmpText}</div>
+        <div className="app-anim ux-pop" style={Object.assign({ "--d": "0.42s", borderRadius: 12, padding: "11px 14px", fontSize: 12, lineHeight: 1.5, marginBottom: 12 }, cmpStyle)}>{cmp.text}</div>
 
         {shown.length > 0 && (
           <div className="app-anim ux-pop" style={{ "--d": "0.5s", background: "var(--bg-1a1206)", border: "1px solid #f7a84450", borderRadius: 14, padding: "14px 14px 6px", marginBottom: 12 }}>
@@ -460,7 +478,8 @@ function UxSummary(props) {
           </div>
         )}
 
-        <div style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "12px 14px", marginBottom: 18 }}>
+        {/* у дополненной старой записи неделя не нынешняя: строка про "эту неделю" была бы неправдой */}
+        {uxWeek(s.date) === uxWeek(todayKey()) && <div style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "12px 14px", marginBottom: 18 }}>
           <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
             {Array.from({ length: Math.min(dots, 7) }, (_, i) => (
               <span key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: i < s.weekCount ? col : "var(--bg-1e1e28)", boxShadow: i < s.weekCount ? `0 0 6px ${col}80` : "none" }} />
@@ -469,7 +488,7 @@ function UxSummary(props) {
           <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.4 }}>
             {s.weekCount}-я тренировка на этой неделе{s.planned > 0 ? ", по плану " + s.planned : ""}
           </div>
-        </div>
+        </div>}
 
         <button onClick={props.onClose}
           style={{ width: "100%", minHeight: 52, borderRadius: 14, border: "none", background: col, color: "#000", fontSize: 12, fontWeight: 800, letterSpacing: 3, cursor: "pointer", fontFamily: "inherit" }}>
@@ -539,18 +558,16 @@ function UxDaySheet(props) {
         <div style={{ fontSize: 18, fontWeight: 800, color: "var(--tx-fff)", marginBottom: 16 }}>{title}</div>
         {cell.items.map((e, i) => {
           const c = props.colorOf(e.workout);
-          const pct = e.total > 0 ? Math.round(e.done / e.total * 100) : 0;
-          const vol = formatVolume(uxVolumeOf(e.detail));
-          const bits = [e.done + "/" + e.total + " подходов"];
-          if (uxVolumeOf(e.detail) > 0) bits.push(vol.value + " " + vol.unit.toLowerCase());
+          const kg = nxTonnage(e);
+          const bits = [nxSets(uxSetsOf(e) || e.done || 0)];
           if (e.dur) bits.push(uxDur(e.dur));
+          if (kg !== null) bits.push("поднято " + nxTons(kg));
           return (
             <div key={e.ts} className="app-anim ux-pop" style={{ "--d": (0.05 + i * 0.07) + "s", background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderLeft: `3px solid ${c}`, borderRadius: 14, padding: "14px 14px 12px", marginBottom: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-                <div style={{ width: 46, height: 46, borderRadius: 12, background: `${c}18`, border: `1px solid ${c}50`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 800, color: ink(c), flexShrink: 0 }}>{pct}%</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 4 }}>{e.name}</div>
-                  <div style={{ fontSize: 11, color: "var(--tx-777)", lineHeight: 1.5 }}>{bits.join("  |  ")}</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 4 }}>{nxName(e.name)}</div>
+                  <div style={{ fontSize: 11, color: "var(--tx-777)", lineHeight: 1.5 }}>{bits.join(", ")}</div>
                 </div>
               </div>
               <button onClick={() => props.onOpen(e)}
@@ -581,13 +598,13 @@ function UxCalendar(props) {
   const canPrev = !!first && (ym.y * 12 + ym.m) > (first.y * 12 + first.m);
   const canNext = (ym.y * 12 + ym.m) < (cur.y * 12 + cur.m);
   const cal = uxCalMonth(props.entries, ym.y, ym.m, props.today);
-  const vol = formatVolume(cal.stats.volume);
+  const dur = cal.stats.dur ? uxDurParts(cal.stats.dur) : null;
   const legend = [];
   cal.cells.forEach(c => {
     (c.items || []).forEach(e => { if (!legend.some(l => l.key === e.workout)) legend.push({ key: e.workout, name: e.name, color: props.colorOf(e.workout) }); });
   });
   const nav = { width: 44, height: 44, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0f0f12)", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, fontFamily: "inherit", flexShrink: 0 };
-  const tiles = [["Тренировок", String(cal.stats.workouts), ""], ["Подходов", String(cal.stats.sets), ""], ["Объём", vol.value, vol.unit]];
+  const tiles = [["Тренировок", String(cal.stats.workouts), ""], ["Подходов", String(cal.stats.sets), ""]].concat(dur ? [["Время", dur.value, dur.unit]] : []);
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
@@ -630,13 +647,13 @@ function UxCalendar(props) {
             return <div key={i} style={Object.assign({}, base, { border: c.today ? "1px solid #f7a84480" : "1px solid transparent", background: c.today ? "#f7a84410" : "transparent" })}>{inner}</div>;
           }
           return (
-            <button key={i} onClick={() => setSel(c)} aria-label={c.day + ": тренировок " + c.items.length}
+            <button key={i} onClick={() => (c.items.length > 1 ? setSel(c) : props.onOpen(c.items[0]))} aria-label={c.day + ": тренировок " + c.items.length}
               style={Object.assign({}, base, { cursor: "pointer", border: c.today ? "1px solid #f7a844" : `1px solid ${color}66`, background: `${color}22` })}>{inner}</button>
           );
         })}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(" + tiles.length + ", 1fr)", gap: 8, marginBottom: 14 }}>
         {tiles.map(t => (
           <div key={t[0]} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "12px 10px", textAlign: "center" }}>
             <div style={{ fontSize: 8, letterSpacing: 2, color: "var(--tx-666)", marginBottom: 6 }}>{t[0]}</div>
@@ -650,14 +667,14 @@ function UxCalendar(props) {
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 6 }}>
           {legend.map(l => (
             <div key={l.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--tx-888)", letterSpacing: 1 }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: l.color }} />{l.name}
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: l.color }} />{nxName(l.name)}
             </div>
           ))}
         </div>
       ) : (
         <div style={{ textAlign: "center", padding: "10px 20px 4px", color: "var(--tx-555)", fontSize: 12, lineHeight: 1.7 }}>В этом месяце тренировок не было</div>
       )}
-      {cal.stats.workouts > 0 && <div style={{ fontSize: 10, color: "var(--tx-555)", marginTop: 8 }}>День с отметкой открывается нажатием: тренировки, объём, время</div>}
+      {cal.stats.workouts > 0 && <div style={{ fontSize: 10, color: "var(--tx-555)", marginTop: 8 }}>Нажатие на день открывает запись</div>}
 
       <UxDaySheet cell={sel} colorOf={props.colorOf} ink={ink} onClose={() => setSel(null)} onOpen={e => { setSel(null); props.onOpen(e); }} />
     </div>

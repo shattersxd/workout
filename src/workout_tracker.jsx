@@ -1643,6 +1643,7 @@ export default function App() {
   const notifTimerRef = useRef(null);
   const endsAtRef = useRef(null); // mirror of timer.endsAt for setInterval closure
   const importRef = useRef(null); // скрытый input[type=file] для загрузки копии
+  const lastExRef = useRef("");   // "ключ тренировки|упражнение" последнего отмеченного подхода (src/beta/focus.jsx)
 
   useEffect(() => { saveData(data); }, [data]);
 
@@ -1842,19 +1843,19 @@ export default function App() {
       var entry = { date: today, workout: activeDay, name: (getWorkout(activeDay) || {}).name || activeDay, done: prog.done, total: prog.total, ts: Date.now(), detail: detail, src: "auto", dbMode: (data.dbMode || "single") };
       var d = loadData();
       if (!d.history) d.history = {};
-      var res = d.resuming;
+      var res = d.resuming && typeof kpRes === "function" ? kpRes(d, sessionKey) : d.resuming;   // kp* - src/beta/keep.jsx, только в тестовой сборке
       if (res) {
         var arr = d.history[res.workout] || [];
         var ri = arr.findIndex(function(e) { return e.ts === res.ts; });
         if (ri >= 0) {
-          arr[ri] = Object.assign({}, entry, { date: res.date, ts: res.ts, name: arr[ri].name, src: "auto" });
+          arr[ri] = Object.assign({}, entry, { date: res.date, ts: res.ts, name: arr[ri].name, src: "auto" }, typeof kpMark === "function" ? kpMark(arr[ri], entry) : null);
           d.history[res.workout] = arr;
           saveData(d);
           return;
         }
       }
       if (!d.history[activeDay]) d.history[activeDay] = [];
-      var idx = d.history[activeDay].findIndex(function(e) { return e.date === today; });
+      var idx = typeof kpIndex === "function" ? kpIndex(d.history[activeDay], today) : d.history[activeDay].findIndex(function(e) { return e.date === today; });
       if (idx >= 0) { d.history[activeDay][idx] = entry; }
       else { d.history[activeDay] = [entry].concat(d.history[activeDay]).slice(0, HISTORY_LIMIT); }
       saveData(d);
@@ -2152,7 +2153,7 @@ export default function App() {
   function startBuilder(existingId) {
     if (existingId) {
       const cw = data.customWorkouts[existingId];
-      setBuilderName(cw.name);
+      setBuilderName(typeof nxName === "function" ? nxName(cw.name) : cw.name);
       setBuilderColor(cw.color);
       setBuilderExercises(cw.exercises.map(e => ({ ...e })));
       setPlanScreen({ editing: existingId });
@@ -2169,7 +2170,7 @@ export default function App() {
     // Copy a built-in preset into the builder as a new editable custom workout
     const preset = PROGRAM[presetKey];
     if (!preset) return;
-    setBuilderName(preset.name + " (МОЯ)");
+    setBuilderName(typeof nxName === "function" ? nxName(preset.name) + " (копия)" : preset.name + " (МОЯ)");
     setBuilderColor(preset.color);
     setBuilderExercises(preset.exercises.map(e => ({
       id: e.id, name: e.name, sets: e.sets, reps: e.reps, rest: e.rest,
@@ -2184,7 +2185,7 @@ export default function App() {
     const id = existingId || ("custom_" + Date.now());
     saveCustomWorkout(id, {
       label: "СВОЙ",
-      name: builderName.trim().toUpperCase(),
+      name: typeof nxName === "function" ? builderName.trim() : builderName.trim().toUpperCase(),
       sub: builderExercises.slice(0,3).map(e => e.name).join(" | "),
       color: builderColor,
       exercises: builderExercises,
@@ -2256,8 +2257,15 @@ export default function App() {
     showToast("Упражнение заменено");
   }
 
+  // Упражнения дня; пока в тестовой сборке правится запись журнала - упражнения этой записи (src/beta/keep.jsx)
+  function dayBase(key) {
+    const res = data.resuming;
+    if (res && res.list && res.key === `${todayKey()}_${key}`) return res.list;
+    return (getWorkout(key) || PROGRAM.push).exercises || [];
+  }
+
   function getSessionExercises() {
-    const base = (getWorkout(activeDay) || PROGRAM.push).exercises || [];
+    const base = dayBase(activeDay);
     const added = (data.addedEx && data.addedEx[sessionKey]) || [];
     // порядок на сегодня: lvOrdered лежит в src/features/liveedit.jsx; шов оставлен на случай сборки без модуля
     return typeof lvOrdered === "function" ? lvOrdered(base.concat(added), data.order && data.order[sessionKey]) : base.concat(added);
@@ -2345,6 +2353,7 @@ export default function App() {
     if (newDone) {
       // Каждый закрытый подход начинает отдых заново
       startTimer(restStr);
+      lastExRef.current = sessionKey + "|" + exId;
       // во время отдыха карточка спросит, сколько повторов было (src/beta/reps.jsx, только в тестовой сборке)
       if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);
       // Звук (нужно нажатие), начало тренировки и рекорд: src/beta/ux.jsx, только в тестовой сборке
@@ -2433,6 +2442,13 @@ export default function App() {
     }
     setActiveDay(entry.workout);
     setActiveTab("workout");
+    // тестовая сборка: на время правки тренировка состоит из упражнений записи, ничего не теряется (src/beta/keep.jsx)
+    if (typeof kpResume === "function") {
+      setData(prev => kpResume(prev, entry, todayKey()));
+      stopTimer();
+      window.scrollTo(0, 0);
+      return;
+    }
     const entryKey = `${entry.date}_${entry.workout}`;
     const todKey = `${todayKey()}_${entry.workout}`;
     setData(prev => {
@@ -2486,6 +2502,12 @@ export default function App() {
   }
 
   function cancelResume() {
+    if (typeof kpCancel === "function") {
+      setData(prev => kpCancel(prev));
+      stopTimer();
+      showToast("Редактирование отменено  -  запись не изменилась");
+      return;
+    }
     setData(prev => {
       const res = prev.resuming;
       if (!res) return { ...prev, resuming: null };
@@ -2522,10 +2544,10 @@ export default function App() {
     });
     const entry = { date: today, workout: activeDay, name: (getWorkout(activeDay) || {}).name || activeDay, done: prog.done, total: prog.total, ts: Date.now(), detail: detail, src: "manual", dbMode: (data.dbMode || "single") };
     // сколько шла тренировка (src/beta/ux.jsx, только в тестовой сборке); Object.assign молча пропускает null
-    if (typeof uxEntryExtra === "function") Object.assign(entry, uxEntryExtra(data, sessionKey, data.resuming));
-    const res = data.resuming;
-    const isUpdate = res
-      ? true
+    const res = data.resuming && typeof kpRes === "function" ? kpRes(data, sessionKey) : data.resuming;
+    if (typeof uxEntryExtra === "function") Object.assign(entry, uxEntryExtra(data, sessionKey, res));
+    const isUpdate = res || typeof kpIndex === "function"
+      ? !!res
       : ((data.history || {})[activeDay] || []).some(e => e.date === today);
     setData(prev => {
       const history = JSON.parse(JSON.stringify(prev.history || {}));
@@ -2534,25 +2556,26 @@ export default function App() {
         const arr = history[res.workout] || [];
         const i = arr.findIndex(e => e.ts === res.ts);
         if (i >= 0) {
-          arr[i] = { ...entry, date: res.date, ts: res.ts, name: arr[i].name, src: "manual" };
+          arr[i] = { ...entry, date: res.date, ts: res.ts, name: arr[i].name, src: "manual", dbMode: (typeof kpRes === "function" && arr[i].dbMode) || entry.dbMode };
           history[res.workout] = arr;
         } else {
           history[activeDay] = [entry, ...(history[activeDay] || [])].slice(0, HISTORY_LIMIT);
         }
       } else {
         if (!history[activeDay]) history[activeDay] = [];
-        const existingIdx = history[activeDay].findIndex(e => e.date === today);
+        const existingIdx = typeof kpIndex === "function" ? kpIndex(history[activeDay], today) : history[activeDay].findIndex(e => e.date === today);
         if (existingIdx >= 0) history[activeDay][existingIdx] = entry;
         else history[activeDay] = [entry, ...history[activeDay]].slice(0, HISTORY_LIMIT);
       }
       const sessions = JSON.parse(JSON.stringify(prev.sessions || {}));
       delete sessions[sessionKey];
-      return { ...prev, history, sessions, resuming: null };
+      const next = { ...prev, history, sessions, resuming: null };
+      return typeof kpClose === "function" ? kpClose(prev, next, sessionKey) : next;
     });
     lastPromptedExDone.current = 0; setSavePrompt(false);
     // итог тренировки вместо тоста (src/beta/ux.jsx, только в тестовой сборке)
     if (nx) stopTimer();   // в новой бете отдых после сохранения не нужен
-    const summaryShown = typeof uxOnFinish === "function" && uxOnFinish({ entry: entry, data: data, sessionKey: sessionKey, setData: setData, show: setSummary, update: isUpdate });
+    const summaryShown = typeof uxOnFinish === "function" && uxOnFinish({ entry: entry, data: data, res: res, sessionKey: sessionKey, setData: setData, show: setSummary, update: isUpdate });
     if (!summaryShown) showToast(isUpdate ? "Тренировка обновлена!" : "Тренировка сохранена!");
   }
 
@@ -2772,7 +2795,8 @@ export default function App() {
     return out;
   }
 
-  function showToast(msg) { setToast(msg); setTimeout(() => setToast(null), 2500); }
+  // nxSay - формулировки для новых экранов (src/beta/look.jsx, только в тестовой сборке)
+  function showToast(msg) { setToast(typeof nxSay === "function" ? nxSay(msg) : msg); setTimeout(() => setToast(null), 2500); }
   // Прошлые подходы упражнения в этом дне, новые -> старые: [{date, ws: ["60", "62.5"]}].
   // Два источника: журнал (detail) и сырые сессии. finishWorkout удаляет сессию после
   // сохранения, поэтому у завершённых тренировок веса остаются только в журнале.
@@ -2801,7 +2825,13 @@ export default function App() {
       const ws = Object.values(ex || {}).map(s => s && s.weight).filter(Boolean).map(String);
       if (ws.length) byDate[date] = ws;
     });
-    return Object.keys(byDate).sort().reverse().map(date => ({ date: date, ws: byDate[date], all: !!allDone[date] }));
+    const past = Object.keys(byDate).sort().reverse().map(date => ({ date: date, ws: byDate[date], all: !!allDone[date] }));
+    // в этом дне упражнения ещё не было, а в другом было (замена, фулбади): src/beta/reps.jsx, только в тестовой сборке
+    if (!past.length && typeof rxPastOther === "function") {
+      const other = rxPastOther(data.history, exId, today, res ? res.ts : null);
+      if (other) return [{ date: other.date, ws: other.sets.map(s => s.w), all: false }];
+    }
+    return past;
   }
 
   // Подсказка прогрессии: если в прошлый раз упражнение выполнено целиком (все подходы
@@ -2971,8 +3001,9 @@ export default function App() {
   const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;
   // Текущее упражнение и "что дальше" для таймера (src/beta/focus.jsx, только в тестовой сборке)
   const fxItems = typeof fxCurrent === "function" ? getSessionExercises().filter(e => !isSkipped(e.id)).map(e => { const x = getExercise(e.id); const n = getExSets(e.id); return { id: e.id, exId: x.id, name: x.name, n: n, sets: Array.from({ length: n }, (_, i) => getSetData(x.id, i)) }; }) : null;
-  const fxNow = fxItems ? fxCurrent(fxItems) : null;
-  const fxAfter = fxItems ? fxNext(fxItems) : null;
+  const lastEx = lastExRef.current.indexOf(sessionKey + "|") === 0 ? lastExRef.current.slice(sessionKey.length + 1) : "";
+  const fxNow = fxItems ? fxCurrent(fxItems, lastEx) : null;
+  const fxAfter = fxItems ? fxNext(fxItems, lastEx) : null;
   const fxTimerNext = fxAfter ? Object.assign({}, fxAfter, { weight: fxAfter.weight || getSuggestedWeight(fxAfter.exId, fxAfter.set - 1) || "" }) : null;
 
   // Всё, что новым экранам тестовой версии нужно от App, одним объектом (в основной сборке их нет и nx - null)
@@ -2980,9 +3011,12 @@ export default function App() {
   const nxDay = key => { if (key === activeDay) return; setActiveDay(key); setExpandedEx(null); lastPromptedExDone.current = 0; setSavePrompt(false); stopTimer(); };
   const nx = typeof NxHome !== "function" ? null : {
     data: data, setData: setData, prog: prog, w: w, ink: ink, activeDay: activeDay, sessionKey: sessionKey, fxItems: fxItems, fxNow: fxNow,
-    go: nxGo, pickDay: nxDay, startDay: key => { nxDay(key); nxGo("workout"); }, dayKeys: getScheduledDayKeys, openPlan: setPlanScreen,
-    colorOf: getPlanColor, nameOf: key => nxName((getWorkout(key) || {}).name || "Тренировка"),
-    baseOf: key => (getWorkout(key) || PROGRAM.push).exercises || [], pool: getAllExercises, unit: weightUnit,
+    go: nxGo, pickDay: nxDay, startDay: key => { nxDay(key); nxGo("workout"); }, dayKeys: getScheduledDayKeys, openPlan: s => { setPlanScreen(null); nxGo(s === "settings" ? "settings" : "plan"); },
+    resuming: kpLive(data, todayKey()), allDays: allDayKeys, planOf: key => (getWorkout(key) || {}).exercises || [], fork: forkPreset, dropDay: deleteCustomWorkout, importBackup: importBackup, askNotify: requestNotifPermission,
+    builder: { id: planScreen && planScreen.editing ? planScreen.editing : null, open: startBuilder, close: () => setPlanScreen(null), name: builderName, setName: setBuilderName, color: builderColor, setColor: setBuilderColor,
+      list: builderExercises, setList: setBuilderExercises, toggle: toggleBuilderExercise, update: updateBuilderExSets, move: moveBuilderEx, save: saveBuilder },
+    colorOf: getPlanColor, nameOf: key => nxName((getWorkout(key) || ((data.history || {})[key] || [])[0] || {}).name || "Тренировка"),
+    baseOf: dayBase, pool: getAllExercises, unit: weightUnit,
     getExercise: getExercise, setExSets: setExSets, updateSet: updateSet, toggle: toggleDone, suggest: getSuggestedWeight, lastWeight: getLastWeight,
     progHint: getProgressionHint, applyProg: applyProgression, setRxPick: setRxPick, setLiveEdit: setLiveEdit, toast: showToast,
     openAdd: () => { setAddExModal(true); setAddExSearch(""); }, finish: finishWorkout, resume: resumeSession, cancelResume: cancelResume,
@@ -3314,7 +3348,10 @@ export default function App() {
 
         {/* ===== ПРОГРЕСС ===== */}
         {/* ===== РАЗМИНКА ===== */}
-        {activeTab === "warmup" && (() => {
+        {nx && activeTab === "warmup" && <NxWarmup x={nx} />}
+        {nx && activeTab === "plan" && <NxPlan x={nx} />}
+        {nx && activeTab === "settings" && <NxSettings x={nx} />}
+        {activeTab === "warmup" && !nx && (() => {
           const wu = WARMUP[activeDay] || null;
           if (!wu) return (
             <div style={{ paddingTop: 40, textAlign: "center" }}>
@@ -3964,7 +4001,7 @@ export default function App() {
           return (
             <div style={{ paddingTop: 20 }}>
               <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-                {[["ВСЕГО", st.workouts, "трен"], ["СТРИК", st.curStreak, "нед"], ["PPL", st.cycles, "цикл"]].map(function(item) {
+                {[["ВСЕГО", st.workouts, nx ? nxPlural(st.workouts, "тренировка", "тренировки", "тренировок") : "трен"], ["СТРИК", st.curStreak, nx ? nxPlural(st.curStreak, "неделя", "недели", "недель") + " подряд" : "нед"], ["PPL", st.cycles, nx ? nxPlural(st.cycles, "полный цикл", "полных цикла", "полных циклов") : "цикл"]].map(function(item) {
                   return (
                     <div key={item[0]} style={{ flex: 1, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 4px", textAlign: "center" }}>
                       <div style={{ fontSize: 20, fontWeight: 700, color: "var(--tx-ddd)", marginBottom: 2 }}>{item[1]}</div>
@@ -3976,7 +4013,7 @@ export default function App() {
 
               <div style={{ marginBottom: 6 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", marginBottom: 8 }}>
-                  <span>ПОЛУЧЕНО</span><span>{got} / {total}</span>
+                  <span>{nx ? "Получено" : "ПОЛУЧЕНО"}</span><span>{got} / {total}</span>
                 </div>
                 <div style={{ height: 4, borderRadius: 2, background: "var(--bg-1a1a22)", overflow: "hidden" }}>
                   <div style={{ width: (got / total * 100) + "%", height: "100%", borderRadius: 2, background: "#00d4aa" }} />
@@ -3989,7 +4026,7 @@ export default function App() {
                 return (
                   <div key={g.id}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", margin: "22px 0 10px" }}>
-                      <span>{g.title}</span><span>{gotG} / {list.length}</span>
+                      <span>{nx ? nxName(g.title) : g.title}</span><span>{gotG} / {list.length}</span>
                     </div>
                     {list.map(function(a, i) {
                       const done = (st[a.type] || 0) >= a.req;
@@ -4001,8 +4038,8 @@ export default function App() {
                           <div style={{ width: 44, height: 44, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 12, background: done ? "#00d4aa15" : "var(--bg-111)", fontSize: hidden ? 24 : 26, fontWeight: 700, color: "var(--tx-555)", filter: done ? "none" : "grayscale(1)" }}>{hidden ? "?" : a.icon}</div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 12, fontWeight: 700, color: done ? "var(--tx-ddd)" : "var(--tx-999)", marginBottom: 3 }}>{hidden ? "???" : a.name}</div>
-                            <div style={{ fontSize: 10, lineHeight: 1.5, color: done ? "var(--tx-999)" : "var(--tx-777)" }}>{hidden ? "Секретная ачивка. Что нужно сделать, узнаешь, когда получишь." : a.desc}</div>
-                            {done && <div style={{ fontSize: 9, letterSpacing: 1, color: "var(--tx-00d4aa)", marginTop: 5 }}>ПОЛУЧЕНО{a.secret ? " | СЕКРЕТНАЯ" : ""}{when ? " | " + when : ""}</div>}
+                            <div style={{ fontSize: 10, lineHeight: 1.5, color: done ? "var(--tx-999)" : "var(--tx-777)" }}>{hidden ? (nx ? "Секретная ачивка. Условие откроется, когда она будет получена." : "Секретная ачивка. Что нужно сделать, узнаешь, когда получишь.") : (nx ? nxAchDesc : String)(a.desc)}</div>
+                            {done && <div style={{ fontSize: 9, letterSpacing: 1, color: "var(--tx-00d4aa)", marginTop: 5 }}>{nx ? "Получено" + (when ? " " + when : "") : "ПОЛУЧЕНО" + (a.secret ? " | СЕКРЕТНАЯ" : "") + (when ? " | " + when : "")}</div>}
                           </div>
                         </div>
                       );
@@ -4038,6 +4075,7 @@ export default function App() {
       {/* ===== SWAP MODAL ===== */}
       {/* ===== PLAN SCREEN OVERLAY ===== */}
       {planScreen && (() => {
+        if (nx) return planScreen === "builder" || planScreen.editing ? <NxBuilder x={nx} /> : null;
         // одно упражнение - одна строка (lvUnique, src/features/liveedit.jsx)
         const allEx = typeof lvUnique === "function" ? lvUnique(getAllExercises()) : getAllExercises();
         const isEditing = planScreen && planScreen.editing;
@@ -4155,12 +4193,10 @@ export default function App() {
           return (
             <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: "calc(40px + env(safe-area-inset-bottom))" }}>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
-                {nx ? <NxBack title="Настройки" onBack={() => setPlanScreen(null)} /> : (
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
                   <button onClick={() => setPlanScreen(null)} style={{ background: "none", border: "none", color: "var(--tx-666)", fontSize: 20, cursor: "pointer", padding: "4px 8px 4px 0" }}>{"<"}</button>
                   <div style={{ fontSize: 14, fontWeight: 700, color: "var(--tx-fff)" }}>НАСТРОЙКИ</div>
                 </div>
-                )}
                 {settingsSections}
               </div>
             </div>
@@ -4171,12 +4207,10 @@ export default function App() {
         return (
           <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: "calc(40px + env(safe-area-inset-bottom))" }}>
             <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
-              {nx ? <NxBack title="Мой план" onBack={() => setPlanScreen(null)} /> : (
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
                 <button onClick={() => setPlanScreen(null)} style={{ background: "none", border: "none", color: "var(--tx-666)", fontSize: 20, cursor: "pointer", padding: "4px 8px 4px 0" }}>{"<"}</button>
                 <div style={{ fontSize: 14, fontWeight: 700, color: "var(--tx-fff)" }}>МОЙ ПЛАН</div>
               </div>
-              )}
 
               <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", marginBottom: 10 }}>РАСПИСАНИЕ НЕДЕЛИ</div>
               <div style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "14px 12px", marginBottom: 24 }}>
@@ -4276,11 +4310,12 @@ export default function App() {
           onSelect={item => { setMenuOpen(false); setPlanScreen(item.screen); }} />
       )}
 
-      {addExModal && (() => {
+      {addExModal && nx && <NxAdd x={nx} onClose={() => setAddExModal(false)} onPick={addExerciseToSession} />}
+      {addExModal && !nx && (() => {
         // одно упражнение - одна строка (lvUnique: в пуле есть копии под разными id), src/features/liveedit.jsx
         const all = typeof lvUnique === "function" ? lvUnique(getAllExercises()) : getAllExercises();
         // занято и то упражнение, что стоит в слоте заменой (lvBusy, src/features/liveedit.jsx): иначе два слота писали бы подходы в одно место
-        const busyMap = typeof lvBusy === "function" ? lvBusy(data, sessionKey, (getWorkout(activeDay) || PROGRAM.push).exercises || []) : null;
+        const busyMap = typeof lvBusy === "function" ? lvBusy(data, sessionKey, dayBase(activeDay)) : null;
         const inSession = busyMap ? Object.keys(busyMap) : getSessionExercises().map(e => e.id);
         const q = addExSearch.trim().toLowerCase();
         const filtered = q
@@ -4479,7 +4514,7 @@ export default function App() {
       {typeof UxLayer === "function" && <UxLayer recordPop={recordPop} onRecordClose={() => setRecordPop(null)} summary={summary} onSummaryClose={() => { setSummary(null); if (nx) nxGo("home"); }} color={w.color} ink={ink} />}
 
       {/* Окна правки тренировки и плашка отмены: LvLayer лежит в src/features/liveedit.jsx */}
-      {typeof LvLayer === "function" && activeTab === "workout" && <LvLayer state={liveEdit} onState={setLiveEdit} data={data} setData={setData} sessionKey={sessionKey} base={(getWorkout(activeDay) || PROGRAM.push).exercises || []} pool={getAllExercises} color={w.color} ink={ink} timerOn={!!timer} lift={navLift + rxLift} onAdd={() => { setAddExModal(true); setAddExSearch(""); }} />}
+      {typeof LvLayer === "function" && activeTab === "workout" && <LvLayer state={liveEdit} onState={setLiveEdit} data={data} setData={setData} sessionKey={sessionKey} base={dayBase(activeDay)} pool={getAllExercises} color={w.color} ink={ink} timerOn={!!timer} lift={navLift + rxLift} onAdd={() => { setAddExModal(true); setAddExSearch(""); }} />}
 
       {/* Окно выбора числа повторов: RxSheet есть только в тестовой сборке (src/beta/reps.jsx) */}
       {rxPick && typeof RxSheet === "function" && <RxSheet pick={rxPick} reps={getSetData(rxPick.exId, rxPick.setIdx).reps} color={w.color} ink={ink} onClose={() => setRxPick(null)}
@@ -4488,7 +4523,8 @@ export default function App() {
       {/* Вкладки внизу: NvBar есть только в тестовой сборке (src/beta/nav.jsx) */}
       {typeof NvBar === "function" && <NvBar tabs={mainTabs} active={nxParent(activeTab)} onPick={nxGo} prog={prog} color={w.color} ink={ink} />}
 
-      {toast && (
+      {toast && nx && <NxToast text={toast} lift={navLift + (timer ? 92 + rxLift : 14)} />}
+      {toast && !nx && (
         <div style={{ position: "fixed", bottom: `calc(${(timer ? 130 : 50) + navLift}px + env(safe-area-inset-bottom))`, left: "50%", transform: "translateX(-50%)", background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, padding: "10px 20px", fontSize: 11, color: "var(--tx-ccc)", letterSpacing: 1, zIndex: 999, pointerEvents: "none" }}>
           {toast}
         </div>
@@ -4574,6 +4610,7 @@ const ACH_CONFETTI = ["#ff6b35", "#00d4aa", "#c084fc", "#4488ff", "#f7c948", "#f
 function AchCelebration(props) {
   const a = props.ach;
   const secret = !!a.secret;
+  const cap = s => typeof nxName === "function" ? nxName(s) : s;   // в тестовой сборке - обычный регистр (src/beta/look.jsx)
   const pieces = [];
   for (let i = 0; i < 22; i++) {
     pieces.push(
@@ -4588,7 +4625,7 @@ function AchCelebration(props) {
       <div className="app-anim" onClick={e => e.stopPropagation()}
         style={{ position: "relative", width: "100%", maxWidth: 340, boxSizing: "border-box", textAlign: "center", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 20, padding: "30px 22px 22px", overflow: "hidden", animation: "achCard 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both" }}>
         {pieces}
-        <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-00d4aa)", marginBottom: 20 }}>{secret ? "СЕКРЕТНАЯ АЧИВКА ОТКРЫТА" : "НОВАЯ АЧИВКА"}</div>
+        <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-00d4aa)", marginBottom: 20 }}>{cap(secret ? "СЕКРЕТНАЯ АЧИВКА ОТКРЫТА" : "НОВАЯ АЧИВКА")}</div>
         <div style={{ position: "relative", width: 96, height: 96, margin: "0 auto 18px" }}>
           <div className="app-anim" style={{ position: "absolute", inset: 0, borderRadius: "50%", border: "2px solid #00d4aa", opacity: 0, animation: "achRing 1.6s ease-out " + (revealAt + 0.1) + "s 2 both" }} />
           <div className="app-anim" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "50%", background: "#00d4aa15", border: "1px solid #00d4aa40", fontSize: 50, animation: "achPop 0.8s ease-out " + revealAt + "s both" }}>{a.icon}</div>
@@ -4597,12 +4634,12 @@ function AchCelebration(props) {
           )}
         </div>
         <div className="app-anim" style={{ fontSize: 18, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 8, animation: "achText 0.5s ease-out " + (revealAt + 0.45) + "s both" }}>{a.name}</div>
-        <div className="app-anim" style={{ fontSize: 11, lineHeight: 1.6, color: "var(--tx-999)", marginBottom: 22, animation: "achText 0.5s ease-out " + (revealAt + 0.6) + "s both" }}>{a.desc}</div>
+        <div className="app-anim" style={{ fontSize: 11, lineHeight: 1.6, color: "var(--tx-999)", marginBottom: 22, animation: "achText 0.5s ease-out " + (revealAt + 0.6) + "s both" }}>{typeof nxAchDesc === "function" ? nxAchDesc(a.desc) : a.desc}</div>
         <button onClick={props.onClose}
           style={{ width: "100%", minHeight: 48, borderRadius: 10, border: "1px solid #00d4aa60", background: "#00d4aa15", color: "var(--tx-00d4aa)", fontSize: 11, letterSpacing: 2, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
-          {props.left > 0 ? "ДАЛЬШЕ" : "ОТЛИЧНО"}
+          {cap(props.left > 0 ? "ДАЛЬШЕ" : "ОТЛИЧНО")}
         </button>
-        {props.left > 0 && <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", marginTop: 12 }}>ЕЩЁ {props.left}</div>}
+        {props.left > 0 && <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", marginTop: 12 }}>{cap("ЕЩЁ " + props.left)}</div>}
       </div>
     </div>
   );

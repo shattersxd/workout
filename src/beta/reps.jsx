@@ -110,6 +110,25 @@ function rxPast(entries, exId, skipDate, skipTs) {
   return best;
 }
 
+// То же упражнение по журналу ВСЕХ дней: { date, sets, workout } или null. Нужно, когда в этом дне его ещё не было, а в
+// другом было (поставили заменой, добавили на лету, фулбади). Сравнивается id, а затем название (lvKeyOf,
+// src/features/liveedit.jsx): у фулбади свои id тех же упражнений.
+function rxPastOther(history, exId, skipDate, skipTs) {
+  const rec = lvFind(exId);
+  const name = rec ? lvKeyOf(rec.name) : "";
+  let best = null;
+  Object.keys(history || {}).forEach(function (day) {
+    (history[day] || []).forEach(function (e) {
+      (e && e.detail || []).forEach(function (d) {
+        if (!d || (d.id !== exId && !(name && lvKeyOf(d.name) === name))) return;
+        const p = rxPast([e], d.id, skipDate, skipTs);
+        if (p && (!best || String(p.date) > String(best.date))) best = { date: p.date, sets: p.sets, workout: day };
+      });
+    });
+  });
+  return best;
+}
+
 // Совет по двойной прогрессии. Нужны повторы ВСЕХ подходов прошлого раза, иначе совета нет.
 // { up: true } - верх диапазона взят во всех подходах, можно прибавлять вес; { up: false } - сначала добрать повторы.
 function rxAdvice(past, planStr) {

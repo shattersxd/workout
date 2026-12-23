@@ -77,6 +77,30 @@ function nxPlates(items, h) {
   });
 }
 
+// Всплывающие подсказки основного кода - без "ты" и отсылок к вкладкам, которых здесь нет. Остальное: точка вместо тире.
+const NX_SAY = {
+  "Впиши вес перед отметкой": "Сначала нужен вес: в этом упражнении его ещё не было",
+  "Выполни хотя бы 3 упражнения": "Для сохранения нужно 3 упражнения",
+  "Удалено  -  можно вернуть из корзины": "Удалено. Вернуть можно внизу журнала",
+  "Тренировка восстановлена": "Тренировка снова в журнале",
+  "Корзина очищена": "Удалено навсегда",
+};
+function nxSay(msg) {
+  const s = String(msg || "");
+  if (NX_SAY[s]) return NX_SAY[s];
+  const ach = s.match(/^Новых ачивок: \d+/);
+  if (ach) return ach[0];
+  return s.replace(/ {2}- {2}([а-яё])/g, function (m, c) { return ". " + c.toUpperCase(); });
+}
+
+// Условия ачивок написаны на "ты"; в тестовой версии - нейтрально: "Заверши 5 тренировок." -> "Завершить 5 тренировок."
+const NX_ACH_VERBS = { "Заверши": "Завершить", "Набери": "Набрать", "Побей": "Побить", "Поставь": "Поставить", "Выполни": "Выполнить", "Создай": "Создать", "Сохрани": "Сохранить", "Проведи": "Провести", "Потренируйся": "Потренироваться", "Вернись": "Вернуться" };
+function nxAchDesc(desc) {
+  const s = String(desc || "").replace(", и ты не пропадал надолго", " без долгих перерывов");
+  const w = s.split(" ")[0];
+  return NX_ACH_VERBS[w] ? NX_ACH_VERBS[w] + s.slice(w.length).replace("свой максимум", "личный максимум").replace("свою тренировку", "собственную тренировку") : s;
+}
+
 // ---- Интерфейс ----
 const NX_CSS = [
   ":root{--nx-bg:#000;--nx-1:#19191b;--nx-2:#29292c;--nx-3:#3a3a3e;--nx-line:#2c2c30;--nx-t1:#fff;--nx-t2:#b9b9bf;--nx-t3:#929299;--nx-good:#4cc38a;--nx-warn:#f7a844;--nx-bad:#ff7b7b;",
@@ -156,7 +180,17 @@ const NX_CSS = [
   "@keyframes nxFade{from{opacity:0}to{opacity:1}}",
   "@keyframes nxUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}",
   ".nx-scrim{position:fixed;top:0;left:0;right:0;bottom:0;z-index:640;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center;animation:nxFade .18s ease-out}",
-  ".nx-sheet{width:100%;max-width:560px;max-height:86vh;overflow-y:auto;background:#1f1f22;border-radius:22px 22px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));animation:nxUp .24s cubic-bezier(.2,.9,.3,1)}",
+  ".nx-sheet{width:100%;max-width:560px;max-height:86vh;overflow-y:auto;overscroll-behavior:contain;background:#1f1f22;border-radius:22px 22px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));animation:nxUp .24s cubic-bezier(.2,.9,.3,1)}",
+  // выключатель
+  ".nx-sw{position:relative;width:52px;height:32px;border-radius:16px;background:var(--nx-3);flex-shrink:0;transition:background .18s}",
+  ".nx-sw:after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .18s}",
+  "[aria-checked=true]>.nx-sw{background:var(--nx-good)}[aria-checked=true]>.nx-sw:after{transform:translateX(20px)}",
+  "@media (prefers-reduced-motion:reduce){.nx-sw,.nx-sw:after{transition:none}}",
+  // экран поверх вкладок (конструктор, выбор упражнений)
+  ".nx-full{position:fixed;top:0;left:0;right:0;bottom:0;z-index:200;background:var(--nx-bg);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-top:env(safe-area-inset-top)}",
+  ".nx-full-in{max-width:560px;margin:0 auto;padding:0 20px calc(110px + env(safe-area-inset-bottom))}",
+  ".nx-full-top{position:sticky;top:0;z-index:5;background:var(--nx-bg);margin:0 -20px;padding:8px 20px 10px}",
+  ".nx-foot{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--nx-bg);border-top:1px solid var(--nx-line);padding:10px 20px calc(10px + env(safe-area-inset-bottom))}",
   // графики
   ".nx-bars{display:flex;align-items:flex-end;gap:2px;height:96px}",
   ".nx-bars button{flex:1;height:100%;min-width:0;border:0;padding:0 2px;background:none;display:flex;align-items:flex-end;justify-content:center}",
@@ -226,6 +260,25 @@ function NxSheet(props) {
         </div>
         {props.children}
       </div>
+    </div>
+  );
+}
+
+// Строка с выключателем
+function NxSwitch(props) {
+  return (
+    <button className="nx-row" role="switch" aria-checked={!!props.on} onClick={() => props.onChange(!props.on)}>
+      <span className="nx-grow"><span style={{ display: "block" }}>{props.title}</span>{props.sub && <span className="nx-xs" style={{ display: "block", marginTop: 2 }}>{props.sub}</span>}</span>
+      <span className="nx-sw" aria-hidden="true" />
+    </button>
+  );
+}
+
+// Всплывающая подсказка. lift - высота всего, что прижато к низу
+function NxToast(props) {
+  return (
+    <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: `calc(${props.lift}px + env(safe-area-inset-bottom))`, zIndex: 999, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+      <div className="nx" style={{ background: "#f2f2f4", color: "#111", borderRadius: 14, padding: "12px 16px", fontSize: 15, lineHeight: 1.35, fontWeight: 600, textAlign: "center", boxShadow: "var(--shadow-pop)" }}>{props.text}</div>
     </div>
   );
 }

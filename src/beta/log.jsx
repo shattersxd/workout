@@ -121,7 +121,7 @@ function NxJournal(props) {
 function NxEntry(props) {
   const x = props.x, e = props.e, detail = e.detail || [];
   const color = x.colorOf(e.workout);
-  const mark = nxEntryMark(e, x.data.resuming);
+  const mark = nxEntryMark(e, x.resuming);
   const mine = mark === "Дополняется";
   const kg = props.open ? nxTonnage(e) : null;
   const hits = props.needle ? detail.filter(d => exMatches(d, props.needle)) : [];
@@ -153,7 +153,7 @@ function NxEntry(props) {
           <div style={{ display: "flex", gap: 20, marginTop: 4 }}>
             {mine && <button className="nx-link" style={{ color: "var(--nx-t1)" }} onClick={() => x.startDay(e.workout)}>Продолжить</button>}
             {mine && <button className="nx-link" onClick={x.cancelResume}>Отменить правку</button>}
-            {!mine && e.done < e.total && <button className="nx-link" style={{ color: "var(--nx-t1)" }} onClick={() => x.resume(e)}>Дополнить</button>}
+            {!mine && detail.length > 0 && <button className="nx-link" style={{ color: "var(--nx-t1)" }} onClick={() => x.resume(e)}>{e.done < e.total ? "Дополнить" : "Изменить"}</button>}
             {!mine && <button className="nx-link" style={{ color: "var(--nx-bad)" }} onClick={() => { x.setOpenTs(null); x.remove(e.workout, e.ts); }}>Удалить</button>}
           </div>
         </div>

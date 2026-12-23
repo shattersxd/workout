@@ -16,6 +16,8 @@ const NX_SCREENS = {
   social: ["Соревнования", "more"],
   music: ["Музыка", "more"],
   data: ["Перенос истории", "more"],
+  plan: ["Мой план", "more"],
+  settings: ["Настройки", "more"],
 };
 function nxParent(tab) { return NX_SCREENS[tab] ? NX_SCREENS[tab][1] : tab; }
 function nxScreenTitle(tab) { return NX_SCREENS[tab] ? NX_SCREENS[tab][0] : ""; }

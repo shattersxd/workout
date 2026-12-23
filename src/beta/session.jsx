@@ -82,7 +82,9 @@ function NxSession(props) {
   const can = prog.exDone >= NX_NEED;
   const left = NX_NEED - prog.exDone;
   const wu = WARMUP[x.activeDay];
-  const res = data.resuming && data.resuming.key === key ? data.resuming : null;
+  const res = kpRes(data, key);
+  // эта тренировка сегодня уже записана: новая встанет рядом, а не вместо неё (kpIndex, keep.jsx)
+  const saved = !res && prog.done === 0 ? ((data.history || {})[x.activeDay] || []).filter(e => e.date === todayKey() && e.src !== "auto")[0] : null;
   return (
     <div className="nx" style={{ "--c": color, paddingTop: 0 }}>
       <div className="nx-top">
@@ -103,6 +105,13 @@ function NxSession(props) {
         <div className="nx-box" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 8px 8px 14px", marginBottom: 8 }}>
           <span className="nx-grow nx-s">Дополняется запись от {nxDate(res.date)}</span>
           <button className="nx-link" onClick={x.cancelResume} style={{ padding: "0 10px" }}>Отменить</button>
+        </div>
+      )}
+
+      {saved && (
+        <div className="nx-box" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 8px 8px 14px", marginBottom: 8 }}>
+          <span className="nx-grow nx-s">Сегодня уже записана. Отметки ниже начнут ещё одну</span>
+          <button className="nx-link" onClick={() => x.resume(saved)} style={{ padding: "0 10px", color: "var(--nx-t1)" }}>Изменить</button>
         </div>
       )}
 
@@ -195,7 +204,9 @@ function NxSets(props) {
     const t = setTimeout(function () { nxScrollTo(box.current, "nearest"); }, 60);
     return function () { clearTimeout(t); };
   }, [panel]);
-  const past = rxPast((data.history || {})[x.activeDay], ex.id, todayKey(), data.resuming ? data.resuming.ts : null);
+  const res = kpRes(data, x.sessionKey), today = todayKey();
+  // при правке старой записи "было" - то, что было ДО неё
+  const past = rxPast(((data.history || {})[x.activeDay] || []).filter(e => !res || e.date < res.date), ex.id, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, ex.id, today, null));
   const fresh = it.sets.every(s => !s.weight && !s.done);
   const tip = fresh ? rxAdvice(past, ex.reps) : null;
   const hint = fresh && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;
@@ -216,6 +227,8 @@ function NxSets(props) {
           <button className="nx-chip" style={{ background: "var(--nx-2)", color: "var(--nx-t1)" }} onClick={() => x.applyProg(ex.id, it.n, hint.to)}>Взять {nxNum(hint.to)}</button>
         </div>
       )}
+
+      {past && past.workout && fresh && <div className="nx-s" style={{ padding: "0 16px 12px" }}>Веса из другой тренировки: {x.nameOf(past.workout)}, {nxDate(past.date)}</div>}
 
       <div className="nx-grid nx-xs" style={{ padding: "0 10px 6px 14px" }}>
         <span /><span>Было</span><span style={{ textAlign: "center" }}>{props.unit}</span><span style={{ textAlign: "center" }}>{plan ? "Повторы" : "Время"}</span><span />

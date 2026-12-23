@@ -5,6 +5,7 @@
 
 const NX_SCHEDULE = ["push", null, "pull", null, "legs", null, null];
 const NX_SET_SEC = 45;           // сколько занимает сам подход, когда время считается по плану
+const NX_MISSED = ["в понедельник", "во вторник", "в среду", "в четверг", "в пятницу", "в субботу", "в воскресенье"];
 const NX_RECORD_DAYS = 21;       // рекорды этого срока считаются свежими
 
 function nxSchedule(data) { return data.schedule || NX_SCHEDULE; }
@@ -34,11 +35,23 @@ function nxToday(data, today) {
   const sched = nxSchedule(data);
   const next = nxNextDay(sched, today);
   const act = nxActive(data, today);
-  if (act) return { kind: "active", key: act.key, next: next, resume: !!(data.resuming && data.resuming.workout === act.key) };
+  if (act) return { kind: "active", key: act.key, next: next, resume: !!(data.resuming && data.resuming.key === today + "_" + act.key) };
   const done = nxEntries(data.history).filter(function (e) { return e.date === today; })[0];
   if (done) return { kind: "done", key: done.workout, entry: done, next: next };
   const key = sched[nxDow(nxDn(today))];
-  return key ? { kind: "plan", key: key, next: next } : { kind: "rest", key: next ? next.key : null, next: next };
+  if (key) return { kind: "plan", key: key, next: next };
+  const missed = nxMissed(data, today);
+  return { kind: "rest", key: missed ? missed.key : next ? next.key : null, next: next, missed: missed };
+}
+
+// Пропущенная на этой неделе тренировка, которую так и не сделали: { key, dow } или null. Из нескольких - ближайшая к
+// сегодняшнему дню
+function nxMissed(data, today) {
+  const t = nxDn(today), mon = nxMonday(t), sched = nxSchedule(data);
+  const did = {};
+  nxEntries(data.history).forEach(function (e) { const d = nxDn(e.date); if (d >= mon && d <= t) did[e.workout] = true; });
+  for (let i = t - mon - 1; i >= 0; i--) if (sched[i] && !did[sched[i]]) return { key: sched[i], dow: i };
+  return null;
 }
 
 // Семь дней этой недели: { date, label, key (план), items (сделано), state: done | missed | plan | rest, now }
@@ -224,14 +237,14 @@ function NxHero(props) {
   return (
     <div className="nx-box" style={{ "--c": color, padding: "18px 16px 16px" }}>
       <div style={{ fontSize: 26, lineHeight: 1.2, fontWeight: 700, letterSpacing: -0.4 }}>{title}</div>
-      <div className="nx-s" style={{ marginTop: 4 }}>{now.kind === "rest" ? "Следующая тренировка: " + x.nameOf(now.key) + ", " + when : text}</div>
+      <div className="nx-s" style={{ marginTop: 4 }}>{now.missed ? "Не сделана " + NX_MISSED[now.missed.dow] + ": " + x.nameOf(now.key) + ". Можно провести сегодня" : now.kind === "rest" ? "Следующая тренировка: " + x.nameOf(now.key) + ", " + when : text}</div>
       <div style={{ margin: "20px 0" }}><NxBarbell big={true} items={items} color={color} /></div>
       {now.kind === "active" && <button className="nx-btn nx-btn-main" onClick={() => x.startDay(now.key)}>{now.resume ? "Дополнить запись" : "Продолжить"}</button>}
       {now.kind === "plan" && <button className="nx-btn nx-btn-main" onClick={() => x.startDay(now.key)}>Начать тренировку</button>}
       {now.kind === "done" && <button className="nx-btn" onClick={() => x.openEntry(now.entry)}>Открыть запись</button>}
-      {now.kind === "rest" && <button className="nx-btn" onClick={() => x.startDay(now.key)}>Провести её сегодня</button>}
+      {now.kind === "rest" && <button className="nx-btn" onClick={() => x.startDay(now.key)}>{now.missed ? "Провести: " + x.nameOf(now.key) : "Провести её сегодня"}</button>}
       {(now.kind === "plan" || now.kind === "active") && last && <div className="nx-xs" style={{ marginTop: 12, textAlign: "center" }}>Прошлый раз {nxAgo(last.date, today)}{last.dur ? ", " + uxDur(last.dur) : ""}</div>}
-      {now.kind === "done" && now.next && <div className="nx-xs" style={{ marginTop: 12, textAlign: "center" }}>Следующая: {x.nameOf(now.next.key)}, {when}</div>}
+      {(now.kind === "done" || now.missed) && now.next && <div className="nx-xs" style={{ marginTop: 12, textAlign: "center" }}>Следующая: {x.nameOf(now.next.key)}, {when}</div>}
     </div>
   );
 }

@@ -26,20 +26,23 @@ function fxDone(it) {
   for (let i = 0; i < it.n; i++) if (it.sets[i] && it.sets[i].done) d++;
   return d;
 }
-// Начатое, но не законченное; если такого нет - первое незаконченное; всё сделано - null
-function fxCurrent(items) {
-  let first = null, started = null;
+// Начатое, но не законченное; если такого нет - первое незаконченное; всё сделано - null.
+// last - id упражнения, где отмечен последний подход: из нескольких начатых текущее - оно (станок заняли, сделали
+// подход другого - дальше идёт другое, а не первое начатое)
+function fxCurrent(items, last) {
+  let first = null, started = null, recent = null;
   (items || []).forEach(function (it) {
     const d = fxDone(it);
     if (d >= it.n) return;
     if (first === null) first = it.id;
     if (started === null && d > 0) started = it.id;
+    if (last && d > 0 && it.exId === last) recent = it.id;
   });
-  return started !== null ? started : first;
+  return recent !== null ? recent : started !== null ? started : first;
 }
 // Что делать после отдыха: { id, exId, name, set, of, weight } - следующий неотмеченный подход текущего упражнения
-function fxNext(items) {
-  const id = fxCurrent(items);
+function fxNext(items, last) {
+  const id = fxCurrent(items, last);
   if (id === null) return null;
   let it = null;
   items.forEach(function (x) { if (x.id === id) it = x; });

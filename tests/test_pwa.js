@@ -4760,7 +4760,7 @@ test('Achievements: the celebration plan (first launch after the update, normal 
 test('Achievements tab: groups, descriptions, secret ones hidden behind "?" until unlocked', () => {
   const tab = src.slice(src.indexOf('{activeTab === "achievements" && (() => {'), src.indexOf('{activeTab === "principles" && ('));
   assert(tab.includes('ACH_GROUPS.map(') && tab.includes('a.group === g.id'), 'sections by group');
-  assert(tab.includes(': a.desc}') && tab.includes('hidden ? "Секретная ачивка.'), 'description shown, secret ones get a generic text');
+  assert(tab.includes(': (nx ? nxAchDesc : String)(a.desc)}') && tab.includes('hidden ? (nx ? "Секретная ачивка.') && tab.includes(' : "Секретная ачивка. Что нужно сделать, узнаешь'), 'description shown, secret ones get a generic text');
   assert(tab.includes('const hidden = a.secret && !done;') && tab.includes('hidden ? "???" : a.name') && tab.includes('hidden ? "?" : a.icon'), 'name and icon of a locked secret are masked');
   // название и описание ачивки выводятся только через маскирующие выражения: нигде не выводятся напрямую
   assert((tab.match(/a\.name/g) || []).length === 1 && (tab.match(/a\.desc/g) || []).length === 1 && (tab.match(/a\.icon/g) || []).length === 1, 'no other place may print the name, description or icon of an achievement');
@@ -4819,7 +4819,7 @@ function loadUx(env) {
     getItem: k => { if (env.lsThrows) throw new Error('blocked'); return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
     setItem: (k, v) => { if (env.lsThrows) throw new Error('blocked'); store[k] = String(v); },
   };
-  const names = 'uxTones, uxSoundOn, uxSoundSet, uxContext, uxAudioUnlock, uxPlay, uxRestDone, uxFlat, uxPriorBest, uxRecordCheck, uxNum, uxOnSetDone, uxSummary, uxEntryExtra, uxOnFinish, uxDur, uxDurParts, uxVolumeOf, uxWeek, uxCalMonth, uxCalShift, uxCalFirst, UX_SOUND_KEY, UX_MONTHS, UX_WEEKDAYS, UX_DUR_MAX, UX_RECORDS_SHOWN';
+  const names = 'uxTones, uxSoundOn, uxSoundSet, uxContext, uxAudioUnlock, uxPlay, uxRestDone, uxFlat, uxPriorBest, uxRecordCheck, uxNum, uxOnSetDone, uxSummary, uxEntryExtra, uxOnFinish, uxDur, uxDurParts, uxVolumeOf, uxWeek, uxCalMonth, uxCalShift, uxCalFirst, UX_SOUND_KEY, UX_MONTHS, UX_WEEKDAYS, UX_DUR_MAX, UX_RECORDS_SHOWN, uxCompare, uxSetsOf';
   const f = new Function('localStorage', 'window', 'APP_VARIANT', 'todayKey', uxPure + '; return { ' + names + ' };');
   const api = f(ls, env.window || {}, env.variant || 'beta', () => env.today || '2026-10-07');
   api.store = store;
@@ -5201,7 +5201,7 @@ test('Seams: sound settings, calendar tab, record target and rest-done class are
   assert(/<UxLayer recordPop=\{recordPop\} onRecordClose=\{\(\) => setRecordPop\(null\)\} summary=\{summary\} onSummaryClose=\{\(\) => \{ setSummary\(null\); if \(nx\) nxGo\("home"\); \}\} color=\{w\.color\} ink=\{ink\} \/>/.test(src), 'layer gets both states and their closers');
   assert(/weight: usedWeight, name: exName, unit: weightUnit\(exName\), show: setRecordPop/.test(src), 'record check gets the weight that was really used (typed or suggested)');
   assert(src.includes('usedWeight = sug;'), 'a suggested weight counts as the used weight');
-  assert(src.includes('uxEntryExtra(data, sessionKey, data.resuming)'), 'duration is stored in the saved entry');
+  assert(src.includes('uxEntryExtra(data, sessionKey, res)'), 'duration is stored in the saved entry');
   info('Settings, tab, scroll target, rest wave, layer, used weight');
 });
 
@@ -5258,11 +5258,15 @@ test('Texts: Russian, no addressing in either form, no characters that break Bab
 });
 
 test('Summary screen: shows time, volume, sets, exercises, comparison, records and week; closes by button and by tap outside', () => {
-  ['Время', 'Объём', 'Подходов', 'Упражнений', 'Рекорды: ', 'Тренировка сохранена', 'Тренировка обновлена', 'Готово', 'Новый рекорд', 'nxName(s.name)'].forEach(t => assert(uxUi.includes(t), t + ' is on screen'));
-  assert(uxUi.includes('formatVolume(s.volume)'), 'volume uses the same kg/tonnes rule as the journal');
+  ['Время', 'Поднято', 'Рекордов', 'Подходов', 'Упражнений', 'Рекорды: ', 'Тренировка сохранена', 'Тренировка обновлена', 'Готово', 'Новый рекорд', 'nxName(s.name)'].forEach(t => assert(uxUi.includes(t), t + ' is on screen'));
+  assert(uxUi.includes('nxTons(s.tons)') && !uxUi.includes('formatVolume('), 'lifted weight (with reps) uses the same rule as the journal; the sum of weights without reps is not shown');
   assert(/onClick=\{props\.onClose\}\s*style=\{\{ position: "fixed"/.test(uxUi) && uxUi.includes('onClick={e => e.stopPropagation()}'), 'the dimmed area closes the summary, the sheet itself does not');
   assert(uxUi.includes('s.records.slice(0, UX_RECORDS_SHOWN)') && uxUi.includes('и ещё {s.records.length - shown.length}'), 'long lists of records are shortened');
-  assert(uxUi.includes('Первая такая тренировка в журнале') && uxUi.includes('Объём как в прошлый раз') && uxUi.includes('% объёма к прошлой такой же тренировке'), 'all comparison cases have wording');
+  const ux = loadUx(), c = o => { const r = ux.uxCompare(Object.assign({ hasPrev: true, tons: null, prevTons: null, sets: 28, prevSets: 28 }, o)); return r.text + (r.up ? ' +' : ''); };
+  assert(c({ hasPrev: false }) === 'Первая такая тренировка в журнале', c({ hasPrev: false }));
+  assert(c({ tons: 11000, prevTons: 10000 }) === 'Поднято на 10% больше, чем в прошлый раз +' && c({ tons: 9000, prevTons: 10000 }) === 'Поднято на 10% меньше, чем в прошлый раз' && c({ tons: 10000, prevTons: 10000 }) === 'Поднято столько же, сколько в прошлый раз', 'by lifted weight when all reps are known');
+  assert(c({ sets: 30, tons: 9000 }) === 'Подходов на 2 больше, чем в прошлый раз +' && c({ sets: 20 }) === 'Подходов на 8 меньше, чем в прошлый раз' && c({}) === 'Подходов столько же, сколько в прошлый раз', 'otherwise by sets');
+  assert(uxUi.includes('{uxWeek(s.date) === uxWeek(todayKey()) && <div'), 'the line about this week is only for this week');
   assert(!/--tx-(ff6b6b|ff5555|cc7777|883333|6a4444)/.test(uxUi.slice(uxUi.indexOf('function UxSummary'), uxUi.indexOf('function UxLayer'))), 'a lighter workout is not painted red: no scolding');
   info('Summary content and dismissal');
 });
@@ -5276,7 +5280,8 @@ test('Record pop-up: closes itself after about four seconds, by tap, and restart
 });
 
 test('Calendar screen: arrows, today button, legend, month totals and the day window', () => {
-  ['aria-label="Предыдущий месяц"', 'aria-label="Следующий месяц"', 'Сегодня', 'Тренировок', 'Подходов', 'Объём', 'Открыть в журнале', 'В этом месяце тренировок не было'].forEach(t => assert(uxUi.includes(t), t + ' is on the screen'));
+  ['aria-label="Предыдущий месяц"', 'aria-label="Следующий месяц"', 'Сегодня', 'Тренировок', 'Подходов', 'Время', 'Открыть в журнале', 'В этом месяце тренировок не было'].forEach(t => assert(uxUi.includes(t), t + ' is on the screen'));
+  assert(uxUi.includes('(c.items.length > 1 ? setSel(c) : props.onOpen(c.items[0]))'), 'a day with one workout opens it at once, the window is for several');
   assert(uxUi.includes('<UxDaySheet cell={sel}') && uxUi.includes('onOpen={e => { setSel(null); props.onOpen(e); }}'), 'opening an entry closes the window first');
   assert(uxUi.includes("toLocaleDateString(\"ru\", { weekday: \"long\", day: \"numeric\", month: \"long\" })"), 'the day window is titled with the full date');
   assert(uxUi.includes('const cur = { y: +parts[0], m: +parts[1] - 1 };') && uxUi.includes('canNext = (ym.y * 12 + ym.m) < (cur.y * 12 + cur.m)'), 'no months in the future');
@@ -5683,7 +5688,7 @@ const lvUi = lvFile.slice(lvMark);
 // Чистая часть модуля исполняется как есть на данных бета-страницы (программы, замены, 25 новых упражнений, сплит, фулбади)
 function loadLv() {
   const d = loadExercises(3);
-  const names = 'LV_PARTS, LV_UNDO_MS, lvGet, lvPut, lvSnapshot, lvRestore, lvFind, lvOrdered, lvList, lvIsSkipped, lvSlot, lvBusy, lvAddedRec, lvCompact, lvIds, lvCanMove, lvMove, lvToEnd, lvReplace, lvSkip, lvUnskip, lvSwapOf, lvDayOf, lvPlan, lvKeep, lvForget, lvChanged, lvReset, lvNorm, lvWord, lvCandidates, LV_SETS, LV_EXES, lvKeyOf, lvUnique, lvIsBusy';
+  const names = 'LV_PARTS, LV_UNDO_MS, lvGet, lvPut, lvSnapshot, lvRestore, lvFind, lvOrdered, lvList, lvIsSkipped, lvSlot, lvBusy, lvAddedRec, lvCompact, lvIds, lvCanMove, lvMove, lvToEnd, lvReplace, lvSkip, lvUnskip, lvSwapOf, lvDayOf, lvPlan, lvKeep, lvForget, lvChanged, lvReset, lvNorm, lvWord, lvCandidates, LV_SETS, LV_EXES, lvKeyOf, lvUnique, lvIsBusy, lvClone';
   const api = new Function('PROGRAM', 'ALTERNATIVES', lvPure + '; return { ' + names + ' };')(d.PROGRAM, d.ALTERNATIVES);
   api.PROGRAM = d.PROGRAM; api.ALTERNATIVES = d.ALTERNATIVES;
   return api;
@@ -6259,6 +6264,9 @@ test('Focus: the current exercise is the started one, otherwise the first unfini
   assert(fx.fxCurrent(fresh) === 'a', 'a fresh workout starts with the first exercise');
   assert(fx.fxCurrent([fxItem('a', 3, [0, 1, 2]), fxItem('b', 3, []), fxItem('c', 2, [])]) === 'b', 'finished ones are passed over');
   assert(fx.fxCurrent([fxItem('a', 3, []), fxItem('b', 3, [0]), fxItem('c', 2, [])]) === 'b', 'a started exercise wins over an earlier untouched one (the machine was busy)');
+  const two = [fxItem('a', 3, [0]), fxItem('b', 3, [0]), fxItem('c', 2, [])];
+  assert(fx.fxCurrent(two) === 'a' && fx.fxCurrent(two, 'b') === 'b' && fx.fxNext(two, 'b').id === 'b', 'of several started ones the current is where the last set was marked');
+  assert(fx.fxCurrent(two, 'c') === 'a' && fx.fxCurrent([fxItem('a', 3, [0]), fxItem('b', 1, [0])], 'b') === 'a', 'an untouched or finished one does not hold the focus');
   assert(fx.fxCurrent([fxItem('a', 3, [0, 1, 2]), fxItem('b', 3, [0, 1, 2])]) === null, 'everything done - nothing is current');
   assert(fx.fxCurrent([fxItem('a', 2, [0, 1, 2]), fxItem('b', 3, [])]) === 'b' && fx.fxDone(fxItem('a', 2, [0, 1, 2])) === 2, 'marks beyond the chosen number of sets are not counted');
   // что дальше
@@ -6519,7 +6527,7 @@ test('Reps: advice before the exercise - add weight only after the top of the ra
   assert(rx.rxAdvice({ date: 'x', sets: [{ w: '50', r: 12 }, { w: '50', r: 11 }] }, '8-10').up === true, 'above the top counts as reached');
   // в приложении: пока верх не взят, прибавка веса не предлагается
   const ses = betaRead('session.jsx');
-  assert(ses.includes('const past = rxPast((data.history || {})[x.activeDay], ex.id, todayKey(), data.resuming ? data.resuming.ts : null);') && ses.includes('const tip = fresh ? rxAdvice(past, ex.reps) : null;'), 'the advice uses the journal of this day, minus today and the resumed entry');
+  assert(ses.includes('const past = rxPast(((data.history || {})[x.activeDay] || []).filter(e => !res || e.date < res.date), ex.id, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, ex.id, today, null));') && ses.includes('const tip = fresh ? rxAdvice(past, ex.reps) : null;'), 'the advice uses the journal of this day, minus today and the resumed entry');
   assert(ses.includes('const hint = fresh && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;'), 'the "+2.5" hint waits for the top of the range');
   assert(ses.includes('Сначала {tip.goal} в каждом подходе, потом прибавка веса') && ses.includes('верх диапазона взят') && ses.includes('Можно прибавить {nxNum(hint.step)}'), 'both messages');
   info('hold: ' + hold.reps + ' of ' + hold.goal + '; up: ' + up.reps);
@@ -6589,7 +6597,7 @@ test('Reps visuals: one tap during the rest, 44pt cells, the chip fills the set 
 // ── SECTION 32: REDESIGNED TEST VERSION (src/beta/look|home|session|log|stats|more.jsx, beta only) ───────────
 section('32 · REDESIGNED SCREENS: TODAY, WORKOUT, JOURNAL, PROGRESS, MORE (test version)');
 
-const NX_FILES = ['look.jsx', 'home.jsx', 'session.jsx', 'log.jsx', 'stats.jsx', 'more.jsx'];
+const NX_FILES = ['look.jsx', 'home.jsx', 'session.jsx', 'log.jsx', 'stats.jsx', 'more.jsx', 'plan.jsx', 'keep.jsx'];
 const nxParts = NX_FILES.map(f => { const t = betaRead(f), m = t.indexOf('// ---- Интерфейс ----'); return { f: f, all: t, pure: t.slice(0, m), ui: t.slice(m), mark: m }; });
 const nxUi = nxParts.map(p => p.ui).join('\n');
 function loadNx() {
@@ -6635,8 +6643,10 @@ test('Today: active, done, planned or a rest day - and what is next', () => {
   const p = nx.nxToday(base, T);
   assert(p.kind === 'plan' && p.key === 'pull' && p.next.key === 'legs' && p.next.days === 2, 'planned: ' + JSON.stringify(p));
   assert(nx.nxToday({ history: {} }, T).key === 'pull', 'the default schedule is used when there is none');
-  const r = nx.nxToday(Object.assign({}, base, { schedule: ['push', null, null, 'pull', null, null, null] }), T);
-  assert(r.kind === 'rest' && r.key === 'pull' && r.next.days === 1, 'rest: ' + JSON.stringify(r));
+  const r = nx.nxToday(Object.assign({}, base, { schedule: ['push', null, null, 'pull', null, null, null], history: { push: [nxRec('2026-12-21', 'push', { bench: { sets: [[90]] } })] } }), T);
+  assert(r.kind === 'rest' && r.key === 'pull' && !r.missed && r.next.days === 1, 'rest: ' + JSON.stringify(r));
+  const miss = nx.nxToday(Object.assign({}, base, { schedule: ['push', null, null, 'pull', null, null, null] }), T);
+  assert(miss.kind === 'rest' && miss.key === 'push' && miss.missed.dow === 0 && miss.next.key === 'pull', 'a rest day after a missed workout offers it first: ' + JSON.stringify(miss));
   const none = nx.nxToday(Object.assign({}, base, { schedule: [null, null, null, null, null, null, null] }), T);
   assert(none.kind === 'rest' && none.key === null && none.next === null, 'an empty schedule does not break the screen');
   const act = nx.nxToday(Object.assign({}, base, { sessions: { '2026-12-23_legs': { squat: { 0: { done: true, weight: '100' }, 1: { done: false } } }, '2026-12-23_pull': { dl: { 0: { done: false, weight: '90' } } }, '2026-12-22_push': { bench: { 0: { done: true } } } } }), T);
@@ -6742,6 +6752,148 @@ test('Navigation: five tabs, every inner screen has a title, a parent and a pane
   info(Object.keys(nx.NX_SCREENS).join(', '));
 });
 
+// ── Сохранность записей (src/beta/keep.jsx) ─────────────────────────────────
+const KP_T = '2026-12-23', KP_KEY = KP_T + '_pull';
+const kpData = extra => rxFreeze(Object.assign({ sessions: {}, swaps: {}, skipped: {}, addedEx: {}, customSets: {}, order: {}, planSwaps: {}, history: {}, resuming: null, dbMode: 'single' }, JSON.parse(JSON.stringify(extra || {}))));
+const kpEntry = (date, ts, exs, more) => Object.assign(nxRec(date, 'pull', exs, more), { ts: ts });
+// Запись журнала из данных так, как её собирает finishWorkout: упражнения на экране, их подходы
+function kpSaved(nx, data, key, base) {
+  const res = nx.kpRes(data, key);
+  const list = res && res.list ? res.list : base;
+  const lv = loadLv();
+  return lv.lvList(data, key, list).filter(e => !lv.lvIsSkipped(data, key, e.id)).map(e => {
+    const s = lv.lvSlot(data, key, list, e.id), sess = (data.sessions[key] || {})[s.ex.id] || {};
+    const n = ((data.customSets || {})[key] || {})[e.id] || s.ex.sets;
+    return s.ex.id + ':' + Array.from({ length: n }, (_, i) => sess[i] && sess[i].done ? sess[i].weight + (sess[i].reps ? 'x' + sess[i].reps : '') : '-').join(',');
+  }).join(' ');
+}
+
+test('Records: editing an old entry keeps everything that was in it - swaps, extra sets, exercises the plan no longer has', () => {
+  const nx = loadNx(), lv = loadLv();
+  const base = lv.PROGRAM.pull.exercises;
+  const swapped = lv.ALTERNATIVES[base[0].id][0];
+  const exs = {};
+  exs[swapped.id] = { name: swapped.name, sets: [[60, 8], [60, 8], [60, 7]] };          // вместо первого упражнения дня
+  exs[base[1].id] = { name: base[1].name, sets: [[50, 10], [50, 10], [50, 9], [50, 8], [50, 8]] };  // подходов больше плана
+  exs.gone_ex = { name: 'Упражнение из старой программы', sets: [[20, 12]] };
+  const e = rxFreeze(kpEntry('2026-12-16', 5, exs));
+  const plan = {}; plan.pull = {}; plan.pull[base[1].id] = lv.ALTERNATIVES[base[1].id][0].id;     // запомненная замена
+  const data = kpData({ history: { pull: [e] }, planSwaps: plan });
+  const d = nx.kpResume(data, e, KP_T);
+  const want = e.detail.map(x => x.id + ':' + x.sets.map(s => s.w + 'x' + s.r).join(',')).join(' ');
+  assert(kpSaved(nx, d, KP_KEY, base) === want, 'saving right after opening writes the same sets:\n' + kpSaved(nx, d, KP_KEY, base) + '\n' + want);
+  assert(d.resuming.ts === 5 && d.resuming.date === '2026-12-16' && d.resuming.key === KP_KEY && !d.resuming.own, 'the edit remembers which entry it belongs to');
+  assert(data.resuming === null && JSON.stringify(d.history.pull) === JSON.stringify([e]) && JSON.stringify(d.planSwaps) === JSON.stringify(plan), 'the journal and the remembered swaps are untouched by opening');
+  assert(nx.kpList({ detail: [null, { id: 'a', sets: [] }, { id: 'a', sets: [{}] }] }).length === 1 && nx.kpList({}).length === 0, 'damaged entries do not break the screen');
+  info(e.detail.length + ' exercises, 9 sets survive');
+});
+
+test('Records: cancelling an edit returns the entry, today\'s workout and the plan exactly', () => {
+  const nx = loadNx();
+  const e = kpEntry('2026-12-16', 5, { dl: { sets: [[100, 5]] } });
+  const sess = {}; sess[KP_KEY] = { dl: { 0: { done: true, weight: '110' } } };
+  const data = kpData({ history: { pull: [e] }, sessions: sess, customSets: { [KP_KEY]: { dl: 5 } } });
+  const d = nx.kpResume(data, e, KP_T);
+  assert(d.sessions[KP_KEY].dl[0].weight === '100', 'the entry is on the screen, not today\'s sets');
+  // автосохранение успело переписать запись
+  const touched = rxFreeze(Object.assign({}, d, { history: { pull: [Object.assign({}, e, { detail: [], done: 0 })] } }));
+  const back = nx.kpCancel(touched);
+  ['sessions', 'customSets', 'history', 'swaps', 'skipped', 'addedEx'].forEach(k => { const c = o => JSON.stringify(Object.keys(o[k] || {}).filter(q => o[k][q]).map(q => [q, o[k][q]])); assert(c(back) === c(data), k + ' is not restored: ' + c(back) + ' / ' + c(data)); });
+  assert(back.resuming === null && nx.kpCancel(data) === data, 'nothing to cancel - nothing changes');
+  info('entry, sets of today and their number are back');
+});
+
+test('Records: a second workout of the same day stands beside the first; only an autosave is replaced', () => {
+  const nx = loadNx();
+  assert(nx.kpIndex([{ date: KP_T, src: 'manual' }], KP_T) === -1 && nx.kpIndex([{ date: KP_T }], KP_T) === -1, 'a finished workout is never replaced');
+  assert(nx.kpIndex([{ date: '2026-12-22', src: 'auto' }, null, { date: KP_T, src: 'manual' }, { date: KP_T, src: 'auto' }], KP_T) === 3, 'today\'s autosave is');
+  assert(nx.kpIndex(undefined, KP_T) === -1, 'no journal yet');
+  // так это подключено: и в автосохранении, и в завершении
+  assert(src.includes('typeof kpIndex === "function" ? kpIndex(d.history[activeDay], today)') && src.includes('typeof kpIndex === "function" ? kpIndex(history[activeDay], today)'), 'both the autosave and the finish use it');
+  info('manual entries stay');
+});
+
+test('Records: an edit belongs to its own workout and does not leak into another day', () => {
+  const nx = loadNx();
+  const e = kpEntry('2026-12-16', 5, { dl: { sets: [[100, 5]] } });
+  const legs = KP_T + '_legs', sess = {}; sess[legs] = { squat: { 0: { done: true, weight: '90' } } };
+  const d = nx.kpResume(kpData({ history: { pull: [e] }, sessions: sess }), e, KP_T);
+  assert(nx.kpRes(d, legs) === null && nx.kpRes(d, KP_KEY).ts === 5, 'finishing legs is not an update of the pull entry');
+  const after = nx.kpClose(d, Object.assign({}, d, { sessions: { [KP_KEY]: d.sessions[KP_KEY] }, resuming: null }), legs);
+  assert(after.resuming && after.resuming.ts === 5, 'the edit is still open after another workout is finished');
+  // завершение самой правки возвращает сегодняшнюю тренировку этого дня, отложенную на время правки
+  const s2 = {}; s2[KP_KEY] = { dl: { 0: { done: true, weight: '110' } } };
+  const d2 = nx.kpResume(kpData({ history: { pull: [e] }, sessions: s2 }), e, KP_T);
+  const c2 = nx.kpClose(d2, Object.assign({}, d2, { sessions: {}, resuming: null }), KP_KEY);
+  assert(c2.resuming === null && c2.sessions[KP_KEY].dl[0].weight === '110', 'today\'s sets come back after the edit is saved');
+  assert(nx.kpLive(d, KP_T) && nx.kpLive(d, '2026-12-24') === null, 'an edit forgotten yesterday is not offered today');
+  // своя же автосохранённая тренировка продолжается с экрана, список не подменяется
+  const auto = kpEntry(KP_T, 9, { dl: { sets: [[110]] } }, { src: 'auto' });
+  const own = nx.kpResume(kpData({ history: { pull: [auto] }, sessions: s2 }), auto, KP_T);
+  assert(own.resuming.own && !own.resuming.list && own.sessions[KP_KEY].dl[0].weight === '110', 'today\'s autosave continues as it is');
+  assert(src.includes('const res = data.resuming && typeof kpRes === "function" ? kpRes(data, sessionKey) : data.resuming;') && src.includes('typeof kpClose === "function" ? kpClose(prev, next, sessionKey) : next'), 'finishWorkout asks whose edit it is');
+  assert(JSON.stringify(nx.kpMark({ src: 'manual', dbMode: 'total' }, { src: 'auto', dbMode: 'single' })) === '{"src":"manual","dbMode":"total"}' && nx.kpMark({ src: 'auto' }, { dbMode: 'single' }).src === 'auto', 'an autosave during an edit does not turn a finished entry into an unfinished one');
+  assert(src.includes('typeof kpMark === "function" ? kpMark(arr[ri], entry) : null'), 'the autosave uses it');
+  info('pull edit survives finished legs');
+});
+
+test('Rest day: a workout missed this week is offered, a done one is not', () => {
+  const nx = loadNx();
+  const plan = ['push', null, 'pull', null, 'legs', null, null];
+  const m = (d, h) => { const r = nx.nxMissed({ history: h || {}, schedule: plan }, d); return r ? r.key + r.dow : null; };
+  const did = (d, k) => ({ [k]: [nxRec(d, k, { a: { sets: [[50]] } })] });
+  assert(m('2026-12-24') === 'pull2' && m('2026-12-26') === 'legs4', 'the closest missed one');
+  assert(m('2026-12-24', did('2026-12-23', 'pull')) === 'push0', 'then the earlier one');
+  assert(m('2026-12-24', Object.assign(did('2026-12-22', 'push'), did('2026-12-23', 'pull'))) === null, 'made up on another day - not missed');
+  assert(m('2026-12-21') === null && m('2026-12-22', did('2026-12-20', 'push')) === 'push0', 'last week does not count');
+  info('Thursday: pull, Saturday: legs');
+});
+
+test('Weights: an exercise new to this day takes last weights from another day, by id or by name', () => {
+  const nx = loadNx(), lv = loadLv();
+  const b = lv.PROGRAM.push.exercises[0];
+  const h = { push: [nxRec('2026-12-07', 'push', { [b.id]: { name: b.name, sets: [[80, 6]] } }), nxRec('2026-12-14', 'push', { [b.id]: { name: b.name, sets: [[82.5, 6]] } })], fullbody_a: [nxRec('2026-12-10', 'fullbody_a', { other_id: { name: b.name, sets: [[70, 8]] } })] };
+  const past = new Function('lvFind', 'lvKeyOf', rxPure + '; return rxPastOther;')(lv.lvFind, lv.lvKeyOf);
+  const p = past(h, b.id, KP_T, null);
+  assert(p.date === '2026-12-14' && p.workout === 'push' && p.sets[0].w === '82.5', JSON.stringify(p));
+  assert(past({ fullbody_a: h.fullbody_a }, b.id, KP_T, null).sets[0].w === '70', 'the same exercise under another id is found by name');
+  assert(past(h, 'zzz', KP_T, null) === null && past(undefined, b.id, KP_T, null) === null, 'nothing found');
+  info(b.name + ': 82.5 from push');
+});
+
+test('Plan and builder: day of the week, volume, rest steps, search, notification state', () => {
+  const nx = loadNx();
+  const data = rxFreeze({ schedule: ['push', null, 'pull', null, 'legs', null, null] });
+  assert(nx.nxSetDay(data, 1, 'legs').schedule.join() === 'push,legs,pull,,legs,,' && nx.nxSetDay(data, 0, null).schedule[0] === null && data.schedule[1] === null, 'one day changes, the source does not');
+  assert(nx.nxSetDay({}, 6, 'push').schedule.length === 7, 'no schedule yet');
+  assert(nx.nxVolume([{ sets: 4 }, { sets: '3' }]) === '2 упражнения, 7 подходов' && nx.nxVolume([]) === '0 упражнений, 0 подходов', nx.nxVolume([{ sets: 4 }, { sets: '3' }]));
+  assert(nx.nxRestStep('2 мин', 1) === '3 мин' && nx.nxRestStep('2 мин', -1) === '90 сек' && nx.nxRestStep('2-3 мин', 1) === '3 мин' && nx.nxRestStep('2-3 мин', -1) === '2 мин', 'rest steps, also from a range');
+  assert(nx.nxRestStep('45 сек', -1) === '45 сек' && nx.nxRestStep('5 мин', 1) === '5 мин', 'the ends of the list');
+  const pool = [{ id: 'a', name: 'Жим лёжа', _group: 'Грудь' }, { id: 'b', name: 'Жим ногами', _group: 'Квадрицепс' }, { id: 'c', name: 'Планка' }];
+  const ids = (q, g) => nx.nxPickRows(pool, q, g).rows.map(e => e.id).join('');
+  assert(ids('', '') === 'abc' && ids('жим', '') === 'ab' && ids('лежа жим', '') === 'a' && ids('', 'Грудь') === 'a' && ids('', 'Другое') === 'c' && ids('жим', 'Грудь') === 'ab', 'words in any order, ё = е, a query searches everywhere');
+  assert(nx.nxPickRows(pool, '', '').groups.join() === 'Грудь,Квадрицепс,Другое', 'groups in order');
+  const st = p => nx.nxNotifyState({ Notification: { permission: p } });
+  assert(st('granted') === 'on' && st('denied') === 'off' && st('default') === 'ask' && nx.nxNotifyState({}) === 'none' && nx.nxNotifyState(null) === 'none', 'notification states');
+  assert(src.includes('askNotify: requestNotifPermission') && betaRead('plan.jsx').includes('onClick={x.askNotify}'), 'the beta has a button that asks for permission');
+  info('rest: ' + nx.NX_REST.join(', '));
+});
+
+test('Wording: messages and achievement conditions of the main version are neutral on the new screens', () => {
+  const nx = loadNx();
+  // каждая строка-ключ действительно приходит из приложения, иначе замена мертва
+  Object.keys(nx.NX_SAY).forEach(k => assert(src.includes('"' + k + '"'), 'the app never says: ' + k));
+  const imp = /(?<![А-Яа-яЁё])(ты|вы|Впиши|Выполни|Заверши|Набери|Побей|Поставь|Создай|Сохрани|Проведи|Потренируйся|Вернись|свою|свой)(?![А-Яа-яЁё])/i;
+  const toasts = [...src.matchAll(/showToast\("([^"]+)"/g)].map(m => m[1]);
+  const bad = toasts.map(nx.nxSay).filter(t => imp.test(t) || / {2}/.test(t));
+  assert(toasts.length >= 8 && bad.length === 0, 'messages: ' + bad.join(' | '));
+  const descs = [...src.slice(src.indexOf('const ACHIEVEMENTS = ['), src.indexOf('const ACH_GROUPS')).matchAll(/desc: "([^"]+)"/g)].map(m => m[1]);
+  const left = descs.map(nx.nxAchDesc).filter(t => imp.test(t));
+  assert(descs.length >= 37 && left.length === 0, 'conditions: ' + left.join(' | '));
+  assert(nx.nxAchDesc('Заверши 5 тренировок.') === 'Завершить 5 тренировок.' && nx.nxAchDesc('') === '' && nx.nxSay(null) === '', nx.nxAchDesc('Заверши 5 тренировок.'));
+  info(toasts.length + ' messages, ' + descs.length + ' conditions');
+});
+
 test('Redesign seams: one guard (nx), the production page has none of it and keeps its screens', () => {
   assert(/const nx = typeof NxHome !== "function" \? null : \{/.test(src), 'nx is null without the modules');
   // Nx-компоненты и nx-функции в основном коде - только под защитой nx или typeof
@@ -6751,13 +6903,13 @@ test('Redesign seams: one guard (nx), the production page has none of it and kee
   let n = 0;
   lines.forEach((l, i) => {
     if (l.trim().startsWith('//') || (i >= from && i <= to)) return;
-    if (!/<Nx[A-Z]|\bnx(Parent|ScreenTitle|Name)\(/.test(l)) return;
+    if (!/<Nx[A-Z]|\bnx(?!Go\b|Day\b)[A-Z]\w*\(/.test(l)) return;
     n++;
-    assert(/\{nx && |\(nx \?|if \(nx\) return|\{nx \?|typeof (Nx\w+|NvBar) === "function"/.test(l), 'line ' + (i + 1) + ' is not guarded: ' + l.trim().slice(0, 100));
+    assert(/\{nx && |&& nx && |\(nx \?|if \(nx\) return|\{nx \?|\bnx \? |typeof (Nx\w+|nx\w+|NvBar) === "function"/.test(l), 'line ' + (i + 1) + ' is not guarded: ' + l.trim().slice(0, 100));
   });
   assert(n >= 8, 'seams found: ' + n);
   assert(!/function (nx|Nx)[A-Z]\w*\(props/.test(src) && !/const NX_/.test(src), 'the main source defines no redesign components');
-  ['function NxHome', 'function NxSession', 'function NxJournal', 'function NxStats', 'function NxMore', '.nx-sheet', 'const NX_CSS'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
+  ['function NxHome', 'function NxSession', 'function NxJournal', 'function NxStats', 'function NxMore', 'function NxPlan', 'function NxBuilder', 'function kpResume', '.nx-sheet', 'const NX_CSS'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   // основная версия сохраняет прежние экраны и окно сохранения
   assert(src.includes('{savePrompt && !nx && (') && src.includes('if (nx) stopTimer();'), 'the save prompt belongs to the main version; the beta stops the rest after saving');
   info(n + ' guarded seams');
@@ -6772,7 +6924,7 @@ test('Redesign visuals: 44pt targets, 16px fields, dialogs, reduced motion, neut
   const src6 = nxParts.map(p => p.ui).join('\n');
   const buttons = [...src6.matchAll(/<button\b/g)].map(m => { let d = 0, i = m.index; for (; i < src6.length; i++) { if (src6[i] === '{') d++; else if (src6[i] === '}') d--; else if (src6[i] === '>' && d === 0 && src6[i - 1] !== '=') break; } return src6.slice(m.index, i + 1); });
   const seg = /\.nx-seg button\{[^}]*min-height:44px/.test(css);
-  const bad = buttons.filter(b => { const names = (b.match(/nx-[a-z0-9]+/g) || []).concat(/className=\{cls\}/.test(b) ? ['nx-day'] : []); return !names.some(tall) && !/(minHeight|height): (4[4-9]|[5-9]\d|1\d\d)\b/.test(b) && !(seg && !/className/.test(b)); });
+  const bad = buttons.filter(b => { const names = (b.match(/nx-[a-z0-9]+/g) || []).concat(/className=\{cls\}/.test(b) ? ['nx-day'] : []); return !names.some(tall) && !/(minHeight|height): (4[4-9]|[5-9]\d|1\d\d)\b/.test(b) && !(seg && !/className/.test(b)) && !(/style=\{step\}/.test(b) && /const step = \{ width: 48, height: 44/.test(src6)); });
   assert(buttons.length >= 30 && bad.length === 0, bad.length + ' of ' + buttons.length + ' buttons are shorter than 44pt: ' + bad.slice(0, 3).map(b => b.replace(/\s+/g, ' ').slice(0, 140)).join(' || '));
   // поля ввода
   ['nx-input', 'nx-cell'].forEach(c => { const f = /font-size:(\d+)px/.exec(cls[c] || ''); assert(f && +f[1] >= 16, c + ' must be at least 16px: ' + cls[c]); });
@@ -6780,7 +6932,8 @@ test('Redesign visuals: 44pt targets, 16px fields, dialogs, reduced motion, neut
   // анимация: только под app-anim либо по нажатию
   assert(betaRead('session.jsx').includes('prefers-reduced-motion: reduce'), 'scrolling to the next exercise is instant when motion is reduced');
   [...css.matchAll(/className="(nx-scrim|nx nx-sheet)([^"]*)"/g)].forEach(m => assert(m[2].includes('app-anim'), m[1] + ' must be switchable'));
-  const all = nxParts.map(p => p.all.replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[^]*?\*\/\}/g, '')).join('\n');
+  // ключи NX_SAY и NX_ACH_VERBS - тексты основной версии, которые здесь как раз заменяются
+  const all = nxParts.map(p => p.all.replace(/const NX_SAY = \{[^}]*\};|const NX_ACH_VERBS = \{[^}]*\};|replace\(", и ты [^)]*\)/g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[^]*?\*\/\}/g, '')).join('\n');
   const texts = [...all.matchAll(/"([^"\n]*[А-Яа-яЁё][^"\n]*)"/g)].map(m => m[1]).concat([...all.matchAll(/>\s*([^<>{}\n]*[А-Яа-яЁё][^<>{}\n]*)\s*</g)].map(m => m[1]));
   const hits = texts.filter(t => /(?<![А-Яа-яЁё])(Вы|вы|Вам|вам|Ваш|ваш|ты|Ты|тебе|твой|твоя)(?![А-Яа-яЁё])/.test(t) || /(?<![А-Яа-яЁё])(Выбери|Выберите|Нажми|Нажмите|Сделай|Сделайте|Впиши|Впишите|Запиши|Запишите)(?![А-Яа-яЁё])/.test(t));
   assert(texts.length >= 150 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
