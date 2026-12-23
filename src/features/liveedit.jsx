@@ -487,12 +487,12 @@ function LvBar(props) {
   const changed = lvChanged(props.data, props.sessionKey);
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
-      <div style={{ fontSize: 10, color: "var(--tx-666)", letterSpacing: 1, lineHeight: 1.5, minWidth: 0 }}>
+      <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1, lineHeight: 1.5, minWidth: 0 }}>
         {shown} {lvWord(shown, LV_EXES)}{skipped > 0 ? "  |  пропущено: " + skipped : ""}
         {changed && <span style={{ color: props.ink(props.color) }}>  |  изменено</span>}
       </div>
       <button onClick={props.onOpen}
-        style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${changed ? props.color + "60" : "var(--bd-2a2a2a)"}`, background: changed ? `${props.color}12` : "var(--bg-0c0c0f)", color: changed ? props.ink(props.color) : "var(--tx-888)", fontSize: 10, letterSpacing: 2, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+        style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${changed ? props.color + "60" : "var(--bd-2a2a2a)"}`, background: changed ? `${props.color}12` : "var(--bg-0c0c0f)", color: changed ? props.ink(props.color) : "var(--tx-888)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
         <LvIcon name="list" size={16} />
         СОСТАВ
       </button>
@@ -507,14 +507,14 @@ function LvSkipped(props) {
   if (!list.length) return null;
   return (
     <div style={{ border: "1px dashed var(--bd-2a2a2a)", borderRadius: 12, padding: "12px 12px 6px 14px", marginBottom: 12 }}>
-      <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", marginBottom: 6 }}>{lvCaps("ПРОПУЩЕНО СЕГОДНЯ")}</div>
+      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("ПРОПУЩЕНО СЕГОДНЯ")}</div>
       {list.map(e => {
         const s = lvSlot(props.data, key, props.base, e.id);
         return (
           <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 0" }}>
-            <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--tx-777)", lineHeight: 1.35 }}>{s.ex.name}</div>
+            <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--tx-999)", lineHeight: 1.35 }}>{s.ex.name}</div>
             <button onClick={() => props.setData(prev => lvUnskip(prev, key, e.id))}
-              style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-aaa)", fontSize: 10, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
+              style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-aaa)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
               {lvCaps("ВЕРНУТЬ")}
             </button>
           </div>
@@ -546,7 +546,7 @@ function LvAction(props) {
       <span style={{ width: 40, height: 40, borderRadius: 11, background: "var(--bg-1a1a22)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><LvIcon name={props.icon} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: "block", fontSize: 14, fontWeight: 700, lineHeight: 1.3 }}>{props.title}</span>
-        {props.sub && <span style={{ display: "block", fontSize: 11, color: "var(--tx-777)", lineHeight: 1.45, marginTop: 2 }}>{props.sub}</span>}
+        {props.sub && <span style={{ display: "block", fontSize: 12, color: "var(--tx-999)", lineHeight: 1.45, marginTop: 2 }}>{props.sub}</span>}
       </span>
     </button>
   );
@@ -555,7 +555,7 @@ function LvAction(props) {
 function LvClose(props) {
   return (
     <button onClick={props.onClick}
-      style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-1a1a22)", color: "var(--tx-999)", fontSize: 11, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit", marginTop: 4 }}>
+      style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-1a1a22)", color: "var(--tx-999)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", marginTop: 4 }}>
       {lvCaps(props.text || "ЗАКРЫТЬ")}
     </button>
   );
@@ -567,7 +567,7 @@ function LvMenu(props) {
   const can = props.can;
   const moveBtn = (icon, text, on, onClick) => (
     <button key={text} onClick={on ? onClick : undefined} disabled={!on}
-      style={{ flex: 1, minHeight: 56, borderRadius: 12, border: "1px solid var(--bd-1a1a22)", background: "var(--bg-0f0f12)", color: on ? "var(--tx-fff)" : "var(--tx-444)", opacity: on ? 1 : 0.5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, cursor: on ? "pointer" : "default", fontFamily: "inherit", fontSize: 9, letterSpacing: 1, fontWeight: 700, padding: "6px 2px" }}>
+      style={{ flex: 1, minHeight: 56, borderRadius: 12, border: "1px solid var(--bd-1a1a22)", background: "var(--bg-0f0f12)", color: on ? "var(--tx-fff)" : "var(--tx-888)", opacity: on ? 1 : 0.5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, cursor: on ? "pointer" : "default", fontFamily: "inherit", fontSize: 11, letterSpacing: 1, fontWeight: 700, padding: "6px 2px" }}>
       <LvIcon name={icon} size={18} />
       {lvCaps(text)}
     </button>
@@ -576,15 +576,15 @@ function LvMenu(props) {
   return (
     <LvSheet label={s.ex.name} onClose={props.onClose}>
       <div style={{ padding: "0 4px 14px" }}>
-        <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-666)", marginBottom: 6 }}>{lvCaps("УПРАЖНЕНИЕ " + props.no + " ИЗ " + props.total)}</div>
+        <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("УПРАЖНЕНИЕ " + props.no + " ИЗ " + props.total)}</div>
         <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3, marginBottom: 6 }}>{s.ex.name}</div>
-        <div style={{ fontSize: 11, color: "var(--tx-777)", lineHeight: 1.5 }}>
+        <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>
           {s.done === 0 ? "Ещё не начато" : s.done >= s.n ? "Все подходы сделаны" : "Сделано подходов: " + s.done + " из " + s.n}
           {s.swapped ? "  |  вместо: " + s.slot.name : ""}
           {s.added ? "  |  добавлено сегодня" : ""}
         </div>
         {s.plan && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: props.ink(props.color), lineHeight: 1.5, marginTop: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: props.ink(props.color), lineHeight: 1.5, marginTop: 6 }}>
             <LvIcon name="pin" size={14} />
             <span>{s.kept ? "Замена запомнена: так будет и в следующих тренировках" : "Запомнена замена: " + props.planName}</span>
           </div>
@@ -603,7 +603,7 @@ function LvMenu(props) {
         <LvAction icon="unpin" title="Больше не заменять" sub={"Со следующей тренировки вернётся: " + s.slot.name + ". Сегодня ничего не изменится"} onClick={props.onForget} />
       )}
 
-      <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", margin: "10px 4px 8px" }}>{lvCaps("ПОРЯДОК")}</div>
+      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "10px 4px 8px" }}>{lvCaps("ПОРЯДОК")}</div>
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
         {moveBtn("up", "ВЫШЕ", can.up, () => props.onMove(-1))}
         {moveBtn("down", "НИЖЕ", can.down, () => props.onMove(1))}
@@ -635,9 +635,9 @@ function LvPicker(props) {
     <LvSheet label="Замена упражнения" onClose={props.onClose}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
         <div style={{ flex: 1, minWidth: 0, padding: "0 4px" }}>
-          <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-666)", marginBottom: 6 }}>{lvCaps("ЗАМЕНА")}</div>
+          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("ЗАМЕНА")}</div>
           <div style={{ fontSize: 15, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3 }}>{s.ex.name}</div>
-          {s.done > 0 && <div style={{ fontSize: 11, color: "var(--tx-777)", lineHeight: 1.5, marginTop: 4 }}>Сделанные подходы останутся, новое упражнение встанет следом</div>}
+          {s.done > 0 && <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5, marginTop: 4 }}>Сделанные подходы останутся, новое упражнение встанет следом</div>}
         </div>
         <button onClick={props.onClose} aria-label="Закрыть"
           style={{ width: 44, height: 44, borderRadius: 11, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-888)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, padding: 0 }}>
@@ -651,14 +651,14 @@ function LvPicker(props) {
               const sel = always === m[0];
               return (
                 <button key={m[1]} onClick={() => setAlways(m[0])} aria-pressed={sel}
-                  style={{ flex: 1, minHeight: 44, borderRadius: 11, border: `1px solid ${sel ? props.color + "70" : "var(--bd-2a2a2a)"}`, background: sel ? `${props.color}18` : "var(--bg-0c0c0f)", color: sel ? props.ink(props.color) : "var(--tx-777)", fontSize: 10, letterSpacing: 1, fontWeight: sel ? 800 : 400, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                  style={{ flex: 1, minHeight: 44, borderRadius: 11, border: `1px solid ${sel ? props.color + "70" : "var(--bd-2a2a2a)"}`, background: sel ? `${props.color}18` : "var(--bg-0c0c0f)", color: sel ? props.ink(props.color) : "var(--tx-999)", fontSize: 11, letterSpacing: 1, fontWeight: sel ? 800 : 400, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
                   {m[0] && <LvIcon name="pin" size={14} />}
                   {lvCaps(m[1])}
                 </button>
               );
             })}
           </div>
-          <div style={{ fontSize: 11, color: "var(--tx-777)", lineHeight: 1.45, padding: "0 4px" }}>
+          <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.45, padding: "0 4px" }}>
             {always ? "Замена запомнится: в следующих тренировках этого дня будет выбранное упражнение" : s.plan ? "Только эта тренировка. В следующий раз будет запомненная замена" : "Только эта тренировка. В следующий раз упражнение вернётся"}
           </div>
         </div>
@@ -667,14 +667,14 @@ function LvPicker(props) {
         style={{ width: "100%", background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 12, padding: "13px 14px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", outline: "none", marginBottom: 14, boxSizing: "border-box" }} />
       {res.sections.map(sec => (
         <div key={sec.title} style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-888)", margin: "0 4px 8px" }}>{lvCaps(sec.title)}</div>
-          {sec.items.length === 0 && <div style={{ fontSize: 12, color: "var(--tx-666)", padding: "8px 4px" }}>Ничего не нашлось</div>}
+          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "0 4px 8px" }}>{lvCaps(sec.title)}</div>
+          {sec.items.length === 0 && <div style={{ fontSize: 13, color: "var(--tx-888)", padding: "8px 4px" }}>Ничего не нашлось</div>}
           {sec.items.map(it => (
             <button key={it.ex.id} className="lv-row" disabled={it.busy} onClick={() => props.onPick(it.ex, always)}
               style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", marginBottom: 6, borderRadius: 12, border: `1px solid ${it.orig ? props.color + "60" : "var(--bd-1a1a22)"}`, background: it.orig ? `${props.color}12` : "var(--bg-0f0f12)", opacity: it.busy ? 0.45 : 1, cursor: it.busy ? "default" : "pointer", fontFamily: "inherit", textAlign: "left" }}>
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: it.busy ? "var(--tx-666)" : "var(--tx-fff)", lineHeight: 1.35 }}>{it.ex.name}</span>
-                <span style={{ display: "block", fontSize: 10, color: "var(--tx-666)", marginTop: 3 }}>
+                <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: it.busy ? "var(--tx-888)" : "var(--tx-fff)", lineHeight: 1.35 }}>{it.ex.name}</span>
+                <span style={{ display: "block", fontSize: 11, color: "var(--tx-888)", marginTop: 3 }}>
                   {it.busy ? "уже в тренировке" : it.ex.sets + " x " + it.ex.reps + "  |  " + it.ex.rest}{it.orig ? "  |  исходное упражнение" : ""}
                 </span>
               </span>
@@ -685,7 +685,7 @@ function LvPicker(props) {
       ))}
       {res.rest > 0 && (
         <button onClick={() => setShowAll(true)}
-          style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px dashed var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 10, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit", marginBottom: 8 }}>
+          style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px dashed var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", marginBottom: 8 }}>
           {lvCaps("ВСЕ УПРАЖНЕНИЯ: ЕЩЁ " + res.rest)}
         </button>
       )}
@@ -701,15 +701,15 @@ function LvOverview(props) {
   const skipped = list.filter(e => lvIsSkipped(data, key, e.id));
   const arrow = (icon, label, on, onClick) => (
     <button onClick={on ? onClick : undefined} disabled={!on} aria-label={label}
-      style={{ width: 44, height: 44, borderRadius: 11, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: on ? "var(--tx-ccc)" : "var(--tx-333)", opacity: on ? 1 : 0.5, display: "flex", alignItems: "center", justifyContent: "center", cursor: on ? "pointer" : "default", flexShrink: 0, padding: 0 }}>
+      style={{ width: 44, height: 44, borderRadius: 11, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: on ? "var(--tx-ccc)" : "var(--tx-888)", opacity: on ? 1 : 0.5, display: "flex", alignItems: "center", justifyContent: "center", cursor: on ? "pointer" : "default", flexShrink: 0, padding: 0 }}>
       <LvIcon name={icon} size={18} />
     </button>
   );
   return (
     <LvSheet label="Состав тренировки" onClose={props.onClose}>
       <div style={{ padding: "0 4px 12px" }}>
-        <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-666)", marginBottom: 6 }}>{lvCaps("СОСТАВ НА СЕГОДНЯ")}</div>
-        <div style={{ fontSize: 11, color: "var(--tx-777)", lineHeight: 1.5 }}>Правки действуют только на эту тренировку. Нажатие на название - переход к упражнению.</div>
+        <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("СОСТАВ НА СЕГОДНЯ")}</div>
+        <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>Правки действуют только на эту тренировку. Нажатие на название - переход к упражнению.</div>
       </div>
       {shown.map((e, i) => {
         const s = lvSlot(data, key, base, e.id);
@@ -719,10 +719,10 @@ function LvOverview(props) {
             style={{ "--lv-c": props.color, display: "flex", alignItems: "center", gap: 8, padding: "6px 6px 6px 12px", marginBottom: 6, borderRadius: 12, border: `1px solid ${full ? props.color + "50" : "var(--bd-1a1a22)"}`, background: "var(--bg-0f0f12)" }}>
             <button onClick={() => props.onJump(e.id)}
               style={{ flex: 1, minWidth: 0, minHeight: 44, display: "flex", alignItems: "center", gap: 10, background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
-              <span style={{ width: 22, fontSize: 12, fontWeight: 700, color: full ? props.ink(props.color) : "var(--tx-555)", flexShrink: 0 }}>{i + 1}</span>
+              <span style={{ width: 22, fontSize: 13, fontWeight: 700, color: full ? props.ink(props.color) : "var(--tx-888)", flexShrink: 0 }}>{i + 1}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--tx-fff)", lineHeight: 1.3 }}>{s.ex.name}</span>
-                <span style={{ display: "block", fontSize: 10, color: "var(--tx-666)", marginTop: 2 }}>
+                <span style={{ display: "block", fontSize: 11, color: "var(--tx-888)", marginTop: 2 }}>
                   {s.done} / {s.n}{s.kept ? "  |  замена запомнена" : s.swapped ? "  |  замена" : ""}{s.added ? "  |  добавлено" : ""}
                 </span>
               </span>
@@ -732,29 +732,29 @@ function LvOverview(props) {
           </div>
         );
       })}
-      {skipped.length > 0 && <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", margin: "14px 4px 8px" }}>{lvCaps("ПРОПУЩЕНО")}</div>}
+      {skipped.length > 0 && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "14px 4px 8px" }}>{lvCaps("ПРОПУЩЕНО")}</div>}
       {skipped.map(e => {
         const s = lvSlot(data, key, base, e.id);
         return (
           <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 6px 6px 12px", marginBottom: 6, borderRadius: 12, border: "1px dashed var(--bd-2a2a2a)" }}>
-            <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--tx-777)", lineHeight: 1.3 }}>{s.ex.name}</div>
+            <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--tx-999)", lineHeight: 1.3 }}>{s.ex.name}</div>
             <button onClick={() => props.onUnskip(e.id)}
-              style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-aaa)", fontSize: 10, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
+              style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-aaa)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
               {lvCaps("ВЕРНУТЬ")}
             </button>
           </div>
         );
       })}
       <button onClick={props.onAdd}
-        style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px dashed var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 10, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit", margin: "8px 0", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+        style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px dashed var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", margin: "8px 0", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
         <LvIcon name="plus" size={16} />
         {lvCaps("ДОБАВИТЬ УПРАЖНЕНИЕ")}
       </button>
       {lvChanged(data, key) && (
         <button onClick={props.onReset}
           style={{ width: "100%", minHeight: 56, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-ccc)", cursor: "pointer", fontFamily: "inherit", marginBottom: 8, padding: "8px 12px" }}>
-          <span style={{ display: "block", fontSize: 10, letterSpacing: 2, fontWeight: 700 }}>{lvCaps("ВЕРНУТЬ ПЛАН")}</span>
-          <span style={{ display: "block", fontSize: 10, color: "var(--tx-666)", marginTop: 3, lineHeight: 1.4 }}>Всё, что ещё не начато, станет как в программе</span>
+          <span style={{ display: "block", fontSize: 11, letterSpacing: 1, fontWeight: 700 }}>{lvCaps("ВЕРНУТЬ ПЛАН")}</span>
+          <span style={{ display: "block", fontSize: 11, color: "var(--tx-888)", marginTop: 3, lineHeight: 1.4 }}>Всё, что ещё не начато, станет как в программе</span>
         </button>
       )}
       <LvClose onClick={props.onClose} text="ГОТОВО" />
@@ -767,12 +767,12 @@ function LvUndo(props) {
   const u = props.undo;
   if (!u) return null;
   return (
-    <div role="status" aria-live="polite" style={{ position: "fixed", left: 0, right: 0, bottom: `calc(${(props.timerOn ? 128 : 28) + (props.lift || 0)}px + env(safe-area-inset-bottom))`, zIndex: 660, display: "flex", justifyContent: "center", padding: "0 14px", pointerEvents: "none" }}>
+    <div role="status" aria-live="polite" style={{ position: "fixed", left: 0, right: 0, bottom: `calc(${(props.timerOn ? (props.lift ? 128 : 92) : 28) + (props.lift || 0)}px + env(safe-area-inset-bottom))`, zIndex: 660, display: "flex", justifyContent: "center", padding: "0 14px", pointerEvents: "none" }}>
       <div key={u.id} className="app-anim lv-toast"
         style={{ pointerEvents: "auto", position: "relative", overflow: "hidden", width: "100%", maxWidth: 420, display: "flex", alignItems: "center", gap: 10, padding: "8px 8px 8px 16px", borderRadius: 16, background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a35)", boxShadow: "var(--shadow-pop)" }}>
-        <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: "var(--tx-ccc)", lineHeight: 1.4 }}>{u.text}</div>
+        <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--tx-ccc)", lineHeight: 1.4 }}>{u.text}</div>
         <button onClick={props.onUndo}
-          style={{ minHeight: 44, padding: "0 14px", borderRadius: 11, border: `1px solid ${props.color}70`, background: `${props.color}18`, color: props.ink(props.color), fontSize: 10, letterSpacing: 1, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          style={{ minHeight: 44, padding: "0 14px", borderRadius: 11, border: `1px solid ${props.color}70`, background: `${props.color}18`, color: props.ink(props.color), fontSize: 11, letterSpacing: 1, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           <LvIcon name="undo" size={16} />
           {lvCaps("ОТМЕНИТЬ")}
         </button>

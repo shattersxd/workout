@@ -552,7 +552,7 @@ test('All 3 hooks imported: useState useEffect useRef', () => {
 });
 test('Core state: data, activeDay, activeTab, timer, notifEnabled', () => {
   assert(src.includes('useState(() => kpDrop(loadData(), todayKey()))'), 'data state missing');
-  assert(src.includes('"push"') && (src.includes('useState("push")') || src.includes("useState('push')") || src.includes('todayWorkout || "push"') || src.includes('sched[schedIdx] || "push"') || src.includes("parsed.schedule")), 'activeDay state missing');
+  assert(src.includes('"push"') && (src.includes('useState("push")') || src.includes("useState('push')") || src.includes('todayWorkout || "push"') || src.includes('return scheduledDay(data.schedule);') || src.includes("parsed.schedule")), 'activeDay state missing');
   assert(src.includes("useState(null)"), 'timer state (null initial) missing');
   assert(src.includes('[notifEnabled, setNotifEnabled]'), 'notifEnabled useState declaration missing — variable will be undefined at runtime');
 });
@@ -788,7 +788,7 @@ test('savePrompt: triggers after 3rd completed exercise', () => {
 test('schedule: stored in data.schedule, 7 entries, used for activeDay init', () => {
   assert(src.includes('d.schedule'), 'schedule initialized in loadData');
   assert(src.includes('data.schedule || ["push",null,"pull",null,"legs",null,null]'), 'schedule has correct default');
-  assert(src.includes('parsed.schedule'), 'activeDay init reads persisted schedule');
+  assert(src.includes('return scheduledDay(data.schedule);'), 'activeDay init reads persisted schedule');
 });
 
 test('Journal: "not finished" applies only to autosaves, never to manual finishes', () => {
@@ -802,7 +802,7 @@ test('Journal: "not finished" applies only to autosaves, never to manual finishe
 test('custom workout CRUD: save, delete, getWorkout handles custom key', () => {
   assert(src.includes('function saveCustomWorkout('), 'saveCustomWorkout present');
   assert(src.includes('function deleteCustomWorkout('), 'deleteCustomWorkout present');
-  assert(src.includes('if (activeDay === id) { setActiveDay("push");'), 'deleteCustomWorkout resets activeDay if needed');
+  assert(src.includes('if (activeDay === id) { setActiveDay(scheduledDay('), 'deleteCustomWorkout resets activeDay if needed');
   assert(src.includes('function getWorkout(dayKey)'), 'getWorkout present');
   assert(src.includes('data.customWorkouts && data.customWorkouts[dayKey]'), 'getWorkout handles custom key');
 });
@@ -1699,7 +1699,7 @@ test('Interactive buttons meet 44pt minimum tap target (Apple HIG)', () => {
 
 test('Header is sticky (navigation stays reachable while scrolling)', () => {
   // в основной версии шапка с вкладками прилипает; в тестовой шапки нет совсем: вкладки внизу (src/beta/nav.jsx)
-  assert(/\{!nx && \(\s*<div style=\{\{ background: "var\(--bg-0c0c0f\)", borderBottom: "1px solid var\(--bd-1a1a22\)", padding: "20px 20px 0", position: "sticky", top: 0, zIndex: 100/.test(src), 'Header not sticky — tabs scroll out of view on long exercise lists');
+  assert(/\{!nx && \(\s*<div style=\{\{ background: "var\(--bg-0c0c0f\)", borderBottom: "1px solid var\(--bd-1a1a22\)", padding: "10px 20px 0", position: "sticky", top: 0, zIndex: 100/.test(src), 'Header not sticky — tabs scroll out of view on long exercise lists');
   assert(src.includes('zIndex: 50'), 'Sticky header missing z-index');
   info('Header sticky with z-index');
 });
@@ -2235,7 +2235,7 @@ test('resumeSession snapshots the pre-edit state so cancel can roll back', () =>
 
 
 test('Cancel action is labelled as cancelling the edit, not deleting', () => {
-  assert(src.includes('ОТМЕНИТЬ<br />РЕДАКТИР.') || src.includes('ОТМЕНИТЬ РЕДАКТ.'),
+  assert(src.includes('ОТМЕНИТЬ<br />ПРАВКУ') || src.includes('ОТМЕНИТЬ РЕДАКТ.'),
     'cancel buttons must read as cancelling the edit');
   assert(src.includes('запись не изменилась'), 'toast must reassure the record is intact');
   info('Cancel wording distinguishes it from delete');
@@ -2267,7 +2267,7 @@ test('Trash section reachable in journal with restore and purge', () => {
   const j = src.slice(jStart, jEnd);
   assert(j.includes('КОРЗИНА'), 'trash section missing from journal');
   assert(j.includes('restoreHistoryEntry(entry.ts)'), 'restore button not wired');
-  assert(j.includes('onClick={purgeTrash}'), 'purge button not wired');
+  assert(j.includes('<DropButton onDrop={purgeTrash}'), 'purge button not wired, or it empties the trash with a single tap');
   assert(j.includes('(data.trash || []).length > 0'), 'trash section must hide when empty');
   info('Trash UI complete');
 });
@@ -2684,7 +2684,7 @@ test('A done set cannot be edited: weight is locked until the mark is removed', 
   const fn = src.slice(from, src.indexOf('function toggleDone', from));
   let state = { sessions: {} };
   const setData = f => { state = f(state); };
-  const updateSet = new Function('setData', 'sessionKey', fn + '; return updateSet;')(setData, 'k');
+  const updateSet = new Function('setData', 'sessionKey', 'dayTouch', 'activeDay', fn + '; return updateSet;')(setData, 'k', () => {}, 'push');
   const cur = () => state.sessions.k.bench[0];
   updateSet('bench', 0, 'weight', '60');
   updateSet('bench', 0, 'done', true);
@@ -2763,7 +2763,7 @@ test('Backup reminder banner is hidden mid-workout and offers save + snooze', ()
 test('todayKey is the local date, not UTC', () => {
   const fn = src.slice(src.indexOf('function todayKey'), src.indexOf('// ---- Резервная копия'));
   assert(!fn.includes('toISOString'), 'todayKey must not use toISOString - it is UTC and gives yesterday after midnight');
-  const todayKey = new Function(fn + '; return todayKey;')();
+  const todayKey = new Function('APP_VARIANT', fn + '; return todayKey;')('main');
   const d = new Date();
   const p = n => (n < 10 ? '0' : '') + n;
   const expected = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
@@ -4316,7 +4316,7 @@ function loadTheme(variant, opts) {
 
 test('Theme: dark and light palettes define exactly the same tokens', () => {
   const dk = Object.keys(DARK).sort(), lk = Object.keys(LIGHT).sort();
-  assert(dk.length >= 60, 'palette looks truncated: ' + dk.length + ' tokens');
+  assert(dk.length >= 45, 'palette looks truncated: ' + dk.length + ' tokens');
   assert(dk.join() === lk.join(), 'tokens differ between themes: ' + dk.filter(k => !(k in LIGHT)).concat(lk.filter(k => !(k in DARK))).join(', '));
   assert(/:root\{\s*color-scheme:dark/.test(headSrc) && /data-theme="light"\]\{\s*color-scheme:light/.test(headSrc), 'both themes must declare color-scheme (native controls follow it)');
   info(dk.length + ' tokens in each theme');
@@ -4406,7 +4406,7 @@ test('Theme: light palette keeps text readable (same hierarchy as the dark one)'
 });
 
 test('Theme: the grey ramp keeps its order (brighter text stays more prominent) and surfaces stay layered', () => {
-  const ramp = ['fff', 'e8e8e8', 'ddd', 'ccc', 'bbb', 'aaa', '999', '888', '777', '666', '555', '444', '3a3a3a', '333', '2a2a2a', '222'];
+  const ramp = ['fff', 'e8e8e8', 'ddd', 'ccc', 'bbb', 'aaa', '999', '888'];
   for (let i = 1; i < ramp.length; i++) {
     const a = lumOf(hexRgb(LIGHT['tx-' + ramp[i - 1]])), b = lumOf(hexRgb(LIGHT['tx-' + ramp[i]]));
     assert(a < b, 'tx-' + ramp[i - 1] + ' must be darker than tx-' + ramp[i] + ' in the light theme');
@@ -4417,6 +4417,24 @@ test('Theme: the grey ramp keeps its order (brighter text stays more prominent) 
   ['bd-1a1a22', 'bd-2a2a2a'].forEach(k => assert(contrastOf(LIGHT[k], LIGHT['bg-0f0f12']) >= 1.2, k + ' border is invisible on a white card'));
   assert(contrastOf(LIGHT['bg-0f0f12'], LIGHT['bg-0c0c0f']) >= 1.05, 'card and page are indistinguishable');
   info('Ramp is reversed correctly; page < card, borders visible');
+});
+
+test('Theme: every text colour is readable in both themes (4.5 : 1 on the page and on a card)', () => {
+  const bad = [];
+  [['dark', DARK], ['light', LIGHT]].forEach(([name, P]) => COLOR_TOKENS.filter(k => k.startsWith('tx-')).forEach(k => ['bg-0c0c0f', 'bg-0f0f12'].forEach(b => {
+    const c = contrastOf(P[k], P[b]);
+    if (c < 4.5) bad.push(name + ' ' + k + ' on ' + b + ' ' + c.toFixed(2));
+  })));
+  assert(bad.length === 0, 'pale text is back: ' + bad.join('; '));
+  // серые, которых в палитре больше нет, у бетовых панелей приходят из NX_CSS
+  const css = fs.readFileSync(path.join(BETA_SRC_DIR, 'look.jsx'), 'utf8');
+  const lost = [];
+  fs.readdirSync(BETA_SRC_DIR).filter(f => f.endsWith('.jsx')).forEach(f => { for (const m of fs.readFileSync(path.join(BETA_SRC_DIR, f), 'utf8').matchAll(/var\(--((?:tx|bg|bd)-[0-9a-f]+)\)/g)) if (!(m[1] in DARK) && !css.includes('--' + m[1] + ':')) lost.push(f + ' ' + m[1]); });
+  assert(lost.length === 0, 'beta uses undefined tokens: ' + lost.join(', '));
+  const small = [...src.slice(src.indexOf('export default function App')).matchAll(/fontSize: ([\d.]+)/g)].map(m => +m[1]).filter(n => n < 11);
+  assert(small.length === 0, small.length + ' texts smaller than 11px in the app');
+  assert(headSrc.includes('.mainui button{min-height:44px;min-width:44px}') && src.includes('className={nx ? undefined : "mainui"}'), 'every button of the main version is at least 44pt');
+  info('no pale or tiny text, no small buttons');
 });
 
 test('Theme: themeResolve / themeNormalize / themeStored behave (auto follows the phone, bad values mean dark)', () => {
@@ -4580,7 +4598,7 @@ test('Menu: settings have their own screen and "My plan" is only about training'
   ['РАСПИСАНИЕ НЕДЕЛИ', 'БАЗОВЫЕ ПРОГРАММЫ', 'СОЗДАТЬ СВОЮ'].forEach(t => assert(list.includes(t), t + ' stays in the plan list'));
   const settingsScreen = src.slice(src.indexOf('if (planScreen === "settings")'), listStart);
   assert(settingsScreen.includes('НАСТРОЙКИ') && settingsScreen.includes('{settingsSections}'), 'settings screen renders the shared block');
-  const block = src.slice(src.indexOf('const settingsSections = ('), src.indexOf('  return (\n    <div style={{ minHeight: "100vh"'));
+  const block = src.slice(src.indexOf('const settingsSections = ('), src.indexOf('  return (\n    <div className={nx ? undefined : "mainui"}'));
   ['ВЕС ГАНТЕЛЕЙ', 'ЭКРАН', 'РЕЗЕРВНАЯ КОПИЯ'].forEach(t => assert((block.match(new RegExp('>' + t + '<', 'g')) || []).length === 1, t + ' appears once in the block'));
   assert((block.match(/>ТЕМА</g) || []).length === 2, 'theme: the switch (production) and the explanation (beta)');
   assert(block.includes('exportBackup') && block.includes('importBackup') && block.includes('keepAwake') && block.includes('dbMode') && block.includes('chooseTheme'), 'all settings are in the block');
@@ -4588,7 +4606,7 @@ test('Menu: settings have their own screen and "My plan" is only about training'
 });
 
 test('Menu: the header button replaces the old "+PLAN" button', () => {
-  const head = src.slice(src.indexOf('<div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>'), src.indexOf('<div style={{ display: "flex", gap: 4, marginBottom: 16 }}>'));
+  const head = src.slice(src.indexOf('Workout Routine</div>'), src.indexOf('{mainTabs.map(([id, label])'));
   assert(head.includes('<MenuButton onClick={() => setMenuOpen(true)} />'), 'menu button opens the menu');
   assert(!head.includes('>ПЛАН</span>') && !head.includes('setPlanScreen("list")'), 'the old "+ПЛАН" button is gone from the header');
   assert(/\{menuOpen && \(\s*<MenuDrawer items=\{menuItems\(\)\}/.test(src), 'drawer is rendered while open');
@@ -4608,7 +4626,7 @@ test('Menu: closes by scrim, close button and choosing an item; the panel does n
 test('Menu: tap targets are at least 44pt, safe areas are respected, layers are in order', () => {
   const drawer = drawerSrc;
   assert(/width: 44, height: 44, padding: 0/.test(drawer), 'menu button is 44x44');
-  assert(/width: 44, height: 44, borderRadius: 10/.test(drawer), 'close button is 44x44');
+  assert(/width: 44, height: 44, padding: 0, /.test(drawer), 'close button is 44x44');
   assert(/minHeight: 60/.test(drawer), 'menu rows are tall enough');
   assert(drawer.includes('env(safe-area-inset-top)') && drawer.includes('env(safe-area-inset-bottom)'), 'panel keeps clear of the status bar and the home indicator');
   assert(drawer.includes('zIndex: 600'), 'panel must sit above the rest timer (500) and the other windows (200)');
@@ -5209,7 +5227,7 @@ test('Seams: the production page carries no part of the new module and keeps its
 });
 
 test('Seams: sound settings, calendar tab, record target and rest-done class are wired where the user sees them', () => {
-  const block = src.slice(src.indexOf('const settingsSections = ('), src.indexOf('  return (\n    <div style={{ minHeight: "100vh"'));
+  const block = src.slice(src.indexOf('const settingsSections = ('), src.indexOf('  return (\n    <div className={nx ? undefined : "mainui"}'));
   assert(block.indexOf('<UxSettings />') > block.indexOf('>ЭКРАН<') && block.indexOf('<UxSettings />') < block.indexOf('>РЕЗЕРВНАЯ КОПИЯ<'), 'sound settings sit between the screen and the backup blocks');
   assert(/\[\["log","ЖУРНАЛ"\],\["calendar","КАЛЕНДАРЬ"\],\["progress","ПРОГРЕССИЯ"\]\]/.test(src) && /: \[\["log","ЖУРНАЛ"\],\["progress","ПРОГРЕССИЯ"\]\]\)\.map/.test(src), 'three journal tabs with the module, the original two without');
   assert(src.includes('id={"jr-" + entry.ts}') && src.includes('getElementById("jr-" + en.ts)'), 'the calendar scrolls to the opened journal entry');
@@ -5242,7 +5260,7 @@ test('Visuals: every moving element can be switched off, nothing starts hidden, 
   assert(!/#[0-9a-fA-F]{3,8}\b/.test(uxUi.replace(/\/\/.*$/gm, '').replace(/#(f7a844|ffd98a)[0-9a-f]{0,2}\b|#000\b/gi, '')), 'only theme tokens plus the amber accent (with transparency) and black-on-colour text');
   const grey = [...uxFile.replace(/\/\/.*$/gm, '').matchAll(/#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-fA-F])/g)].filter(m => { const c = hexRgb(m[0]); return Math.max(...c) - Math.min(...c) <= 24 && m[0].toLowerCase() !== '#000'; });
   assert(grey.length === 0, 'no raw greys: ' + grey.map(m => m[0]).join());
-  [...uxUi.matchAll(/var\(--([a-z0-9-]+)\)/g)].forEach(m => assert(new RegExp('--' + m[1] + ':').test(headSrc), 'token --' + m[1] + ' does not exist in head.html'));
+  [...uxUi.matchAll(/var\(--([a-z0-9-]+)\)/g)].forEach(m => assert(new RegExp('--' + m[1] + ':').test(headSrc + fs.readFileSync(path.join(BETA_SRC_DIR, 'look.jsx'), 'utf8')), 'token --' + m[1] + ' exists neither in head.html nor in NX_CSS'));
   info(kf.length + ' keyframes, ' + classes.length + ' animated elements, all with app-anim; tokens exist');
 });
 
@@ -6182,7 +6200,7 @@ test('Live edit visuals: 44pt buttons, layers, safe areas, animation marks, neut
   assert(z.join() === '640,660', 'sheet 640, undo 660: ' + z.join());
   assert(src.includes('zIndex: 500') && src.includes('zIndex: 999'), 'above the rest timer (500), below the plain toast (999)');
   assert((lvUi.match(/env\(safe-area-inset-bottom\)/g) || []).length >= 2 && !/inset: 0/.test(lvUi), 'sheets and the undo bar clear the home indicator; explicit edges');
-  assert(lvUi.includes('bottom: `calc(${(props.timerOn ? 128 : 28) + (props.lift || 0)}px + env(safe-area-inset-bottom))`'), 'the undo bar moves above the rest timer and above the bottom tab bar');
+  assert(lvUi.includes('bottom: `calc(${(props.timerOn ? (props.lift ? 128 : 92) : 28) + (props.lift || 0)}px + env(safe-area-inset-bottom))`'), 'the undo bar moves above the rest timer and above the bottom tab bar');
   assert((lvUi.match(/role="dialog" aria-modal="true"/g) || []).length === 1 && lvUi.includes('role="status" aria-live="polite"') && (lvUi.match(/aria-label=/g) || []).length >= 4, 'dialog, status and icon-only buttons are announced');
   // анимации: у каждого класса есть кадры, каждый движущийся элемент помечен app-anim
   const css = lvUi.slice(lvUi.indexOf('const LV_CSS = ['), lvUi.indexOf('].join("\\n");'));
@@ -6413,7 +6431,7 @@ test('Navigation and focus seams: guarded by typeof, the production page is unch
   assert(betaFiles.includes('nav.jsx') && betaFiles.includes('focus.jsx'), 'both are beta modules');
   // без модулей: вкладки в шапке, шапка прилипает, ничего не поднято, клавиатура прежняя
   assert(src.includes('          <div style={{ display: "flex", borderBottom: "1px solid var(--bd-1a1a22)" }}>\n            {mainTabs.map(([id, label]) => (') && src.indexOf('{!nx && (') < src.indexOf('{mainTabs.map(([id, label]) => ('), 'the tab row stays in the header, and the whole header is absent only in the redesigned beta');
-  assert(src.includes('const navLift = typeof NV_H === "number" ? NV_H : 0;') && src.includes('paddingBottom: (timer ? 180 : 100) + navLift') && src.includes('bottom: `calc(${(timer ? 130 : 50) + navLift}px + env(safe-area-inset-bottom))`') && src.includes('timerOn={!!timer} lift={navLift + rxLift}'), 'page padding, toast and undo bar rise by the bar height, by zero without it');
+  assert(src.includes('const navLift = typeof NV_H === "number" ? NV_H : 0;') && src.includes('paddingBottom: (timer ? (nx ? 180 : 120) : 100) + navLift') && src.includes('bottom: `calc(${(timer ? 94 : 50) + navLift}px + env(safe-area-inset-bottom))`') && src.includes('timerOn={!!timer} lift={navLift + rxLift}'), 'page padding, toast and undo bar rise by the bar height, by zero without it');
   assert(betaRead('session.jsx').includes('inputMode="decimal"') && !/inputMode=\{APP_VARIANT/.test(src), 'the decimal keypad for weights is a beta trial; the main version keeps its field');
   assert(src.includes('{typeof NvBar === "function" && <NvBar tabs={mainTabs} active={nxParent(activeTab)} onPick={nxGo} prog={prog} color={w.color} ink={ink} />}'), 'the bar gets the same tabs as the header had');
   info('Guarded seams: ' + Object.keys(used).sort().join(', '));
@@ -6573,7 +6591,7 @@ test('Reps seams: guarded by typeof, the production page records and shows sets 
   ['function rxSetReps', 'function RxSheet', 'const RX_ASK_H'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   assert(betaFiles.includes('reps.jsx'), 'reps.jsx is a beta module');
   // без модуля: прежняя подпись в строке подхода, прежние записи журнала и восстановление
-  assert(src.includes('<span style={{ fontSize: 12, color: "var(--tx-888)" }}>{repsText(ex.reps)}</span>'), 'without the module the set row shows the planned range as plain text');
+  assert(src.includes('<span style={{ fontSize: 13, color: "var(--tx-888)" }}>{repsText(ex.reps)}</span>'), 'without the module the set row shows the planned range as plain text');
   assert((src.match(/sets\.push\(typeof rxDetail === "function" \? rxDetail\(sd\) : \{ w: sd\.weight \|\| "", done: !!sd\.done \}\);/g) || []).length === 2, 'both the manual save and the autosave build the set through the module, or as before');
   assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{typeof rxLabel === "function" ? rxLabel(s) : (s.w ? s.w : s.done ? "OK" : "-")}'), 'resume and the journal label fall back to the old form');
   // после отметки подхода карточка отдыха спрашивает о повторах; закрылась карточка - вопрос снят
@@ -6581,7 +6599,7 @@ test('Reps seams: guarded by typeof, the production page records and shows sets 
   assert(src.includes('if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);'), 'only exercises with reps are asked about');
   assert(src.includes('useEffect(function() { if (!timer) setRxAsk(null); }, [!timer]);'), 'no rest card - no question');
   assert(/extra=\{rxAsk && typeof RxAsk === "function" \? <RxAsk name=\{[^}]*\} setIdx=\{rxAsk\.setIdx\} plan=\{rxAsk\.plan\} reps=\{getSetData\(rxAsk\.exId, rxAsk\.setIdx\)\.reps\}/.test(src) && fxUi.includes('{props.extra}'), 'the question lives inside the rest card');
-  assert(src.includes('const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;') && src.includes('paddingBottom: (timer ? 180 : 100) + navLift + rxLift'), 'the page and the undo bar make room for the taller card');
+  assert(src.includes('const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;') && src.includes('paddingBottom: (timer ? (nx ? 180 : 120) : 100) + navLift + rxLift'), 'the page and the undo bar make room for the taller card');
   assert(/onPick=\{n => \{ setData\(prev => rxSetReps\(prev, sessionKey, rxPick\.exId, rxPick\.setIdx, n\)\); setRxPick\(null\); \}\}/.test(src), 'the sheet saves and closes');
   info('Guarded seams: ' + Object.keys(used).sort().join(', '));
 });
@@ -7061,7 +7079,7 @@ test('Timed exercises: no "повт." after seconds, a set can be marked without
 test('Deleting an own workout: asks first in the main version, leaves no ghost on the Today screen of the beta', () => {
   assert(src.includes('<DropButton onDrop={() => deleteCustomWorkout(id)} />') && /if \(sure\) props\.onDrop\(\); else setSure\(true\);/.test(src), 'two taps');
   const fn = src.slice(src.indexOf('function deleteCustomWorkout'), src.indexOf('function getWorkout'));
-  assert(fn.includes('if (activeDay === id) { setActiveDay("push"); stopTimer(); }'), 'its rest is stopped');
+  assert(/if \(activeDay === id\) \{ setActiveDay\(scheduledDay\([^\n]*stopTimer\(\); dayDone\(\); \}/.test(fn), 'its rest is stopped, the scheduled day opens');
   const nx = loadNx();
   const T = '2026-12-23', k = T + '_custom_1';
   const data = { history: {}, schedule: ['push', null, 'pull', null, 'legs', null, null], sessions: { [k]: { bench: { 0: { done: true, weight: '20' } } } } };
@@ -7078,6 +7096,56 @@ test('Saving a workout stops the rest timer in both versions', () => {
   const fn = src.slice(src.indexOf('  function finishWorkout('), src.indexOf('  async function exportBackup('));
   assert(/\n    stopTimer\(\);/.test(fn) && !fn.includes('if (nx) stopTimer()'), 'the rest ends with the workout');
   info('stopTimer on save');
+});
+
+// Настоящие функции дня из исходника, с подменённым временем и хранилищем
+function loadDay(at, store) {
+  const from = src.indexOf('function todayKey()');
+  const code = src.slice(from, src.indexOf('// ---- Резервная копия', from));
+  const clock = { at: new Date(at).getTime() };
+  class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.at); } static now() { return clock.at; } }
+  const ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
+  const f = new Function('APP_VARIANT', 'localStorage', 'Date', code + '; return { todayKey, calendarDay, dayLast, dayPick, dayTouch, dayDone, scheduledDay, LAST_KEY, pin: d => { dayPin = d; } };')('main', ls, FakeDate);
+  return Object.assign(f, { go: t => { clock.at = new Date(t).getTime(); } });
+}
+
+test('Day change: today stays pinned until the app switches it, a workout over midnight keeps its day', () => {
+  const store = {}, f = loadDay('2026-12-23T23:40:00', store);
+  const pick = () => f.dayPick(f.calendarDay(), f.dayLast(Date.parse(f.nowIso)));
+  const at = t => { f.go(t); f.nowIso = t; return pick(); };
+  f.pin(at('2026-12-23T23:40:00'));
+  f.dayTouch('legs');
+  assert(JSON.parse(store.sila_last).day === '2026-12-23' && JSON.parse(store.sila_last).workout === 'legs', 'the last action is stored: ' + store.sila_last);
+  assert(at('2026-12-24T00:20:00') === '2026-12-23', 'the workout goes on: its day stays');
+  assert(f.todayKey() === '2026-12-23', 'and everything else agrees');
+  f.dayTouch('legs');
+  assert(at('2026-12-24T03:00:00') === '2026-12-23', 'each set prolongs it');
+  assert(at('2026-12-24T09:00:00') === '2026-12-24', 'in the morning the day is new');
+  assert(f.todayKey() === '2026-12-23', 'but only the app switches it, for the whole screen at once');
+  f.go('2026-12-24T00:20:00'); f.pin('2026-12-24'); f.dayTouch('push'); f.dayDone();
+  assert(!('sila_last' in store), 'a finished workout is not kept');
+  ['{', 'null', '{"day":"x","workout":"push","at":1}', '{"day":"2026-12-24","workout":"push","at":99999999999999}'].forEach(v => { store.sila_last = v; assert(f.dayLast(Date.parse('2026-12-24T01:00:00')) === null, 'garbage is ignored: ' + v); });
+  f.go('2026-12-23T12:00:00');
+  assert(f.scheduledDay(['push', null, 'legs', null, null, null, null]) === 'legs' && f.scheduledDay(null) === 'pull' && f.scheduledDay([null, null, null, null, null, null, null]) === 'push', 'the scheduled day of a Wednesday');
+  assert(f.scheduledDay(['push', null, null, null, 'legs', null, null]) === 'legs' && f.scheduledDay(['push', 'pull', null, null, null, null, null]) === 'push', 'on a rest day - the next workout of the week, across Sunday too');
+  info('4 hours without a set, or a finished workout, end the day');
+});
+
+test('Day change in App: yesterday is saved first, the journal in memory gets autosaved records', () => {
+  assert(src.includes('if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()));') && src.indexOf('if (!dayPin)') < src.indexOf('useState(() => kpDrop(loadData()'), 'pinned before the first use');
+  const fx = src.slice(src.indexOf('function autoSave'), src.indexOf('function parseRestSeconds'));
+  assert(fx.includes('var today = sessionKey.slice(0, 10);'), 'an autosaved record carries the day of its own session: no copy of yesterday');
+  assert(fx.split('keep(d);').length === 3 && fx.includes('setData(function(prev) { return Object.assign({}, prev, { history: d.history }); })'), 'autosaved records reach data, or the next action would erase them');
+  const roll = fx.slice(fx.indexOf('function roll()'), fx.indexOf('function onHide()'));
+  assert(roll.indexOf('autoSave();') > 0 && roll.indexOf('autoSave();') < roll.indexOf('dayPin = next;') && roll.indexOf('dayPin = next;') < roll.indexOf('kpDrop(loadData(), next)'), 'save, switch, drop the abandoned edit');
+  assert(fx.includes('else roll();') && fx.includes('setInterval(roll, 30000)') && fx.includes('clearInterval(dayTimer)'), 'on return and while open');
+  assert(src.includes('const LAST_KEY = APP_VARIANT === "beta" ? "sila_last_beta" : "sila_last";'), 'the beta has its own key');
+  assert(/function updateSet\([^)]*\) \{\s*dayTouch\(activeDay\);/.test(src) && src.includes('setSavePrompt(false); dayDone();'), 'a set prolongs, saving ends');
+  const A = loadAch('2026-12-23');
+  const rec = (date, src) => ({ history: { push: [{ date, src, ts: 1, workout: 'push', done: 9, total: 20, detail: [] }] }, achSeen: {} });
+  assert(A.achPlan(rec('2026-12-23', 'auto'), '2026-12-23').fresh.indexOf('w1') < 0, 'no party in the middle of a workout');
+  assert(A.achPlan(rec('2026-12-23', 'manual'), '2026-12-23').fresh.indexOf('w1') >= 0 && A.achPlan(rec('2026-12-22', 'auto'), '2026-12-23').fresh.indexOf('w1') >= 0, 'finished today, or left unfinished yesterday - it counts');
+  info('no phantom records, nothing lost');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

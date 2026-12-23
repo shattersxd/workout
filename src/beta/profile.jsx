@@ -332,7 +332,7 @@ function BetaOverlay(props) {
           </>
         ) : (
           <>
-            <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-f7a844)", marginBottom: 6 }}>Первый запуск</div>
+            <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-f7a844)", marginBottom: 6 }}>{data.profileEdit ? "Анкета" : "Первый запуск"}</div>
             <div style={{ fontSize: 18, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 8 }}>Расскажите о себе</div>
             <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.7 }}>
               Подберём программу под вашу цель и опыт, а тренер будет учитывать их в советах. Данные хранятся только на этом телефоне.

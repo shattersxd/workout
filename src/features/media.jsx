@@ -336,13 +336,13 @@ function ExerciseMedia(props) {
           </div>
         )}
         {state === "failed" && (
-          <div style={Object.assign({ display: "flex", alignItems: "center", justifyContent: "center", padding: 18, textAlign: "center", fontSize: 11, lineHeight: 1.5, color: "var(--tx-666)" }, fill)}>
+          <div style={Object.assign({ display: "flex", alignItems: "center", justifyContent: "center", padding: 18, textAlign: "center", fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)" }, fill)}>
             {(url ? "Анимация" : "Картинка") + " не загрузилась. Нужен интернет при первом просмотре."}
           </div>
         )}
       </div>
       <a href={credit.href} target="_blank" rel="noopener noreferrer"
-        style={{ display: "inline-block", padding: "10px 8px 2px", fontSize: 9, letterSpacing: 0.5, color: "var(--tx-666)", textDecoration: "none" }}>
+        style={{ display: "inline-block", padding: "10px 8px 2px", fontSize: 11, letterSpacing: 0.5, color: "var(--tx-888)", textDecoration: "none" }}>
         {credit.text}
       </a>
     </div>
