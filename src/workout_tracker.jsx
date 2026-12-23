@@ -1657,6 +1657,7 @@ export default function App() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [addExSearch, setAddExSearch] = useState("");
   const lastPromptedExDone = useRef(0);
+  const progRef = useRef(null);   // { key, prog } последнего показа: счёт подходов для отложенных проверок
   const [toast, setToast] = useState(null);
   const [editMode, setEditMode] = useState(false);
   // planScreen: null | "list" | "settings" (оба открываются из меню) | "builder" | {editing: id}
@@ -2375,10 +2376,13 @@ export default function App() {
       if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);
       // Звук (нужно нажатие), начало тренировки и рекорд: src/beta/ux.jsx, только в тестовой сборке
       if (typeof uxOnSetDone === "function") uxOnSetDone({ data: data, setData: setData, sessionKey: sessionKey, activeDay: activeDay, session: session, exId: exId, setIdx: setIdx, weight: usedWeight, name: exName, unit: weightUnit(exName), show: setRecordPop });
-      // Check if a new exercise just became fully done
+      // Этот подход закончил упражнение - предлагаем сохранить. Свежий счёт берём из progRef: getDayProgress внутри
+      // таймера видит данные до нажатия, и окно опаздывало на подход, а после последнего не появлялось вовсе
+      const before = getDayProgress().exDone;
       setTimeout(() => {
-        const prog = getDayProgress();
-        if (prog.exDone >= prog.need && prog.exDone > lastPromptedExDone.current) {
+        if (!progRef.current || progRef.current.key !== sessionKey) return;   // уже открыт другой день
+        const prog = progRef.current.prog;
+        if (prog.exDone > before && prog.exDone >= prog.need && prog.exDone > lastPromptedExDone.current) {
           lastPromptedExDone.current = prog.exDone;
           setSavePrompt(true);
         }
@@ -2835,6 +2839,7 @@ export default function App() {
   }
 
   const prog = getDayProgress();
+  progRef.current = { key: sessionKey, prog: prog };
   const w = getWorkout(activeDay) || PROGRAM.push;
   const hasAlts = (id) => (ALTERNATIVES[id] || []).length > 0;
 

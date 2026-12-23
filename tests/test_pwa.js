@@ -1162,7 +1162,26 @@ test('autoSave useEffect has cleanup (removes event listeners)', () => {
 test('savePrompt fires only for new completions (lastPromptedExDone guard)', () => {
   assert(src.includes('prog.exDone > lastPromptedExDone.current'), 'savePrompt must compare against lastPromptedExDone');
   assert(src.includes('lastPromptedExDone.current = prog.exDone'), 'savePrompt must update lastPromptedExDone');
-  info('savePrompt dedup guard verified');
+  // исполняем саму проверку: раньше она видела счёт до нажатия и опаздывала на подход
+  const fn = src.slice(src.indexOf('function toggleDone('), src.indexOf('function getExProgress('));
+  const block = fn.slice(fn.indexOf('const before = getDayProgress().exDone;'), fn.indexOf('} else {\n      stopTimer();'));
+  const press = (was, now, last, key) => {
+    let shown = false, run = null;
+    const prompted = { current: last }, progRef = { current: null };
+    new Function('getDayProgress', 'progRef', 'sessionKey', 'lastPromptedExDone', 'setSavePrompt', 'setTimeout', block)(
+      () => ({ exDone: was, need: 3 }), progRef, 'day', prompted, v => { shown = v; }, f => { run = f; });
+    progRef.current = { key: key || 'day', prog: { exDone: now, need: 3 } };   // экран показан заново, потом сработал таймер
+    run();
+    return shown;
+  };
+  assert(press(2, 3, 0) === true, 'the set that completes the third exercise opens the window at once');
+  assert(press(7, 8, 7) === true, 'so does the very last set');
+  assert(press(1, 2, 0) === false && press(3, 3, 3) === false, 'too early or nothing completed');
+  assert(press(4, 4, 0) === false, 'after a restart an ordinary set does not open it');
+  assert(press(2, 3, 3) === false, 'unmarking and marking again does not repeat it');
+  assert(press(2, 3, 0, 'other day') === false, 'the day was switched meanwhile');
+  assert(src.includes('progRef.current = { key: sessionKey, prog: prog };'), 'the count is refreshed on every render');
+  info('opens on the completing set, once');
 });
 
 // ── SECTION 14: iOS-SPECIFIC EDGE CASES ────────────────────────────────────
@@ -7027,8 +7046,8 @@ test('Timed exercises: no "повт." after seconds, a set can be marked without
   const fnSrc = src.slice(src.indexOf('  function toggleDone('), src.indexOf('  function getExProgress('));
   const press = (reps, sug) => {
     const log = [];
-    new Function('getSetData', 'getSuggestedWeight', 'repsTimed', 'showToast', 'updateSet', 'startTimer', 'stopTimer', 'lastExRef', 'sessionKey', 'setTimeout', fnSrc + '; toggleDone("e", 0, "90 сек", "x", ' + JSON.stringify(reps) + ');')(
-      () => ({ weight: '', done: false }), () => sug, m.repsTimed, t => log.push('toast'), (e, i, f, v) => log.push(f + '=' + v), () => log.push('rest'), () => {}, {}, 'k', () => {});
+    new Function('getSetData', 'getSuggestedWeight', 'repsTimed', 'showToast', 'updateSet', 'startTimer', 'stopTimer', 'lastExRef', 'sessionKey', 'setTimeout', 'getDayProgress', fnSrc + '; toggleDone("e", 0, "90 сек", "x", ' + JSON.stringify(reps) + ');')(
+      () => ({ weight: '', done: false }), () => sug, m.repsTimed, t => log.push('toast'), (e, i, f, v) => log.push(f + '=' + v), () => log.push('rest'), () => {}, {}, 'k', () => {}, () => ({ exDone: 0 }));
     return log.join();
   };
   assert(press('30-60 сек', '') === 'done=true,rest', 'a plank without weight: ' + press('30-60 сек', ''));
