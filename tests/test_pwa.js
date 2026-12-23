@@ -352,8 +352,8 @@ testAsync('Rest-over notification: through the service worker, re-armed after a 
   assert(calls === 2, 'the app slept and was opened a minute after the rest ended -> no late notification');
   sched(now - 5000); now += 1; fire();
   assert(calls === 2 && timers.filter(t => t.live).length === 0, 'a rest already over is not armed');
-  // перезапуск посреди отдыха: оба места восстановления ставят уведомление заново
-  assert((src.match(/setTimer\(\{ total: t\.total, endsAt: t\.endsAt, left: left, running: true \}\); scheduleRestNotify\(t\.endsAt\);/g) || []).length === 2, 'both timer restores re-arm the notification');
+  // перезапуск посреди отдыха: восстановление ставит уведомление заново
+  assert((src.match(/setTimer\(\{ total: t\.total, endsAt: t\.endsAt, left: left, running: true \}\); scheduleRestNotify\(t\.endsAt\);/g) || []).length === 1, 'the timer restore re-arms the notification');
   assert(/function startTimer[\s\S]{0,400}scheduleRestNotify\(endsAt\)/.test(src) && /scheduleRestNotify\(newEndsAt\)/.test(src), 'start and +/- time arm it');
   assertNot(/new Notification\("Отдых/.test(src.slice(src.indexOf('export default function App'))), 'App shows it only through restNotify');
   // воркер: нажатие на уведомление открывает приложение
@@ -745,8 +745,9 @@ test('finishWorkout: deduplicates by date (no double entries)', () => {
   assert(src.includes('"Тренировка обновлена!"'), 'finishWorkout shows update toast');
 });
 
-test('finishWorkout: blocks save when exDone < 3', () => {
-  assert(src.includes('prog.exDone < 3') && src.includes('"Выполни хотя бы 3 упражнения"'), 'finishWorkout guards minimum exercises');
+test('finishWorkout: blocks save until enough exercises are done', () => {
+  const fin = src.slice(src.indexOf('function finishWorkout'), src.indexOf('function finishWorkout') + 400);
+  assert(fin.includes('if (prog.exDone < prog.need) {') && fin.includes('showToast(exNeedText(prog.need));'), 'finishWorkout guards minimum exercises');
 });
 
 test('toggleDone: requires weight before marking done', () => {
@@ -774,7 +775,7 @@ test('Timer effect re-runs when endsAt changes (restart actually ticks)', () => 
 test('autoSave: triggers on visibilitychange and beforeunload', () => {
   assert(src.includes('visibilitychange') && src.includes('autoSave'), 'autoSave registered on visibilitychange');
   assert(src.includes('beforeunload'), 'autoSave registered on beforeunload');
-  assert(src.includes('if (prog.exDone < 3) return'), 'autoSave guards minimum exercises');
+  assert(src.includes('if (prog.exDone < prog.need) return'), 'autoSave guards minimum exercises');
   assert(src.includes('window.removeEventListener("beforeunload"'), 'autoSave cleaned up on unmount');
 });
 
@@ -801,7 +802,7 @@ test('Journal: "not finished" applies only to autosaves, never to manual finishe
 test('custom workout CRUD: save, delete, getWorkout handles custom key', () => {
   assert(src.includes('function saveCustomWorkout('), 'saveCustomWorkout present');
   assert(src.includes('function deleteCustomWorkout('), 'deleteCustomWorkout present');
-  assert(src.includes('if (activeDay === id) setActiveDay("push")'), 'deleteCustomWorkout resets activeDay if needed');
+  assert(src.includes('if (activeDay === id) { setActiveDay("push");'), 'deleteCustomWorkout resets activeDay if needed');
   assert(src.includes('function getWorkout(dayKey)'), 'getWorkout present');
   assert(src.includes('data.customWorkouts && data.customWorkouts[dayKey]'), 'getWorkout handles custom key');
 });
@@ -2265,7 +2266,7 @@ test('Overall progress aggregates every workout, not a subset', () => {
   assert(fn.includes('collectExerciseData()'), 'must aggregate from the merged source');
   assert(fn.includes('totalVolume') && fn.includes('totalSets') && fn.includes('totalWorkouts'), 'must expose all-time totals');
   assert(fn.includes('curWeek') && fn.includes('prevWeek'), 'must expose current and previous week');
-  assert(fn.includes('prev.volume > 0 ?'), 'percent change must guard division by zero');
+  assert(fn.includes('cur.workouts > 0 && prev.volume > 0 ?'), 'percent change must guard division by zero and an empty week');
   info('All-time totals plus week-over-week');
 });
 
@@ -2537,7 +2538,7 @@ test('Marking an empty set takes the suggestion; with no suggestion it still ask
   assert(guard >= 0, 'weight guard must stay');
   const afterGuard = fn.slice(guard);
   assert(afterGuard.includes('getSuggestedWeight(exId, setIdx)'), 'empty set must fall back to the suggestion');
-  assert(/if \(!sug\) \{\s*showToast\("Впиши вес перед отметкой"\);\s*return;/.test(afterGuard),
+  assert(/if \(!sug && !repsTimed\(repsStr\)\) \{\s*showToast\("Впиши вес перед отметкой"\);\s*return;/.test(afterGuard),
     'without a suggestion the set must still be refused with the toast');
   assert(afterGuard.includes('updateSet(exId, setIdx, "weight", sug)'), 'suggestion must be written as the real weight');
   assert(src.includes('placeholder={getSuggestedWeight(ex.id, i) || " - "}'), 'suggestion must show in the weight field');
@@ -6339,26 +6340,27 @@ test('Focus: plates for the barbell - exact per side, honest about what cannot b
   info('100 -> ' + p(100, 20).side.join('+') + ' per side; 21 -> rest ' + p(21, 20).rest);
 });
 
-test('Rest timer: restored after the app was unloaded (beta), large controls and a hint of what is next', () => {
-  // раннее восстановление стоит ДО эффекта, который стирает ключ, и работает только в тестовой версии
-  const early = src.indexOf('if (APP_VARIANT !== "beta") return;\n    try {\n      var saved = localStorage.getItem(TIMER_KEY);');
+test('Rest timer: restored after the app was unloaded (both versions), large controls and a hint of what is next', () => {
+  // чтение стоит ДО эффекта, который стирает ключ, в обеих версиях; второго, запоздалого чтения больше нет
+  const early = src.indexOf('  useEffect(function() {\n    try {\n      var saved = localStorage.getItem(TIMER_KEY);');
   const persist = src.indexOf('// Persist to localStorage so timer survives app kill/reopen');
-  const restore = src.indexOf('// Restore timer on mount if app was killed during rest');
-  assert(early > 0 && early < persist && persist < restore, 'the early restore runs before the effect that clears the key');
+  assert(early > 0 && early < persist, 'the restore runs before the effect that clears the key');
+  assert(src.split('localStorage.getItem(TIMER_KEY)').length === 2 && !src.slice(early - 700, persist).includes('APP_VARIANT'), 'one restore, the same in both versions');
   const block = src.slice(early, persist);
   assert(block.includes('if (left > 0) { setTimer({ total: t.total, endsAt: t.endsAt, left: left, running: true }); scheduleRestNotify(t.endsAt); }') && !block.includes('removeItem'), 'it restarts the rest from the saved end time and does not clear the key itself');
-  // исполняем порядок эффектов: раньше "Persist" стирал ключ до чтения
-  const run = variant => {
-    const store = { k: JSON.stringify({ total: 180, endsAt: Date.now() + 60000 }) };
-    let timer = null;
-    const earlyFx = () => { if (variant !== 'beta') return; const s = store.k; if (!s) return; const t = JSON.parse(s); if (Math.round((t.endsAt - Date.now()) / 1000) > 0) timer = { running: true, endsAt: t.endsAt }; };
-    const persistFx = t => { if (t && t.running && t.endsAt) store.k = 'saved'; else delete store.k; };
-    const restoreFx = () => { const s = store.k; if (s) { timer = { running: true }; delete store.k; } };
-    const atMount = timer;            // эффекты первого показа видят timer таким, каким он был при показе
-    earlyFx(); persistFx(atMount); restoreFx();
-    return timer;
+  // исполняем сами эффекты в том порядке, в каком они стоят в файле; эффекты первого показа видят timer = null
+  const body = src.slice(early, src.indexOf('// Resync timer when app returns from background'));
+  const mount = ends => {
+    const store = { t: JSON.stringify({ total: 180, endsAt: ends }) };
+    const out = { timer: null, notify: null };
+    new Function('useEffect', 'localStorage', 'TIMER_KEY', 'setTimer', 'scheduleRestNotify', 'timer', body)(
+      f => f(), { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } }, 't',
+      t => { out.timer = t; }, e => { out.notify = e; }, null);
+    return out;
   };
-  assert(run('beta') !== null && run('prod') === null, 'beta restores the rest; the production order still loses it (known, documented)');
+  const ends = Date.now() + 60000, back = mount(ends);
+  assert(back.timer && back.timer.running && back.timer.endsAt === ends && back.timer.left > 55 && back.notify === ends, 'the rest and its notification come back: ' + JSON.stringify(back));
+  assert(mount(Date.now() - 5000).timer === null, 'a rest that is already over does not come back');
   // карточка таймера
   assert(src.includes('{timer && typeof FxTimer === "function" && <FxTimer timer={timer} lift={navLift}') && src.includes('{timer && typeof FxTimer !== "function" && (() => {'), 'the new card replaces the old one only when the module is present');
   const tm = fxUi.slice(fxUi.indexOf('function FxTimer('));
@@ -6552,9 +6554,9 @@ test('Reps seams: guarded by typeof, the production page records and shows sets 
   ['function rxSetReps', 'function RxSheet', 'const RX_ASK_H'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   assert(betaFiles.includes('reps.jsx'), 'reps.jsx is a beta module');
   // без модуля: прежняя подпись в строке подхода, прежние записи журнала и восстановление
-  assert(src.includes('<span style={{ fontSize: 12, color: "var(--tx-888)" }}>{ex.reps} повт.</span>'), 'without the module the set row shows the planned range as plain text');
+  assert(src.includes('<span style={{ fontSize: 12, color: "var(--tx-888)" }}>{repsText(ex.reps)}</span>'), 'without the module the set row shows the planned range as plain text');
   assert((src.match(/sets\.push\(typeof rxDetail === "function" \? rxDetail\(sd\) : \{ w: sd\.weight \|\| "", done: !!sd\.done \}\);/g) || []).length === 2, 'both the manual save and the autosave build the set through the module, or as before');
-  assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{typeof rxLabel === "function" ? rxLabel(s) : (s.w ? s.w : "-")}'), 'resume and the journal label fall back to the old form');
+  assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{typeof rxLabel === "function" ? rxLabel(s) : (s.w ? s.w : s.done ? "OK" : "-")}'), 'resume and the journal label fall back to the old form');
   // после отметки подхода карточка отдыха спрашивает о повторах; закрылась карточка - вопрос снят
   assert(src.includes('function toggleDone(exId, setIdx, restStr, exName, repsStr) {') && src.includes('toggleDone(ex.id, i, ex.rest, ex.name, ex.reps)'), 'the planned reps reach toggleDone');
   assert(src.includes('if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);'), 'only exercises with reps are asked about');
@@ -6696,7 +6698,8 @@ test('Workout: warm-up sets, last time, result line, removing a set', () => {
   assert(nx.nxDoneLine(s, 2, 'кг') === '2 x 95 кг, повторы 8, 7', nx.nxDoneLine(s, 2, 'кг'));
   assert(nx.nxCanDrop([{ done: false }, { done: false }], 2) && !nx.nxCanDrop(s, 2) && !nx.nxCanDrop([{ done: false }], 1), 'a done set and the only set cannot be removed');
   const fin = src.slice(src.indexOf('function finishWorkout'), src.indexOf('function finishWorkout') + 1500);
-  assert(nx.NX_NEED === 3 && /3/.test(fin), 'the button knows the same rule of three exercises as finishWorkout');
+  const ses = fs.readFileSync(path.join(__dirname, '..', 'src', 'beta', 'session.jsx'), 'utf8');
+  assert(fin.includes('prog.exDone < prog.need') && ses.includes('const can = prog.exDone >= prog.need;') && ses.includes('const left = prog.need - prog.exDone;') && !/NX_NEED/.test(ses), 'the button takes the rule from the same place as finishWorkout');
   info('100 kg: ' + w('100', true, 20));
 });
 
@@ -6955,7 +6958,7 @@ test('Redesign seams: one guard (nx), the production page has none of it and kee
   assert(!/function (nx|Nx)[A-Z]\w*\(props/.test(src) && !/const NX_/.test(src), 'the main source defines no redesign components');
   ['function NxHome', 'function NxSession', 'function NxJournal', 'function NxStats', 'function NxMore', 'function NxPlan', 'function NxBuilder', '.nx-sheet', 'const NX_CSS'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   // основная версия сохраняет прежние экраны и окно сохранения
-  assert(src.includes('{savePrompt && !nx && (') && src.includes('if (nx) stopTimer();'), 'the save prompt belongs to the main version; the beta stops the rest after saving');
+  assert(src.includes('{savePrompt && !nx && ('), 'the save prompt belongs to the main version');
   info(n + ' guarded seams');
 });
 
@@ -6984,6 +6987,78 @@ test('Redesign visuals: 44pt targets, 16px fields, dialogs, reduced motion, neut
   const caps = texts.filter(t => /[А-ЯЁ]{4,}/.test(t));
   assert(caps.length === 0, 'the new screens use sentence case: ' + caps.join(' | '));
   info(buttons.length + ' buttons 44pt+, ' + texts.length + ' texts');
+});
+
+// ── Прогон 23 декабря 2026: короткие тренировки, неделя, упражнения на время, удаление ─────────
+const runPure = src.slice(src.indexOf('function exNeed('), src.indexOf('// Объём (сумма весов) для сводок'));
+const loadRun = () => new Function(runPure + '; return { exNeed, exNeedText, repsTimed, repsText, weekToDate };')();
+
+test('Short workouts: one or two exercises can be finished, three are still required from the rest', () => {
+  const m = loadRun();
+  assert([0, 1, 2, 3, 8].map(m.exNeed).join() === '1,1,2,3,3', 'needed: ' + [0, 1, 2, 3, 8].map(m.exNeed).join());
+  assert(m.exNeedText(3) === 'Выполни хотя бы 3 упражнения' && m.exNeedText(2) === 'Выполни оба упражнения' && m.exNeedText(1) === 'Выполни упражнение полностью', 'the hint matches the number');
+  assert(src.includes('exDone, need: exNeed(dayBase(activeDay).length) };'), 'counted from the workout itself, so skipping exercises does not lower the bar');
+  assertNot(/exDone (<|>=) 3/.test(src), 'no hard-coded three is left');
+  info('1 -> 1, 2 -> 2, 3+ -> 3');
+});
+
+test('Week comparison: the previous week is taken up to the same weekday', () => {
+  const m = loadRun();
+  const rec = (date, volume) => ({ date: date, volume: volume, sets: 4 });
+  const recs = [rec('2026-12-14', 100), rec('2026-12-16', 90), rec('2026-12-18', 300), rec('2026-12-21', 110), rec('2026-12-23', 95), rec('2026-12-07', 999)];
+  const wed = m.weekToDate(recs, '2026-12-23', true);
+  assert(wed.cur.volume === 205 && wed.prev.volume === 190 && wed.cur.workouts === 2 && wed.prev.workouts === 2 && wed.cur.sets === 8, 'Wednesday, trained: ' + JSON.stringify(wed));
+  const before = m.weekToDate(recs, '2026-12-23', false);
+  assert(before.cur.volume === 110 && before.prev.volume === 100, 'Wednesday before training: today counts in neither week: ' + JSON.stringify(before));
+  const sun = m.weekToDate(recs, '2026-12-27', false);
+  assert(sun.cur.volume === 205 && sun.prev.volume === 490, 'Sunday still belongs to the same week: ' + JSON.stringify(sun));
+  const mon = m.weekToDate(recs, '2026-12-28', false);
+  assert(mon.cur.workouts === 0 && mon.prev.workouts === 0, 'Monday morning: nothing to compare yet, last week is not passed off as this one');
+  assert(m.weekToDate([rec('2026-12-31', 50), rec('2027-01-01', 60)], '2027-01-01', true).cur.volume === 110, 'a week across the new year');
+  const fn = src.slice(src.indexOf('function getOverallProgress'), src.indexOf('function getExerciseWeekDelta'));
+  assert(fn.includes('weekToDate(recs, today, ') && !fn.includes('weeks[1]') && src.includes('к этому дню прошлой недели было'), 'the screen uses it and says what is compared');
+  info('Wed 205 vs 190, not vs 490');
+});
+
+test('Timed exercises: no "повт." after seconds, a set can be marked without weight and is shown as done', () => {
+  const m = loadRun();
+  assert(m.repsText('30-60 сек') === '30-60 сек' && m.repsText('8-12') === '8-12 повт.', 'caption');
+  assert(m.repsTimed('30-40 сек') && !m.repsTimed('8-12') && !m.repsTimed(undefined), 'timed or not');
+  const fnSrc = src.slice(src.indexOf('  function toggleDone('), src.indexOf('  function getExProgress('));
+  const press = (reps, sug) => {
+    const log = [];
+    new Function('getSetData', 'getSuggestedWeight', 'repsTimed', 'showToast', 'updateSet', 'startTimer', 'stopTimer', 'lastExRef', 'sessionKey', 'setTimeout', fnSrc + '; toggleDone("e", 0, "90 сек", "x", ' + JSON.stringify(reps) + ');')(
+      () => ({ weight: '', done: false }), () => sug, m.repsTimed, t => log.push('toast'), (e, i, f, v) => log.push(f + '=' + v), () => log.push('rest'), () => {}, {}, 'k', () => {});
+    return log.join();
+  };
+  assert(press('30-60 сек', '') === 'done=true,rest', 'a plank without weight: ' + press('30-60 сек', ''));
+  assert(press('30-60 сек', '10') === 'weight=10,done=true,rest', 'a plank with a plate keeps the weight of the last time');
+  assert(press('8-12', '') === 'toast', 'everything else still needs a weight');
+  assert(src.includes('const doneSets = (ex.sets || []).filter(s => s.done);'), 'the journal shows such a set as done');
+  assert(loadFx().fxSummary({ 0: { done: true, weight: '' }, 1: { done: true } }, 2) === '' && loadFx().fxSummary({ 0: { done: true, weight: '0' } }, 1) === '1 x 0', 'beta: no "2 x 0 кг" for sets without weight; a typed zero stays');
+  info('marked without weight only when reps are in seconds');
+});
+
+test('Deleting an own workout: asks first in the main version, leaves no ghost on the Today screen of the beta', () => {
+  assert(src.includes('<DropButton onDrop={() => deleteCustomWorkout(id)} />') && /if \(sure\) props\.onDrop\(\); else setSure\(true\);/.test(src), 'two taps');
+  const fn = src.slice(src.indexOf('function deleteCustomWorkout'), src.indexOf('function getWorkout'));
+  assert(fn.includes('if (activeDay === id) { setActiveDay("push"); stopTimer(); }'), 'its rest is stopped');
+  const nx = loadNx();
+  const T = '2026-12-23', k = T + '_custom_1';
+  const data = { history: {}, schedule: ['push', null, 'pull', null, 'legs', null, null], sessions: { [k]: { bench: { 0: { done: true, weight: '20' } } } } };
+  const own = nx.nxToday(Object.assign({ customWorkouts: { custom_1: { name: 'Мой', exercises: [] } } }, data), T);
+  assert(own.kind === 'active' && own.key === 'custom_1', 'it is active while it exists');
+  const gone = nx.nxToday(Object.assign({ customWorkouts: {} }, data), T);
+  assert(gone.kind === 'plan' && gone.key === 'pull', 'after deletion the screen goes back to the plan: ' + JSON.stringify(gone));
+  const edit = nx.nxToday(Object.assign({ customWorkouts: {}, resuming: { key: k } }, data), T);
+  assert(edit.kind === 'active' && edit.resume, 'a journal record of a deleted workout can still be edited');
+  info('no ghost; records stay editable');
+});
+
+test('Saving a workout stops the rest timer in both versions', () => {
+  const fn = src.slice(src.indexOf('  function finishWorkout('), src.indexOf('  async function exportBackup('));
+  assert(/\n    stopTimer\(\);/.test(fn) && !fn.includes('if (nx) stopTimer()'), 'the rest ends with the workout');
+  info('stopTimer on save');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

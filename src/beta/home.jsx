@@ -11,10 +11,12 @@ const NX_RECORD_DAYS = 21;       // рекорды этого срока счи�
 function nxSchedule(data) { return data.schedule || NX_SCHEDULE; }
 
 // Незаконченная сегодняшняя тренировка: { key, done } с самым большим числом отмеченных подходов, или null
+// Подходы удалённой тренировки не в счёт: её нет ни в плане, ни в журнале, а "Продолжить" открывало бы чужие упражнения
 function nxActive(data, today) {
   let best = null;
   Object.keys(data.sessions || {}).forEach(function (k) {
     if (k.slice(0, 11) !== today + "_") return;
+    if (!PROGRAM[k.slice(11)] && !(data.customWorkouts || {})[k.slice(11)] && !(data.resuming && data.resuming.key === k)) return;
     let done = 0;
     const s = data.sessions[k] || {};
     Object.keys(s).forEach(function (ex) { Object.keys(s[ex] || {}).forEach(function (i) { if (s[ex][i] && s[ex][i].done) done++; }); });

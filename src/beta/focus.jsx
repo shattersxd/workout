@@ -53,10 +53,12 @@ function fxNext(items, last) {
 }
 
 // Веса выполненного упражнения одной строкой: "4 x 95" при одинаковых, иначе "95 / 95 / 92.5"
+// Все без веса (упражнение на время) - пустая строка
 function fxSummary(sets, n) {
   const ws = [];
-  for (let i = 0; i < n; i++) if (sets[i] && sets[i].done) ws.push(fxNum(fxWeight(sets[i].weight)));
-  if (!ws.length) return "";
+  let any = false;
+  for (let i = 0; i < n; i++) if (sets[i] && sets[i].done) { ws.push(fxNum(fxWeight(sets[i].weight))); if (sets[i].weight) any = true; }
+  if (!any) return "";
   if (ws.every(function (w) { return w === ws[0]; })) return ws.length + " x " + ws[0];
   return ws.join(" / ");
 }

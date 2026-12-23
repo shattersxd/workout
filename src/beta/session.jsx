@@ -5,10 +5,8 @@
 //   - день выбирается в окне по нажатию на заголовок, а не лентой карточек над списком;
 //   - техника, заметка, блины и разминочные подходы - кнопками под таблицей, открывается что-то одно;
 //   - сверху остаётся узкая полоса: день, время, счёт подходов и штанга дня.
-// Правила те же: нельзя закрыть подход без веса, вес закрытого не меняется, для сохранения нужно 3 упражнения.
+// Правила те же: нельзя закрыть подход без веса, вес закрытого не меняется, для сохранения нужно prog.need упражнений (exNeed).
 // Тексты без "ты" и "вы". Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже).
-
-const NX_NEED = 3;               // упражнений для сохранения (то же правило в finishWorkout)
 
 // Подход прошлого раза строкой: "95 x 8", без повторов - "95", не было - ""
 function nxPrev(past, i) {
@@ -79,8 +77,8 @@ function NxSession(props) {
     return function () { clearTimeout(t); };
   }, [cur, key]);
 
-  const can = prog.exDone >= NX_NEED;
-  const left = NX_NEED - prog.exDone;
+  const can = prog.exDone >= prog.need;
+  const left = prog.need - prog.exDone;
   const wu = WARMUP[x.activeDay];
   const res = kpRes(data, key);
   // эта тренировка сегодня уже записана: новая встанет рядом, а не вместо неё (kpIndex, keep.jsx)
@@ -132,7 +130,7 @@ function NxSession(props) {
 
       <button className="nx-btn" style={{ background: "none", color: "var(--nx-t2)" }} onClick={x.openAdd}><NxIcon name="plus" size={20} />Добавить упражнение</button>
       <button id="nx-finish" className={"nx-btn " + (all ? "nx-btn-main" : can ? "" : "nx-btn-off")} style={{ marginTop: 8 }} disabled={!can} onClick={x.finish}>
-        {can ? "Завершить тренировку" : prog.exDone === 0 ? "Для сохранения нужно 3 упражнения" : "До сохранения " + nxCount(left, "упражнение", "упражнения", "упражнений")}
+        {can ? "Завершить тренировку" : prog.exDone === 0 ? "Для сохранения нужно " + nxCount(prog.need, "упражнение", "упражнения", "упражнений") : "До сохранения " + nxCount(left, "упражнение", "упражнения", "упражнений")}
       </button>
 
       {days && (
