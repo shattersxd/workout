@@ -1,11 +1,9 @@
 // ==== ФОКУС НА ТРЕНИРОВКЕ (тестовая версия) ====
-// Пять мелочей, которые убирают лишние движения в зале:
-//   1. выполненное упражнение сворачивается в одну строку (название и веса), список становится короче с каждым
-//      упражнением; строка раскрывается нажатием, карточку можно свернуть обратно;
-//   2. текущее упражнение (начатое, а если такого нет - первое несделанное) обведено и помечено "СЕЙЧАС";
-//   3. заметка к упражнению ("сиденье 4, хват шире плеч"): хранится по id упражнения и видна на карточке каждый раз;
-//   4. таймер отдыха с крупными кнопками (-30, +30, пропустить) и строкой "Дальше: упражнение, подход 3 из 4";
-//   5. блины на штангу: сколько вешать на каждую сторону для нужного веса.
+// Детали экрана тренировки (сам экран - session.jsx):
+//   1. текущее упражнение: начатое, а если такого нет - первое несделанное;
+//   2. заметка к упражнению ("сиденье 4, хват шире плеч"): хранится по id упражнения и видна каждый раз;
+//   3. таймер отдыха с крупными кнопками (-30, +30, пропустить) и строкой "Далее подход 3, 95 кг";
+//   4. блины на штангу: сколько вешать на каждую сторону для нужного веса.
 // Тексты без "ты" и "вы". Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже) и
 // написано обычным JS.
 
@@ -113,171 +111,80 @@ function fxPlates(total, bar, plates) {
 }
 
 // ---- Интерфейс ----
-function FxIcon(props) {
-  const paths = {
-    check: ["M5 12l5 5L20 7"],
-    pen: ["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"],
-    down: ["M6 9l6 6 6-6"],
-    up: ["M6 15l6-6 6 6"],
-    skip: ["M6 6l12 12", "M18 6L6 18"],
-  };
-  const size = props.size || 18;
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
-      {paths[props.name].map((d, i) => <path key={i} d={d} />)}
-    </svg>
-  );
-}
-
-// Выполненное упражнение одной строкой. menu - кнопка окна упражнения (её рисует основной код)
-function FxDoneCard(props) {
-  return (
-    <div id={props.domId} style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--bg-0f0f12)", border: `1px solid ${props.color}50`, borderRadius: 12, padding: "6px 8px 6px 12px", marginBottom: 12 }}>
-      <button onClick={props.onOpen} aria-label={"Развернуть: " + props.name}
-        style={{ flex: 1, minWidth: 0, minHeight: 48, display: "flex", alignItems: "center", gap: 12, background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
-        <span style={{ width: 34, height: 34, borderRadius: 9, background: props.color, color: "#000", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><FxIcon name="check" /></span>
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: "var(--tx-ccc)", lineHeight: 1.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{props.name}</span>
-          <span style={{ display: "block", fontSize: 11, color: "var(--tx-777)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{props.summary}{props.summary ? " " + props.unit : "сделано"}{props.extra ? "  |  " + props.extra + " повт." : ""}</span>
-        </span>
-        <span style={{ color: "var(--tx-555)", display: "flex" }}><FxIcon name="down" size={16} /></span>
-      </button>
-      {props.menu}
-    </div>
-  );
-}
-
-// Кнопка внизу раскрытой выполненной карточки
-function FxFold(props) {
-  return (
-    <div style={{ padding: "0 14px 14px" }}>
-      <button onClick={props.onClick}
-        style={{ width: "100%", minHeight: 44, borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-888)", fontSize: 10, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-        <FxIcon name="up" size={15} />
-        СВЕРНУТЬ
-      </button>
-    </div>
-  );
-}
-
-function FxNowTag(props) {
-  return <span style={{ fontSize: 8, padding: "2px 6px", borderRadius: 3, background: `${props.color}25`, color: props.ink(props.color), letterSpacing: 1, fontWeight: 700 }}>СЕЙЧАС</span>;
-}
-
-// Заметка на карточке (если есть)
-function FxNoteLine(props) {
-  if (!props.text) return null;
-  return (
-    <div style={{ display: "flex", alignItems: "flex-start", gap: 6, marginTop: 6, fontSize: 11, color: "var(--tx-999)", lineHeight: 1.45 }}>
-      <span style={{ display: "flex", paddingTop: 1, color: "var(--tx-666)" }}><FxIcon name="pen" size={12} /></span>
-      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{props.text}</span>
-    </div>
-  );
-}
-
-// Поле заметки в раскрытой карточке. Сохраняется, когда поле теряет фокус.
+// Поле заметки. Сохраняется, когда поле теряет фокус.
 function FxNote(props) {
   const [text, setText] = useState(props.value || "");
   useEffect(function () { setText(props.value || ""); }, [props.value]);
   return (
-    <div style={{ background: "var(--bg-0c0c0f)", borderRadius: 8, padding: "12px 14px", marginBottom: 8, border: "1px solid var(--bd-1a1a22)" }}>
-      <div style={{ fontSize: 9, letterSpacing: 3, color: props.ink(props.color), fontWeight: 700, marginBottom: 8 }}>ЗАМЕТКА</div>
-      <textarea value={text} rows={2} maxLength={FX_NOTE_MAX} placeholder="Например: сиденье 4, хват шире плеч"
+    <div>
+      <textarea className="nx-input" value={text} rows={2} maxLength={FX_NOTE_MAX} placeholder="Например: сиденье 4, хват шире плеч" aria-label="Заметка к упражнению"
         onChange={e => setText(e.target.value)} onBlur={() => props.onSave(text)}
-        style={{ width: "100%", background: "var(--bg-0f0f12)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, padding: "10px 12px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", outline: "none", resize: "vertical", boxSizing: "border-box", lineHeight: 1.4 }} />
-      <div style={{ fontSize: 10, color: "var(--tx-666)", marginTop: 6, lineHeight: 1.4 }}>Заметка остаётся у упражнения и видна на карточке на каждой тренировке</div>
+        style={{ background: "var(--nx-2)", padding: "11px 14px", resize: "vertical", lineHeight: 1.4, fontSize: 16 }} />
+      <div className="nx-xs" style={{ marginTop: 6 }}>Показывается под названием на каждой тренировке</div>
     </div>
   );
 }
 
-// Блины на штангу: свёрнутый блок, открывается по нажатию
+// Блины на штангу
 function FxPlates(props) {
-  const [open, setOpen] = useState(false);
   const [weight, setWeight] = useState(props.weight ? String(props.weight) : "");
   const [bar, setBar] = useState(function () { return fxBarGet(props.exId, props.name); });
-  if (!fxIsBarbell(props.name)) return null;
-  if (!open) {
-    return (
-      <button onClick={() => setOpen(true)}
-        style={{ width: "100%", minHeight: 44, borderRadius: 8, border: "1px solid var(--bd-1a1a22)", background: "var(--bg-0c0c0f)", color: "var(--tx-888)", fontSize: 10, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit", marginBottom: 8 }}>
-        БЛИНЫ НА ШТАНГУ
-      </button>
-    );
-  }
   const r = fxPlates(weight, bar);
   return (
-    <div style={{ background: "var(--bg-0c0c0f)", borderRadius: 8, padding: "12px 14px", marginBottom: 8, border: "1px solid var(--bd-1a1a22)" }}>
-      <div style={{ fontSize: 9, letterSpacing: 3, color: props.ink(props.color), fontWeight: 700, marginBottom: 10 }}>БЛИНЫ НА ШТАНГУ</div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-        <input type="number" inputMode="decimal" value={weight} placeholder="вес" aria-label="Вес штанги" onChange={e => setWeight(e.target.value)}
-          style={{ width: 92, minHeight: 44, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, padding: "0 12px", color: "var(--tx-fff)", fontSize: 16, fontWeight: 700, fontFamily: "inherit", outline: "none", boxSizing: "border-box" }} />
-        <span style={{ fontSize: 12, color: "var(--tx-777)" }}>кг, гриф</span>
-        {FX_BARS.map(b => {
-          const sel = bar === b;
-          return (
-            <button key={b} onClick={() => { setBar(b); fxBarSet(props.exId, b); }} aria-pressed={sel}
-              style={{ minWidth: 44, minHeight: 44, borderRadius: 8, border: `1px solid ${sel ? props.color + "70" : "var(--bd-2a2a2a)"}`, background: sel ? `${props.color}18` : "var(--bg-0f0f12)", color: sel ? props.ink(props.color) : "var(--tx-777)", fontSize: 13, fontWeight: sel ? 700 : 400, cursor: "pointer", fontFamily: "inherit", padding: "0 6px" }}>
-              {b}
-            </button>
-          );
-        })}
+    <div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+        <input className="nx-cell nx-num" type="number" inputMode="decimal" value={weight} placeholder="вес" aria-label="Вес штанги" onChange={e => setWeight(e.target.value)} style={{ width: 84, minHeight: 44, fontSize: 18 }} />
+        <span className="nx-s" style={{ flex: 1, textAlign: "right" }}>Гриф</span>
+        {FX_BARS.map(b => (
+          <button key={b} className="nx-chip nx-num" onClick={() => { setBar(b); fxBarSet(props.exId, b); }} aria-pressed={bar === b} style={{ minWidth: 48, padding: 0, background: bar === b ? undefined : "var(--nx-2)" }}>{b}</button>
+        ))}
       </div>
-      {r.empty && <div style={{ fontSize: 11, color: "var(--tx-666)", lineHeight: 1.5 }}>Нужен вес штанги целиком</div>}
-      {r.under && <div style={{ fontSize: 11, color: "var(--tx-999)", lineHeight: 1.5 }}>Это меньше веса грифа ({bar} кг)</div>}
+      {r.empty && <div className="nx-s">Нужен вес штанги целиком</div>}
+      {r.under && <div className="nx-s">Это меньше веса грифа ({bar} кг)</div>}
       {!r.empty && !r.under && (
         <>
-          <div style={{ fontSize: 10, color: "var(--tx-777)", marginBottom: 8 }}>{r.side.length ? "На каждую сторону:" : "Пустой гриф"}</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          <div className="nx-s" style={{ marginBottom: 8 }}>{r.side.length ? "На каждую сторону" : "Пустой гриф"}</div>
+          {/* блины в том порядке, в каком их вешают: высота по весу */}
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
             {r.side.map((p, i) => (
-              <span key={i} style={{ minWidth: 40, textAlign: "center", padding: "8px 8px", borderRadius: 8, background: `${props.color}18`, border: `1px solid ${props.color}50`, color: "var(--tx-fff)", fontSize: 14, fontWeight: 700 }}>{fxNum(p)}</span>
+              <span key={i} className="nx-num" style={{ minWidth: 40, height: 34 + Math.min(25, p) * 1.6, padding: "0 6px", borderRadius: 7, background: props.color, color: "#000", fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{fxNum(p).replace(".", ",")}</span>
             ))}
           </div>
-          {r.rest > 0 && <div style={{ fontSize: 11, color: "var(--tx-999)", marginTop: 8, lineHeight: 1.5 }}>Не набирается {fxNum(r.rest)} кг: таких блинов в наборе нет</div>}
+          {r.rest > 0 && <div className="nx-s" style={{ marginTop: 8 }}>Не набирается {fxNum(r.rest).replace(".", ",")} кг: таких блинов в наборе нет</div>}
         </>
       )}
     </div>
   );
 }
 
-// Таймер отдыха: крупные кнопки и подсказка, что делать дальше. lift - на сколько поднять над нижней панелью.
+// Таймер отдыха. lift - на сколько поднять над нижней панелью. Полоса сверху убывает вместе с отдыхом.
 function FxTimer(props) {
   const timer = props.timer;
   const pct = timer.total > 0 ? Math.min(100, (timer.left / timer.total) * 100) : 0;
-  const mins = Math.floor(timer.left / 60), secs = timer.left % 60;
   const done = timer.left === 0;
-  const R = 22, C = 2 * Math.PI * R;
   const next = props.next;
-  const btn = { width: 44, height: 44, borderRadius: 11, border: "1px solid var(--bd-2a2a35)", background: "var(--bg-1a1a22)", color: "var(--tx-ccc)", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, padding: 0 };
+  const btn = { width: 48, height: 44, border: 0, borderRadius: 12, background: "var(--nx-3)", color: "var(--nx-t1)", fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, padding: 0 };
   return (
-    <div style={{ position: "fixed", left: 0, right: 0, bottom: `calc(${12 + (props.lift || 0)}px + env(safe-area-inset-bottom))`, zIndex: 500, display: "flex", justifyContent: "center", padding: "0 12px", pointerEvents: "none" }}>
-      <div role="timer" className={done ? props.doneClass : undefined}
-        style={{ pointerEvents: "auto", width: "100%", maxWidth: 440, background: done ? "var(--bg-0e1a13)" : "var(--bg-111)", border: `1px solid ${done ? "#00d4aa50" : "var(--bd-2a2a35)"}`, borderRadius: 18, padding: "10px 10px 10px 12px", boxShadow: "var(--shadow-pop)", transition: "border-color 0.3s" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ position: "relative", width: 50, height: 50, flexShrink: 0 }}>
-            <svg width="50" height="50" style={{ transform: "rotate(-90deg)" }} aria-hidden="true">
-              <circle cx="25" cy="25" r={R} fill="none" strokeWidth="3" style={{ stroke: "var(--bd-1a1a22)" }} />
-              <circle cx="25" cy="25" r={R} fill="none" stroke={props.ink(done ? "#00d4aa" : props.color)} strokeWidth="3" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} strokeLinecap="round" style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.3s" }} />
-            </svg>
-            <div style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              {done
-                ? <span style={{ fontSize: 19 }}>💪</span>
-                : <span style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)", fontFamily: "monospace" }}>{mins > 0 ? mins + ":" + String(secs).padStart(2, "0") : secs}</span>}
+    <div style={{ position: "fixed", left: 0, right: 0, bottom: `calc(${8 + (props.lift || 0)}px + env(safe-area-inset-bottom))`, zIndex: 500, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none" }}>
+      <div role="timer" className={"nx" + (done && props.doneClass ? " " + props.doneClass : "")}
+        style={{ position: "relative", overflow: "hidden", pointerEvents: "auto", width: "100%", maxWidth: 540, background: "var(--nx-2)", borderRadius: 18, padding: "12px 10px 10px 16px", boxShadow: "var(--shadow-pop)" }}>
+        <div aria-hidden="true" style={{ position: "absolute", top: 0, left: 0, height: 4, width: pct + "%", background: props.color, transition: "width 0.5s linear" }} />
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="nx-num" style={{ fontSize: done ? 18 : 26, lineHeight: 1.1, fontWeight: 700 }}>{done ? "Отдых окончен" : Math.floor(timer.left / 60) + ":" + String(timer.left % 60).padStart(2, "0")}</div>
+            <div className="nx-xs nx-cut" style={{ marginTop: 2, color: "var(--nx-t2)" }}>
+              {next ? "Далее подход " + next.set + (next.weight ? ", " + String(next.weight).replace(".", ",") + " " + (props.unitOf ? props.unitOf(next.name) : "кг") : "") : "Все подходы сделаны"}
             </div>
           </div>
-          <div style={{ flex: 1, minWidth: 0, fontSize: 11, fontWeight: 700, color: done ? "var(--tx-00d4aa)" : "var(--tx-888)", letterSpacing: 1 }}>{done ? "ОТДЫХ ОКОНЧЕН" : "ОТДЫХ"}</div>
           {done ? (
-            <button onClick={props.onStop} style={Object.assign({}, btn, { width: "auto", padding: "0 16px", background: "#00d4aa", border: "1px solid #00d4aa", color: "#000", letterSpacing: 1, fontSize: 11 })}>ГОТОВО</button>
+            <button onClick={props.onStop} style={Object.assign({}, btn, { width: "auto", padding: "0 18px", background: props.color, color: "#000" })}>Готово</button>
           ) : (
             <>
               <button onClick={() => props.onAdd(-30)} aria-label="Убавить 30 секунд" style={btn}>-30</button>
               <button onClick={() => props.onAdd(30)} aria-label="Добавить 30 секунд" style={btn}>+30</button>
-              <button onClick={props.onStop} aria-label="Пропустить отдых" style={Object.assign({}, btn, { color: "var(--tx-888)" })}><FxIcon name="skip" size={16} /></button>
+              <button onClick={props.onStop} aria-label="Пропустить отдых" style={btn}><NxIcon name="close" size={20} /></button>
             </>
           )}
-        </div>
-        {/* что делать дальше: сначала подход и вес (они нужнее), название упражнения обрезается последним */}
-        <div style={{ fontSize: 11, color: next ? "var(--tx-ccc)" : "var(--tx-777)", lineHeight: 1.4, marginTop: 6, padding: "0 2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {next ? "Дальше: подход " + next.set + " из " + next.of + (next.weight ? ", " + next.weight + " " + (props.unitOf ? props.unitOf(next.name) : "кг") : "") + "  |  " + next.name : "Все подходы сделаны"}
         </div>
         {/* дополнение от других модулей: вопрос о повторах только что отмеченного подхода (src/beta/reps.jsx) */}
         {props.extra}

@@ -122,52 +122,31 @@ function rxAdvice(past, planStr) {
 }
 
 // ---- Интерфейс ----
-// Кнопка повторов в строке подхода. Занимает правую часть поля на всю его высоту (поле 44 пикселя).
-function RxChip(props) {
-  const plan = rxPlan(props.plan);
-  const known = rxValid(props.reps);
-  if (!plan) return <span style={{ fontSize: 12, color: "var(--tx-888)" }}>{props.plan} повт.</span>;
-  return (
-    <button onClick={props.onClick} aria-label={known ? "Повторов: " + props.reps + ". Изменить" : "Записать повторы"}
-      style={{ minHeight: 44, margin: "-10px -14px -10px 0", padding: "0 14px 0 10px", background: "none", border: "none", borderLeft: "1px solid var(--bd-1e1e28)", color: known ? (props.done ? props.ink(props.color) : "var(--tx-fff)") : "var(--tx-888)", fontSize: known ? 13 : 12, fontWeight: known ? 700 : 400, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 }}>
-      {known ? props.reps : props.plan} повт.
-    </button>
-  );
-}
-
 // Ряд чисел в карточке отдыха: сколько повторов было в только что отмеченном подходе
 function RxAsk(props) {
   const plan = rxPlan(props.plan);
   if (!plan) return null;
   const chips = rxChips(plan);
   const known = rxValid(props.reps);
-  const cell = { minHeight: 44, borderRadius: 10, fontSize: 14, cursor: "pointer", fontFamily: "inherit", padding: 0 };
+  const cell = { minHeight: 44, border: 0, borderRadius: 11, fontSize: 17, fontWeight: 700, padding: 0, background: "var(--nx-3)", color: "var(--nx-t1)" };
   return (
-    <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--bd-1a1a22)" }}>
-      <div style={{ fontSize: 11, color: known ? props.ink(props.color) : "var(--tx-999)", lineHeight: 1.4, marginBottom: 6, padding: "0 2px" }}>
-        {known ? "Подход " + (props.setIdx + 1) + ": записано " + props.reps + " повт." : "Подход " + (props.setIdx + 1) + ": сколько повторов?"}
+    <div style={{ marginTop: 10, marginLeft: -6 }}>
+      <div className="nx-s" style={{ marginBottom: 6, paddingLeft: 6 }}>
+        {(props.name ? props.name + ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(" + (chips.length + 1) + ", 1fr)", gap: 4 }}>
+      <div className="nx-num" style={{ display: "grid", gridTemplateColumns: "repeat(" + (chips.length + 1) + ", 1fr)", gap: 5 }}>
         {chips.map(n => {
           const sel = props.reps === n;
           const inPlan = n >= plan.lo && n <= plan.hi;
-          return (
-            <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel}
-              style={Object.assign({}, cell, { border: `1px solid ${sel ? props.color : inPlan ? props.color + "50" : "var(--bd-2a2a35)"}`, background: sel ? props.color : "var(--bg-1a1a22)", color: sel ? "#000" : "var(--tx-ccc)", fontWeight: sel ? 800 : 600 })}>
-              {n}
-            </button>
-          );
+          return <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel} style={Object.assign({}, cell, sel ? { background: props.color, color: "#000" } : inPlan ? {} : { background: "none", color: "var(--nx-t2)" })}>{n}</button>;
         })}
-        <button onClick={props.onMore} aria-label="Другое число повторов"
-          style={Object.assign({}, cell, { border: "1px solid var(--bd-2a2a35)", background: "none", color: "var(--tx-777)", fontWeight: 700 })}>
-          ...
-        </button>
+        <button onClick={props.onMore} aria-label="Другое число повторов" style={Object.assign({}, cell, { background: "none", color: "var(--nx-t2)", display: "flex", alignItems: "center", justifyContent: "center" })}><NxIcon name="dots" /></button>
       </div>
     </div>
   );
 }
 
-// Окно выбора: все числа, диапазон программы обведён
+// Окно выбора: все числа; диапазон программы светлее остальных
 function RxSheet(props) {
   const p = props.pick;
   const plan = rxPlan(p.plan);
@@ -176,50 +155,19 @@ function RxSheet(props) {
   for (let i = 1; i <= max; i++) nums.push(i);
   const known = rxValid(props.reps);
   return (
-    <div role="dialog" aria-modal="true" aria-label="Повторы в подходе" onClick={props.onClose}
-      style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 640, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div onClick={e => e.stopPropagation()}
-        style={{ width: "100%", maxWidth: 560, maxHeight: "88vh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", padding: "10px 16px calc(20px + env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)" }}>
-        <div style={{ width: 40, height: 4, borderRadius: 2, background: "var(--bd-2a2a35)", margin: "0 auto 14px" }} />
-        <div style={{ padding: "0 4px 14px" }}>
-          <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-666)", marginBottom: 6 }}>ПОВТОРЫ, ПОДХОД {p.setIdx + 1}</div>
-          <div style={{ fontSize: 16, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3, marginBottom: 6 }}>{p.name}</div>
-          <div style={{ fontSize: 11, color: "var(--tx-777)", lineHeight: 1.5 }}>По программе: {p.plan}. {known ? "Записано: " + props.reps : "Пока не записано"}</div>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6, marginBottom: 12 }}>
-          {nums.map(n => {
-            const sel = props.reps === n;
-            const inPlan = plan && n >= plan.lo && n <= plan.hi;
-            return (
-              <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel}
-                style={{ minHeight: 48, borderRadius: 11, border: `1px solid ${sel ? props.color : inPlan ? props.color + "60" : "var(--bd-1a1a22)"}`, background: sel ? props.color : inPlan ? `${props.color}12` : "var(--bg-0f0f12)", color: sel ? "#000" : "var(--tx-ddd)", fontSize: 15, fontWeight: sel ? 800 : 600, cursor: "pointer", fontFamily: "inherit", padding: 0 }}>
-                {n}
-              </button>
-            );
-          })}
-        </div>
-        {known && (
-          <button onClick={() => props.onPick(null)}
-            style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-999)", fontSize: 10, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit", marginBottom: 8 }}>
-            УБРАТЬ ЗАПИСЬ
-          </button>
-        )}
-        <button onClick={props.onClose}
-          style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-1a1a22)", color: "var(--tx-999)", fontSize: 11, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit" }}>
-          ЗАКРЫТЬ
-        </button>
+    <NxSheet title={"Повторы, подход " + (p.setIdx + 1)} onClose={props.onClose}>
+      <div className="nx-s" style={{ marginBottom: 14 }}>{p.name}. По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span></div>
+      <div className="nx-num" style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
+        {nums.map(n => {
+          const sel = props.reps === n;
+          const inPlan = plan && n >= plan.lo && n <= plan.hi;
+          return (
+            <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel}
+              style={{ minHeight: 48, border: 0, borderRadius: 12, background: sel ? props.color : inPlan ? "var(--nx-3)" : "var(--nx-2)", color: sel ? "#000" : inPlan ? "var(--nx-t1)" : "var(--nx-t2)", fontSize: 18, fontWeight: 700, padding: 0 }}>{n}</button>
+          );
+        })}
       </div>
-    </div>
-  );
-}
-
-// Совет перед упражнением по повторам прошлого раза
-function RxTip(props) {
-  const a = props.advice;
-  if (!a) return null;
-  return (
-    <div style={{ margin: "0 14px 10px", padding: "10px 12px", background: a.up ? "var(--bg-0e1a13)" : "var(--bg-0c0c0f)", border: `1px solid ${a.up ? "var(--bd-1d3a28)" : "var(--bd-1e1e28)"}`, borderRadius: 10, fontSize: 11, color: a.up ? "var(--tx-7fc79a)" : "var(--tx-999)", lineHeight: 1.5 }}>
-      Прошлый раз повторов: {a.reps}. {a.up ? "Верх диапазона взят во всех подходах - пора прибавлять вес" : "Сначала " + a.goal + " во всех подходах, потом прибавка веса"}
-    </div>
+      {known && <button className="nx-btn" style={{ marginTop: 12 }} onClick={() => props.onPick(null)}>Убрать запись</button>}
+    </NxSheet>
   );
 }

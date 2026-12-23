@@ -1672,8 +1672,8 @@ test('Interactive buttons meet 44pt minimum tap target (Apple HIG)', () => {
 });
 
 test('Header is sticky (navigation stays reachable while scrolling)', () => {
-  // без нижней панели вкладок (src/beta/nav.jsx) шапка с вкладками прилипает; с панелью вкладки внизу, шапке висеть незачем
-  assert(src.includes('position: typeof NvBar === "function" ? "static" : "sticky"'), 'Header not sticky — tabs scroll out of view on long exercise lists');
+  // в основной версии шапка с вкладками прилипает; в тестовой шапки нет совсем: вкладки внизу (src/beta/nav.jsx)
+  assert(/\{!nx && \(\s*<div style=\{\{ background: "var\(--bg-0c0c0f\)", borderBottom: "1px solid var\(--bd-1a1a22\)", padding: "20px 20px 0", position: "sticky", top: 0, zIndex: 100/.test(src), 'Header not sticky — tabs scroll out of view on long exercise lists');
   assert(src.includes('zIndex: 50'), 'Sticky header missing z-index');
   info('Header sticky with z-index');
 });
@@ -2038,10 +2038,9 @@ test('History tab fully removed (merged into Journal)', () => {
   const tabs = src.slice(i, src.indexOf(']]', i) + 2);
   const count = (tabs.match(/\["/g) || []).length;
   assert(count === 4, `Expected 4 tabs after merge, found ${count}: ${tabs}`);
-  // пятая вкладка бывает только в тестовой сборке, через проверку BetaTab
-  const after = src.slice(i + tabs.length, i + tabs.length + 120);
-  assert(after.startsWith('.concat(typeof BetaTab === "function" ? [["beta","БЕТА"]] : [])'), 'the only extra tab must be the BETA seam');
-  info('4 tabs: workout, warmup, journal, achievements (+ BETA only in the test build)');
+  // в тестовой сборке свой набор вкладок (NX_TABS, src/beta/more.jsx), в основной - только эти четыре
+  assert(src.includes('const mainTabs = typeof NX_TABS === "object" ? NX_TABS : ' + tabs + ';'), 'the other tab set must be the NX_TABS seam only');
+  info('4 tabs: workout, warmup, journal, achievements (own set only in the test build)');
 });
 
 test('Journal shows every history entry, not only detailed ones', () => {
@@ -2510,8 +2509,7 @@ test('Progression hint: only after a fully completed exercise, step by equipment
 });
 
 test('Progression hint UI: shown only on an untouched exercise, one tap fills empty sets', () => {
-  // с модулем повторов (src/beta/reps.jsx) прибавка веса не предлагается, пока верх диапазона не взят; без модуля rxTip всегда null
-  assert(src.includes('const progHint = untouched && !(rxTip && !rxTip.up) ? getProgressionHint(ex.id, ex.name) : null'), 'hint must hide once anything is entered');
+  assert(src.includes('const progHint = untouched ? getProgressionHint(ex.id, ex.name) : null;'), 'hint must hide once anything is entered');
   assert(src.includes('applyProgression(ex.id, getExSets(baseEx.id), progHint.to)'), 'ВЗЯТЬ must apply the hinted weight');
   const fn = src.slice(src.indexOf('function applyProgression'), src.indexOf('function getLastWeight'));
   assert(fn.includes('!sd.done && !sd.weight'), 'must never overwrite a weight the user typed or a done set');
@@ -3220,7 +3218,7 @@ testAsync('Spotify: finishing a login on page load saves tokens, cleans the URL,
   const saved = JSON.parse(mem.ppl_spotify_beta);
   assert(saved.access === 'AT' && saved.refresh === 'RT' && saved.clientId === 'CID' && !saved.pending, 'tokens saved, verifier dropped: ' + JSON.stringify(saved));
   assert(sp.calls.some(c => c[0] === 'replaceState' && c[1] === 'https://shattersxd.github.io/workout/beta/'), 'the one-time code must be removed from the address bar');
-  assert(sp.betaInitialTab() === 'workout' || true, 'initial tab helper is callable');
+  assert(typeof sp.betaInitialTab === 'function', 'initial tab helper is callable');
   // отмена входа
   sp = loadSpotify({ mem: {}, location: { origin: 'https://x.test', pathname: '/b/', search: '?error=access_denied&state=S1' } });
   for (let i = 0; i < 50 && !sp.SPOTIFY_BOOT.done; i++) await new Promise(r => setTimeout(r, 10));
@@ -3229,9 +3227,9 @@ testAsync('Spotify: finishing a login on page load saves tokens, cleans the URL,
   sp = loadSpotify({ mem: {}, location: { origin: 'https://x.test', pathname: '/b/', search: '' } });
   for (let i = 0; i < 50 && !sp.SPOTIFY_BOOT.done; i++) await new Promise(r => setTimeout(r, 10));
   assert(sp.SPOTIFY_BOOT.done && !sp.SPOTIFY_BOOT.error && sp.calls.length === 0, 'a normal start must change nothing');
-  // initial tab: после возврата со Spotify - БЕТА
-  assert(loadSpotify({ location: { origin: 'x', pathname: '/', search: '?code=1&state=2' } }).betaInitialTab() === 'beta', 'after Spotify returns, open the BETA tab');
-  assert(loadSpotify({ location: { origin: 'x', pathname: '/', search: '' } }).betaInitialTab() === 'workout', 'normally open the workout tab');
+  // после возврата со Spotify открывается экран музыки, обычно - "Сегодня"
+  assert(loadSpotify({ location: { origin: 'x', pathname: '/', search: '?code=1&state=2' } }).betaInitialTab() === 'music', 'after Spotify returns, open the music screen');
+  assert(loadSpotify({ location: { origin: 'x', pathname: '/', search: '' } }).betaInitialTab() === 'home', 'normally open the Today screen');
   info('Boot: tokens saved, URL cleaned, denied/normal start handled');
 });
 
@@ -3369,10 +3367,10 @@ test('Spotify main-screen player: wired into App as a beta-only seam, picker off
   assert(/function BetaMiniPlayer/.test(betaApp) && /function SpotifyPicker/.test(betaApp), 'both components exist in the beta page');
   const mini = sp.slice(sp.indexOf('function BetaMiniPlayer'));
   assert(mini.includes('if (!connected) return null'), 'nothing is shown until Spotify is connected');
-  ['НАЗАД', 'ДАЛЬШЕ', 'ВЫБРАТЬ', 'Сейчас ничего не играет'].forEach(x => assert(mini.includes(x), 'mini player is missing: ' + x));
+  ['Назад', 'Дальше', 'Выбрать', 'Сейчас ничего не играет'].forEach(x => assert(mini.includes(x), 'mini player is missing: ' + x));
   assert(mini.includes('spFeedSubscribe') && !/fetch\(|setInterval/.test(mini), 'the mini player reads the shared state, it neither polls nor calls the API itself');
   const picker = sp.slice(sp.indexOf('function SpotifyPicker'), sp.indexOf('function BetaMiniPlayer'));
-  ['ПЛЕЙЛИСТЫ', 'ПОИСК ТРЕКА', 'ВОЙТИ ЗАНОВО', 'первые 10 результатов', 'spPlayBody'].forEach(x => assert(picker.includes(x), 'picker is missing: ' + x));
+  ['Плейлисты', 'Поиск трека', 'Войти заново', 'первые 10 результатов', 'spPlayBody'].forEach(x => assert(picker.includes(x), 'picker is missing: ' + x));
   assert((picker.match(/minHeight: 4[48]/g) || []).length >= 5, 'every picker control (tab, row button, search box, search button, sign-in-again) is a 44pt+ target');
   assert(!/client_secret/.test(sp) && !/https?:\/\/(?!accounts\.spotify\.com|api\.spotify\.com)[^"']*\.(php|asp)/.test(sp), 'still no secret and no foreign server');
   assert(sp.includes('playlist-read-private'), 'the playlist scope is requested');
@@ -3526,7 +3524,7 @@ test('Onboarding UI: first-launch overlay is a beta-only seam, skippable, and ev
   assertNot(/function BetaOverlay|function ProfilePanel|function BodyPanel|function profileRecommend|function ProfileForm/.test(app), 'the questionnaire must not leak into the production page (only the guarded seam is allowed there)');
   assert(/function BetaOverlay/.test(betaApp) && betaSrc.includes('typeof ProfilePanel === "function"') && betaSrc.includes('typeof BodyPanel === "function"'), 'overlay and panels wired into the beta page');
   assert(ui.includes('(!data.profile && !data.profileSkipped) || !!data.profileEdit'), 'the form opens on first launch and on explicit edit only');
-  assert(ui.includes('profileSkipped: todayKey()') && ui.includes('ПОТОМ'), 'the questionnaire can be skipped');
+  assert(ui.includes('profileSkipped: todayKey()') && />\s*Потом\s*</.test(ui), 'the questionnaire can be skipped');
   assert(ui.includes('Данные хранятся только на этом телефоне'), 'the privacy promise stays visible');
   assert((ui.match(/minHeight: 4[48]/g) || []).length >= 12, 'every button and input needs a 44pt+ target');
   assert(ui.includes('bodyLogAdd(prev.bodyLog || [], todayKey(), p.weight)'), 'the starting weight seeds the weight log');
@@ -3915,13 +3913,13 @@ testAsync('Live rooms: the local stand-in supports create, join, publish and sub
 
 test('Arena and friends rooms UI: consent screen, visibility choice, friends rooms without bots by default', () => {
   const comp = fs.readFileSync(path.join(BETA_SRC_DIR, 'compete.jsx'), 'utf8');
-  assert(comp.includes('КТО ВАС УВИДИТ') && comp.includes('По умолчанию в зале все видят всех'), 'the first-use consent text must say what everyone sees');
+  assert(comp.includes('Кто вас увидит') && comp.includes('По умолчанию в зале все видят всех'), 'the first-use consent text must say what everyone sees');
   assert(comp.includes('Пока вы не выберете, ничего не публикуется'), 'and that nothing is published before the choice');
   assert(comp.includes('Веса, профиль, вес тела и самочувствие не видит никто'), 'and that health data is never shown');
-  assert(comp.includes('(ПО УМОЛЧАНИЮ)') && comp.includes('SOCIAL_VISIBILITY.map'), 'public is offered as the default, with the other two choices equally one tap away');
+  assert(comp.includes('(по умолчанию)') && comp.includes('SOCIAL_VISIBILITY.map'), 'public is offered as the default, with the other two choices equally one tap away');
   assert(comp.includes('consentAt: d.social.consentAt || todayKey()'), 'choosing records the consent date and never erases an earlier one');
   assert(comp.includes('Открытый зал доступен с 16 лет'), 'the under-16 notice must be visible');
-  assert(comp.includes('КОМНАТЫ ДРУЗЕЙ (СКОРО)') && comp.includes('Закрытые комнаты: попасть можно только по коду'), 'friends rooms are described as private by code');
+  assert(comp.includes('Комнаты друзей (скоро)') && comp.includes('Закрытые комнаты: попасть можно только по коду'), 'friends rooms are described as private by code');
   assert(comp.includes('const [withBots, setWithBots] = useState(false)'), 'bots are OFF by default in friends rooms');
   assert(comp.includes('demo.withBots ? COMPETE_DEMO_CAPACITY : humans.length'), 'with bots off the room holds only people');
   assert(betaSrc.includes('<ArenaPanel data={data} setData={setData} />'), 'the arena panel needs setData to store the choice');
@@ -4003,8 +4001,8 @@ test('Coach UI: panel is wired into the beta tab and its dismiss button is a 44p
   const coach = fs.readFileSync(path.join(BETA_SRC_DIR, 'coach.jsx'), 'utf8');
   assert(/function CoachPanel/.test(betaApp), 'CoachPanel missing from the beta page');
   assert(betaSrc.includes('typeof CoachPanel === "function" && <CoachPanel'), 'BetaTab must render CoachPanel');
-  assert(coach.includes('coachDismissed') && coach.includes('СКРЫТЬ НА НЕДЕЛЮ'), 'dismiss action missing');
-  assert(/minHeight: 44[^}]*\}\}>\s*СКРЫТЬ/.test(coach), 'dismiss button needs minHeight 44');
+  assert(coach.includes('coachDismissed') && coach.includes('Скрыть на неделю'), 'dismiss action missing');
+  assert(/minHeight: 44[^}]*\}\}>\s*Скрыть/.test(coach), 'dismiss button needs minHeight 44');
   assertNot(/function CoachPanel|coachAnalyze/.test(app), 'the coach must not leak into the production page');
   info('Wired in, no leak into production');
 });
@@ -4137,7 +4135,7 @@ test('Moving data into the test app by file (home-screen apps on iPhone do not s
 
 test('Test app data section explains the file route and the questionnaire is rendered on its own', () => {
   const shell = fs.readFileSync(path.join(BETA_SRC_DIR, 'shell.jsx'), 'utf8');
-  assert(shell.includes('type="file" accept="application/json,.json"') && shell.includes('ЗАГРУЗИТЬ ФАЙЛ ИЗ ОСНОВНОЙ ВЕРСИИ'), 'a file picker for the main version copy');
+  assert(shell.includes('type="file" accept="application/json,.json"') && shell.includes('Загрузить файл из основной версии'), 'a file picker for the main version copy');
   assert(shell.includes('хранит данные отдельно') && shell.includes('СОХРАНИТЬ'), 'the section tells how to produce the file');
   assert(shell.includes('{!prod.error && ('), 'the direct copy button is shown only where the main version is actually readable');
   const prof = fs.readFileSync(path.join(BETA_SRC_DIR, 'profile.jsx'), 'utf8');
@@ -5036,8 +5034,8 @@ test('Duration text: minutes under an hour, h:mm above', () => {
   const ux = loadUx();
   assert([7, 52, 60, 65, 125].map(ux.uxDur).join('|') === '7 мин|52 мин|1 ч 00 мин|1 ч 05 мин|2 ч 05 мин', 'long form: ' + [7, 52, 60, 65, 125].map(ux.uxDur).join('|'));
   const p = ux.uxDurParts(52), q = ux.uxDurParts(65);
-  assert(p.value === '52' && p.unit === 'МИН' && q.value === '1:05' && q.unit === 'Ч', 'tile form: ' + JSON.stringify([p, q]));
-  info('52 мин / 1 ч 05 мин / 1:05 Ч');
+  assert(p.value === '52' && p.unit === 'мин' && q.value === '1:05' && q.unit === 'ч', 'tile form: ' + JSON.stringify([p, q]));
+  info('52 мин / 1 ч 05 мин / 1:05 ч');
 });
 
 // Журнал для итога: две прошлые "push", одна "pull" на этой неделе
@@ -5200,7 +5198,7 @@ test('Seams: sound settings, calendar tab, record target and rest-done class are
   assert(/setJournalMode\("log"\); setJournalDay\(null\); setJournalQ\(""\); setOpenEntry\(en\.ts\)/.test(src), 'opening from the calendar clears filters so the entry is certainly in the list');
   assert(/<UxCalendar entries=\{entries\} today=\{todayKey\(\)\} colorOf=\{getPlanColor\} ink=\{ink\}/.test(src), 'calendar gets the entries, today, colours and theme ink');
   assert(src.includes('className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : undefined}'), 'the rest card gets a wave only when the rest is over');
-  assert(/<UxLayer recordPop=\{recordPop\} onRecordClose=\{\(\) => setRecordPop\(null\)\} summary=\{summary\} onSummaryClose=\{\(\) => setSummary\(null\)\} color=\{w\.color\} ink=\{ink\} \/>/.test(src), 'layer gets both states and their closers');
+  assert(/<UxLayer recordPop=\{recordPop\} onRecordClose=\{\(\) => setRecordPop\(null\)\} summary=\{summary\} onSummaryClose=\{\(\) => \{ setSummary\(null\); if \(nx\) nxGo\("home"\); \}\} color=\{w\.color\} ink=\{ink\} \/>/.test(src), 'layer gets both states and their closers');
   assert(/weight: usedWeight, name: exName, unit: weightUnit\(exName\), show: setRecordPop/.test(src), 'record check gets the weight that was really used (typed or suggested)');
   assert(src.includes('usedWeight = sug;'), 'a suggested weight counts as the used weight');
   assert(src.includes('uxEntryExtra(data, sessionKey, data.resuming)'), 'duration is stored in the saved entry');
@@ -5260,7 +5258,7 @@ test('Texts: Russian, no addressing in either form, no characters that break Bab
 });
 
 test('Summary screen: shows time, volume, sets, exercises, comparison, records and week; closes by button and by tap outside', () => {
-  ['ВРЕМЯ', 'ОБЪЁМ', 'ПОДХОДОВ', 'УПРАЖНЕНИЙ', 'РЕКОРДЫ', 'ТРЕНИРОВКА СОХРАНЕНА', 'ТРЕНИРОВКА ОБНОВЛЕНА', 'ГОТОВО', 'НОВЫЙ РЕКОРД'].forEach(t => assert(uxUi.includes(t), t + ' is on screen'));
+  ['Время', 'Объём', 'Подходов', 'Упражнений', 'Рекорды: ', 'Тренировка сохранена', 'Тренировка обновлена', 'Готово', 'Новый рекорд', 'nxName(s.name)'].forEach(t => assert(uxUi.includes(t), t + ' is on screen'));
   assert(uxUi.includes('formatVolume(s.volume)'), 'volume uses the same kg/tonnes rule as the journal');
   assert(/onClick=\{props\.onClose\}\s*style=\{\{ position: "fixed"/.test(uxUi) && uxUi.includes('onClick={e => e.stopPropagation()}'), 'the dimmed area closes the summary, the sheet itself does not');
   assert(uxUi.includes('s.records.slice(0, UX_RECORDS_SHOWN)') && uxUi.includes('и ещё {s.records.length - shown.length}'), 'long lists of records are shortened');
@@ -5278,7 +5276,7 @@ test('Record pop-up: closes itself after about four seconds, by tap, and restart
 });
 
 test('Calendar screen: arrows, today button, legend, month totals and the day window', () => {
-  ['aria-label="Предыдущий месяц"', 'aria-label="Следующий месяц"', 'СЕГОДНЯ', 'ТРЕНИРОВОК', 'ПОДХОДОВ', 'ОБЪЁМ', 'ОТКРЫТЬ В ЖУРНАЛЕ', 'В этом месяце тренировок не было'].forEach(t => assert(uxUi.includes(t), t + ' is on the screen'));
+  ['aria-label="Предыдущий месяц"', 'aria-label="Следующий месяц"', 'Сегодня', 'Тренировок', 'Подходов', 'Объём', 'Открыть в журнале', 'В этом месяце тренировок не было'].forEach(t => assert(uxUi.includes(t), t + ' is on the screen'));
   assert(uxUi.includes('<UxDaySheet cell={sel}') && uxUi.includes('onOpen={e => { setSel(null); props.onOpen(e); }}'), 'opening an entry closes the window first');
   assert(uxUi.includes("toLocaleDateString(\"ru\", { weekday: \"long\", day: \"numeric\", month: \"long\" })"), 'the day window is titled with the full date');
   assert(uxUi.includes('const cur = { y: +parts[0], m: +parts[1] - 1 };') && uxUi.includes('canNext = (ym.y * 12 + ym.m) < (cur.y * 12 + cur.m)'), 'no months in the future');
@@ -6216,6 +6214,8 @@ test('Live edit windows: one menu per card, undo after every action, nothing blo
 // ── SECTION 30: BOTTOM NAVIGATION AND WORKOUT FOCUS (src/beta/nav.jsx, src/beta/focus.jsx, beta only) ───────
 section('30 · BOTTOM NAVIGATION, WORKOUT FOCUS (test version)');
 
+function betaRead(name) { return fs.readFileSync(path.join(BETA_SRC_DIR, name), 'utf8').replace(/\r\n/g, '\n'); }
+
 const nvFile = fs.readFileSync(path.join(BETA_SRC_DIR, 'nav.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const nvMark = nvFile.indexOf('// ---- Интерфейс ----');
 const nvPure = nvFile.slice(0, nvMark), nvUi = nvFile.slice(nvMark);
@@ -6278,9 +6278,10 @@ test('Focus: a finished exercise folds into one line with its weights', () => {
   assert(fx.fxSummary(s(['62,5', '62.50']), 2) === '2 x 62.5', 'comma and trailing zero are the same weight');
   assert(fx.fxSummary(s([40, null, 45]), 3) === '40 / 45' && fx.fxSummary(s([null]), 1) === '' && fx.fxSummary({}, 3) === '', 'only done sets; nothing done - empty');
   assert(fx.fxSummary(s([50, 50, 60]), 2) === '2 x 50', 'sets beyond the chosen number are ignored');
-  assert(src.includes('if (!skipped && allDone && typeof FxDoneCard === "function" && !fxOpen[baseEx.id]) {') && src.includes('onOpen={() => setFxOpen(o => ({ ...o, [baseEx.id]: true }))}'), 'a finished card is folded until it is opened by hand');
-  assert(src.includes('{allDone && !skipped && !editMode && typeof FxFold === "function" && <FxFold onClick={() => setFxOpen(o => ({ ...o, [baseEx.id]: false }))} />}'), 'and an opened one can be folded back');
-  assert(/<FxDoneCard key=\{baseEx\.id\} domId=\{"exc-" \+ baseEx\.id\}/.test(src) && /menu=\{typeof LvMenuButton === "function" \? <LvMenuButton /.test(src), 'the folded line keeps the card id (jump from the overview) and the exercise menu');
+  // в новом экране раскрыто одно упражнение: текущее либо то, что открыли рукой; остальные - строкой
+  const ses = betaRead('session.jsx');
+  assert(ses.includes('const openId = opened !== null ? opened : cur;') && ses.includes('onToggle={() => setOpened(openId === it.id ? "" : it.id)}'), 'only the current exercise is open until another one is tapped; a second tap folds it');
+  assert(/id=\{"exc-" \+ it\.id\}/.test(ses) && ses.includes('nxDoneLine('), 'the folded line keeps the card id (jump from the overview) and shows the result');
   info('"4 x 95", "95 / 95 / 92.5"');
 });
 
@@ -6296,7 +6297,8 @@ test('Focus: notes stay with the exercise and travel in the backup', () => {
   assert(d2 !== d0 && !('bench' in d2.notes), 'an empty note is removed');
   assert(fx.fxNoteSet({ history: {} }, 'bench', 'x').notes.bench === 'x', 'works when there were no notes yet');
   // заметка привязана к упражнению, которое реально делается (id замены, а не слота)
-  assert(src.includes('<FxNoteLine text={data.notes && data.notes[ex.id]} />') && src.includes('onSave={text => setData(prev => fxNoteSet(prev, ex.id, text))}'), 'notes are keyed by the performed exercise');
+  const ses = betaRead('session.jsx');
+  assert(ses.includes('<FxNote value={data.notes && data.notes[ex.id]} onSave={text => x.setData(prev => fxNoteSet(prev, ex.id, text))} />'), 'notes are keyed by the performed exercise');
   const { buildBackup, parseBackup, mergeBackup } = loadBackupFns();
   const parsed = parseBackup(buildBackup({ history: { push: [] }, notes: { bench: 'хват 81' } }));
   assert(!parsed.error && parsed.data.notes.bench === 'хват 81' && JSON.stringify(parseBackup(JSON.stringify({ history: {} })).data.notes) === '{}', 'the backup carries notes; an old file loads cleanly');
@@ -6354,12 +6356,12 @@ test('Rest timer: restored after the app was unloaded (beta), large controls and
   // карточка таймера
   assert(src.includes('{timer && typeof FxTimer === "function" && <FxTimer timer={timer} lift={navLift}') && src.includes('{timer && typeof FxTimer !== "function" && (() => {'), 'the new card replaces the old one only when the module is present');
   const tm = fxUi.slice(fxUi.indexOf('function FxTimer('));
-  ['onClick={() => props.onAdd(-30)} aria-label="Убавить 30 секунд"', 'onClick={() => props.onAdd(30)} aria-label="Добавить 30 секунд"', 'onClick={props.onStop} aria-label="Пропустить отдых"', '>ГОТОВО</button>'].forEach(t => assert(tm.includes(t), 'timer control: ' + t));
-  assert(/const btn = \{ width: 44, height: 44,/.test(tm) && (tm.match(/style=\{btn\}|Object\.assign\(\{\}, btn,/g) || []).length === 4, 'every timer button is 44pt');
-  assert(tm.includes('"Дальше: подход " + next.set + " из " + next.of') && tm.includes('textOverflow: "ellipsis"') && tm.indexOf('next.set') < tm.indexOf('next.name', tm.indexOf('"Дальше: подход "')), 'the hint puts set and weight first, the name is what gets cut');
-  assert(tm.includes('role="timer"') && tm.includes('className={done ? props.doneClass : undefined}') && src.includes('doneClass={typeof uxRestDoneClass === "string" ? uxRestDoneClass : undefined}'), 'the rest-done wave of the sound module still applies');
+  ['onClick={() => props.onAdd(-30)} aria-label="Убавить 30 секунд"', 'onClick={() => props.onAdd(30)} aria-label="Добавить 30 секунд"', 'onClick={props.onStop} aria-label="Пропустить отдых"', '>Готово</button>'].forEach(t => assert(tm.includes(t), 'timer control: ' + t));
+  assert(/const btn = \{ width: 48, height: 44,/.test(tm) && (tm.match(/style=\{btn\}|Object\.assign\(\{\}, btn,/g) || []).length === 4, 'every timer button is 44pt');
+  assert(tm.includes('"Далее подход " + next.set + (next.weight ? ", " + String(next.weight).replace(".", ",")') && tm.includes('nx-cut') && tm.includes('"Все подходы сделаны"'), 'the hint names the next set and its weight on one line');
+  assert(tm.includes('role="timer"') && tm.includes('className={"nx" + (done && props.doneClass ? " " + props.doneClass : "")}') && src.includes('doneClass={typeof uxRestDoneClass === "string" ? uxRestDoneClass : undefined}'), 'the rest-done wave of the sound module still applies');
   assert(src.includes('const fxTimerNext = fxAfter ? Object.assign({}, fxAfter, { weight: fxAfter.weight || getSuggestedWeight(fxAfter.exId, fxAfter.set - 1) || "" }) : null;'), 'the hint shows the typed weight or the suggested one');
-  info('early restore before persist; -30 / +30 / skip, 44pt; "Дальше: подход N из M"');
+  info('early restore before persist; -30 / +30 / skip, 44pt; "Далее подход N, вес"');
 });
 
 test('Navigation and focus seams: guarded by typeof, the production page is unchanged', () => {
@@ -6369,25 +6371,24 @@ test('Navigation and focus seams: guarded by typeof, the production page is unch
     if (l.trim().startsWith('//') || l.trim().startsWith('{/*')) return;
     for (const m of l.matchAll(/\b(nv[A-Z]\w*|Nv[A-Z]\w*|NV_[A-Z]\w*|fx[A-Z]\w*|Fx[A-Z]\w*|FX_[A-Z]\w*)\b/g)) {
       const name = m[1];
-      if (['fxOpen', 'fxItems', 'fxNow', 'fxAfter', 'fxTimerNext'].includes(name)) continue;   // переменные основного кода
+      if (['fxItems', 'fxNow', 'fxAfter', 'fxTimerNext'].includes(name)) continue;   // переменные основного кода
       if (new RegExp('typeof ' + name + '\\b').test(l)) { used[name] = (used[name] || 0) + 1; continue; }
       const near = lines.slice(Math.max(0, i - 4), i + 1).join('\n');
       const guarded = new RegExp('typeof ' + name + ' ===').test(near)
-        || (/^fx(Summary|Next|NoteSet)$/.test(name) && /typeof (FxDoneCard|fxCurrent|FxNote) ===|fxItems \?/.test(near));   // вызывается только внутри защищённой ветки
+        || (name === 'fxNext' && /fxItems \?/.test(near));   // вызывается только внутри защищённой ветки
       assert(guarded, 'line ' + (i + 1) + ': ' + name + ' is used without a typeof guard: ' + l.trim().slice(0, 90));
       used[name] = (used[name] || 0) + 1;
     }
   });
-  ['NvBar', 'NV_H', 'fxCurrent', 'FxDoneCard', 'FxFold', 'FxNowTag', 'FxNoteLine', 'FxNote', 'FxPlates', 'FxTimer'].forEach(n => assert(used[n], n + ' is not wired into the app'));
+  ['NvBar', 'NV_H', 'fxCurrent', 'FxTimer'].forEach(n => assert(used[n], n + ' is not wired into the app'));
   assert(!/function (nv|Nv|fx|Fx)[A-Z]|const (NV|FX)_/.test(src), 'the main source defines none of them');
   ['function NvBar', 'function FxTimer', 'function fxPlates', 'const NV_H', 'sila_bar'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   assert(betaFiles.includes('nav.jsx') && betaFiles.includes('focus.jsx'), 'both are beta modules');
   // без модулей: вкладки в шапке, шапка прилипает, ничего не поднято, клавиатура прежняя
-  assert(src.includes('{typeof NvBar !== "function" && (\n          <div style={{ display: "flex", borderBottom: "1px solid var(--bd-1a1a22)" }}>\n            {mainTabs.map(([id, label]) => ('), 'the tab row stays in the header when there is no bottom bar');
+  assert(src.includes('          <div style={{ display: "flex", borderBottom: "1px solid var(--bd-1a1a22)" }}>\n            {mainTabs.map(([id, label]) => (') && src.indexOf('{!nx && (') < src.indexOf('{mainTabs.map(([id, label]) => ('), 'the tab row stays in the header, and the whole header is absent only in the redesigned beta');
   assert(src.includes('const navLift = typeof NV_H === "number" ? NV_H : 0;') && src.includes('paddingBottom: (timer ? 180 : 100) + navLift') && src.includes('bottom: `calc(${(timer ? 130 : 50) + navLift}px + env(safe-area-inset-bottom))`') && src.includes('timerOn={!!timer} lift={navLift + rxLift}'), 'page padding, toast and undo bar rise by the bar height, by zero without it');
-  assert(src.includes('inputMode={APP_VARIANT === "beta" ? "decimal" : undefined}'), 'the decimal keypad for weights is a beta trial');
-  assert(src.includes('{typeof NvBar === "function" && <NvBar tabs={mainTabs} active={activeTab} onPick={setActiveTab} prog={prog} color={w.color} ink={ink} />}'), 'the bar gets the same tabs as the header had');
-  assert(/boxShadow: fxNow === baseEx\.id && !skipped \? `0 0 0 1px \$\{w\.color\}90` : undefined/.test(src) && src.includes('{fxNow === baseEx.id && !skipped && typeof FxNowTag === "function" && <FxNowTag color={w.color} ink={ink} />}'), 'the current exercise is outlined and tagged');
+  assert(betaRead('session.jsx').includes('inputMode="decimal"') && !/inputMode=\{APP_VARIANT/.test(src), 'the decimal keypad for weights is a beta trial; the main version keeps its field');
+  assert(src.includes('{typeof NvBar === "function" && <NvBar tabs={mainTabs} active={nxParent(activeTab)} onPick={nxGo} prog={prog} color={w.color} ink={ink} />}'), 'the bar gets the same tabs as the header had');
   info('Guarded seams: ' + Object.keys(used).sort().join(', '));
 });
 
@@ -6398,25 +6399,26 @@ test('Navigation and focus visuals: 44pt targets, layers, safe areas, theme colo
   assert(nvUi.includes('paddingBottom: "env(safe-area-inset-bottom)"') && nvUi.includes('height: "env(safe-area-inset-top)"') && !/inset: 0/.test(nvUi + fxUi), 'the bar clears the home indicator, the strip covers the status bar');
   assert(/height: NV_H, minHeight: 44/.test(nvUi) && nvUi.includes('aria-current={on ? "page" : undefined}') && nvUi.includes('<nav aria-label="Разделы"'), 'tab buttons are full height and announced');
   assert(nvUi.includes('if (same && !calm && window.scrollTo) window.scrollTo({ top: 0, behavior: "smooth" });') && nvUi.includes('else window.scrollTo(0, 0);') && nvUi.includes('prefers-reduced-motion: reduce'), 'a new tab opens from the top; the same tab scrolls up (calmly when motion is reduced)');
-  ['workout', 'warmup', 'journal', 'achievements', 'beta'].forEach(id => assert(new RegExp('\\n  ' + id + ': \\[').test(nvUi), 'icon for the tab ' + id));
-  assert(fxUi.includes('zIndex: 500') && fxUi.includes('bottom: `calc(${12 + (props.lift || 0)}px + env(safe-area-inset-bottom))`'), 'the timer keeps its layer and sits above the bar');
+  ['home', 'workout', 'journal', 'stats', 'more'].forEach(id => assert(new RegExp('\\n  ' + id + ': \\[').test(nvUi), 'icon for the tab ' + id));
+  assert(fxUi.includes('zIndex: 500') && fxUi.includes('bottom: `calc(${8 + (props.lift || 0)}px + env(safe-area-inset-bottom))`'), 'the timer keeps its layer and sits above the bar');
   // кнопки
   const buttons = [...fxUi.matchAll(/<button\b/g)].map(m => fxUi.slice(m.index, fxUi.indexOf('>', fxUi.indexOf('style=', m.index)) + 1));
-  assert(buttons.length === 8, 'buttons found: ' + buttons.length);
-  buttons.forEach((b, i) => assert(/(minHeight|height|minWidth): (4[4-9]|[5-9]\d)\b/.test(b) || /style=\{btn\}|Object\.assign\(\{\}, btn,/.test(b), 'focus button #' + (i + 1) + ' is shorter than 44pt: ' + b.slice(0, 110).replace(/\s+/g, ' ')));
+  assert(buttons.length === 5, 'buttons found: ' + buttons.length);
+  assert(/\.nx-chip\{[^}]*min-height:44px/.test(betaRead('look.jsx')), 'the chip class is 44pt high');
+  buttons.forEach((b, i) => assert(/className="nx-chip/.test(b) || /(minHeight|height|minWidth): (4[4-9]|[5-9]\d)\b/.test(b) || /style=\{btn\}|Object\.assign\(\{\}, btn,/.test(b), 'focus button #' + (i + 1) + ' is shorter than 44pt: ' + b.slice(0, 110).replace(/\s+/g, ' ')));
   // поля ввода 16px: без автозума
   const fields = [...fxUi.matchAll(/<(input|textarea)\b/g)].map(m => fxUi.slice(m.index, fxUi.indexOf('/>', m.index)));
-  assert(fields.length === 2 && fields.every(f => /fontSize: 16\b/.test(f)), 'note and weight fields are 16px');
+  assert(fields.length === 2 && fields.every(f => /fontSize: (1[6-9]|2\d)\b/.test(f)), 'note and weight fields are 16px or larger');
   assert(fxUi.includes('inputMode="decimal"') && fxUi.includes('maxLength={FX_NOTE_MAX}') && fxUi.includes('onBlur={() => props.onSave(text)}'), 'decimal keypad for the weight; the note is saved on blur and limited');
   // цвета: токены темы, цвет дня, бирюзовый "отдых окончен" и чёрный текст на цвете (как у прежнего таймера)
   const bare = (nvUi + fxUi).replace(/\/\/.*$/gm, '').replace(/#00d4aa(50)?\b|#000\b/g, '');
   assertNot(/#[0-9a-fA-F]{3,8}\b/.test(bare), 'no bare colours');
-  [...(nvUi + fxUi).matchAll(/var\((--[a-z]+-[0-9a-z]+)\)/g)].forEach(m => assert(headSrc.includes(m[1] + ':'), 'unknown theme token ' + m[1]));
+  [...(nvUi + fxUi).matchAll(/var\((--[a-z]+-[0-9a-z]+)\)/g)].forEach(m => assert((m[1].startsWith('--nx-') ? betaRead('look.jsx') : headSrc).includes(m[1] + ':'), 'unknown theme token ' + m[1]));
   // тексты
   const code = (nvFile + '\n' + fxFile).replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[^]*?\*\/\}/g, '');
   const texts = [...code.matchAll(/"([^"\n]*[А-Яа-яЁё][^"\n]*)"/g)].map(m => m[1]).concat([...code.matchAll(/>\s*([^<>{}\n]*[А-Яа-яЁё][^<>{}\n]*)\s*</g)].map(m => m[1]));
   const hits = texts.filter(t => /(?<![А-Яа-яЁё])(Вы|вы|Вам|вам|Ваш|ваш|ты|Ты|тебе|твой|твоя)(?![А-Яа-яЁё])/.test(t) || /(?<![А-Яа-яЁё])(Выбери|Выберите|Нажми|Нажмите|Сделай|Сделайте|Впиши|Впишите|Запиши|Запишите)(?![А-Яа-яЁё])/.test(t));
-  assert(texts.length >= 25 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
+  assert(texts.length >= 18 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
   info(buttons.length + ' focus buttons 44pt+, ' + fields.length + ' fields 16px, ' + texts.length + ' texts');
 });
 
@@ -6516,10 +6518,10 @@ test('Reps: advice before the exercise - add weight only after the top of the ra
   assert(rx.rxAdvice(null, '8-10') === null && rx.rxAdvice(past, '30 сек') === null && rx.rxAdvice({ date: 'x', sets: [] }, '8-10') === null, 'no data or a timed exercise - no advice');
   assert(rx.rxAdvice({ date: 'x', sets: [{ w: '50', r: 12 }, { w: '50', r: 11 }] }, '8-10').up === true, 'above the top counts as reached');
   // в приложении: пока верх не взят, прибавка веса не предлагается
-  assert(src.includes('const rxTip = untouched && typeof rxAdvice === "function" ? rxAdvice(rxPast((data.history || {})[activeDay], ex.id, todayKey(), data.resuming ? data.resuming.ts : null), ex.reps) : null;'), 'the advice uses the journal of this day, minus today and the resumed entry');
-  assert(src.includes('const progHint = untouched && !(rxTip && !rxTip.up) ? getProgressionHint(ex.id, ex.name) : null;') && src.includes('{!skipped && !editMode && rxTip && typeof RxTip === "function" && <RxTip advice={rxTip} />}'), 'the "+2.5" hint waits for the top of the range');
-  const tip = rxUi.slice(rxUi.indexOf('function RxTip('));
-  assert(tip.includes('"Верх диапазона взят во всех подходах - пора прибавлять вес"') && tip.includes('"Сначала " + a.goal + " во всех подходах, потом прибавка веса"'), 'both messages');
+  const ses = betaRead('session.jsx');
+  assert(ses.includes('const past = rxPast((data.history || {})[x.activeDay], ex.id, todayKey(), data.resuming ? data.resuming.ts : null);') && ses.includes('const tip = fresh ? rxAdvice(past, ex.reps) : null;'), 'the advice uses the journal of this day, minus today and the resumed entry');
+  assert(ses.includes('const hint = fresh && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;'), 'the "+2.5" hint waits for the top of the range');
+  assert(ses.includes('Сначала {tip.goal} в каждом подходе, потом прибавка веса') && ses.includes('верх диапазона взят') && ses.includes('Можно прибавить {nxNum(hint.step)}'), 'both messages');
   info('hold: ' + hold.reps + ' of ' + hold.goal + '; up: ' + up.reps);
 });
 
@@ -6530,28 +6532,28 @@ test('Reps seams: guarded by typeof, the production page records and shows sets 
     if (l.trim().startsWith('//') || l.trim().startsWith('{/*')) return;
     for (const m of l.matchAll(/\b(rx[A-Z]\w*|Rx[A-Z]\w*|RX_[A-Z]\w*)\b/g)) {
       const name = m[1];
-      if (['rxAsk', 'rxPick', 'rxTip', 'rxLift'].includes(name)) continue;   // переменные основного кода
+      if (['rxAsk', 'rxPick', 'rxLift'].includes(name)) continue;   // переменные основного кода
       if (new RegExp('typeof ' + name + '\\b').test(l)) { used[name] = (used[name] || 0) + 1; continue; }
       const near = lines.slice(Math.max(0, i - 3), i + 1).join('\n');
       const guarded = new RegExp('typeof ' + name + ' ===').test(near)
-        || (/^rx(SetReps|Past)$/.test(name) && /typeof (RxAsk|RxSheet|rxAdvice) ===/.test(near));   // вызывается только внутри защищённой ветки
+        || (name === 'rxSetReps' && /typeof (RxAsk|RxSheet) ===/.test(near));   // вызывается только внутри защищённой ветки
       assert(guarded, 'line ' + (i + 1) + ': ' + name + ' is used without a typeof guard: ' + l.trim().slice(0, 90));
       used[name] = (used[name] || 0) + 1;
     }
   });
-  ['rxPlan', 'rxDetail', 'rxRestore', 'rxLabel', 'rxList', 'rxAdvice', 'RxChip', 'RxAsk', 'RxSheet', 'RxTip', 'RX_ASK_H'].forEach(n => assert(used[n], n + ' is not wired into the app'));
+  ['rxPlan', 'rxDetail', 'rxRestore', 'rxLabel', 'RxAsk', 'RxSheet', 'RX_ASK_H'].forEach(n => assert(used[n], n + ' is not wired into the app'));
   assert(!/function (rx|Rx)[A-Z]|const RX_/.test(src), 'the main source defines none of them');
   ['function rxSetReps', 'function RxSheet', 'const RX_ASK_H'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   assert(betaFiles.includes('reps.jsx'), 'reps.jsx is a beta module');
   // без модуля: прежняя подпись в строке подхода, прежние записи журнала и восстановление
-  assert(src.includes(': <span style={{ fontSize: 12, color: "var(--tx-888)" }}>{ex.reps} повт.</span>}'), 'without the module the set row shows the planned range as plain text');
+  assert(src.includes('<span style={{ fontSize: 12, color: "var(--tx-888)" }}>{ex.reps} повт.</span>'), 'without the module the set row shows the planned range as plain text');
   assert((src.match(/sets\.push\(typeof rxDetail === "function" \? rxDetail\(sd\) : \{ w: sd\.weight \|\| "", done: !!sd\.done \}\);/g) || []).length === 2, 'both the manual save and the autosave build the set through the module, or as before');
   assert(src.includes('restored[ex.id][i] = typeof rxRestore === "function" ? rxRestore(s) : { weight: s.w || "", done: !!s.done };') && src.includes('{typeof rxLabel === "function" ? rxLabel(s) : (s.w ? s.w : "-")}'), 'resume and the journal label fall back to the old form');
   // после отметки подхода карточка отдыха спрашивает о повторах; закрылась карточка - вопрос снят
   assert(src.includes('function toggleDone(exId, setIdx, restStr, exName, repsStr) {') && src.includes('toggleDone(ex.id, i, ex.rest, ex.name, ex.reps)'), 'the planned reps reach toggleDone');
   assert(src.includes('if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);'), 'only exercises with reps are asked about');
   assert(src.includes('useEffect(function() { if (!timer) setRxAsk(null); }, [!timer]);'), 'no rest card - no question');
-  assert(/extra=\{rxAsk && typeof RxAsk === "function" \? <RxAsk setIdx=\{rxAsk\.setIdx\} plan=\{rxAsk\.plan\} reps=\{getSetData\(rxAsk\.exId, rxAsk\.setIdx\)\.reps\}/.test(src) && fxUi.includes('{props.extra}'), 'the question lives inside the rest card');
+  assert(/extra=\{rxAsk && typeof RxAsk === "function" \? <RxAsk name=\{[^}]*\} setIdx=\{rxAsk\.setIdx\} plan=\{rxAsk\.plan\} reps=\{getSetData\(rxAsk\.exId, rxAsk\.setIdx\)\.reps\}/.test(src) && fxUi.includes('{props.extra}'), 'the question lives inside the rest card');
   assert(src.includes('const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;') && src.includes('paddingBottom: (timer ? 180 : 100) + navLift + rxLift'), 'the page and the undo bar make room for the taller card');
   assert(/onPick=\{n => \{ setData\(prev => rxSetReps\(prev, sessionKey, rxPick\.exId, rxPick\.setIdx, n\)\); setRxPick\(null\); \}\}/.test(src), 'the sheet saves and closes');
   info('Guarded seams: ' + Object.keys(used).sort().join(', '));
@@ -6562,23 +6564,228 @@ test('Reps visuals: one tap during the rest, 44pt cells, the chip fills the set 
   const ask = rxUi.slice(rxUi.indexOf('function RxAsk('), rxUi.indexOf('function RxSheet('));
   assert(/const cell = \{ minHeight: 44,/.test(ask) && ask.includes('gridTemplateColumns: "repeat(" + (chips.length + 1) + ", 1fr)"'), 'six numbers and "..." share the width, 44pt high');
   assert(ask.includes('onClick={() => props.onPick(n)} aria-pressed={sel}') && ask.includes('onClick={props.onMore} aria-label="Другое число повторов"'), 'tap a number to record; "..." opens the full grid');
-  assert(ask.includes('": сколько повторов?"') && ask.includes('": записано " + props.reps + " повт."'), 'the card asks, then confirms what is recorded');
+  assert(ask.includes('": сколько повторов?"') && ask.includes('": записано " + props.reps'), 'the card asks, then confirms what is recorded');
   assert(rx.RX_ASK_H >= 70 && rx.RX_ASK_H <= 100, 'declared extra height of the rest card: ' + rx.RX_ASK_H);
-  const chip = rxUi.slice(rxUi.indexOf('function RxChip('), rxUi.indexOf('function RxAsk('));
-  assert(chip.includes('minHeight: 44, margin: "-10px -14px -10px 0"') && chip.includes('if (!plan) return <span'), 'the chip takes the full height of the set field; timed exercises keep plain text');
-  assert(chip.includes('{known ? props.reps : props.plan} повт.') && chip.includes('aria-label={known ? "Повторов: " + props.reps + ". Изменить" : "Записать повторы"}'), 'shows the recorded number or the plan');
-  const sheet = rxUi.slice(rxUi.indexOf('function RxSheet('), rxUi.indexOf('function RxTip('));
-  assert(sheet.includes('role="dialog" aria-modal="true"') && sheet.includes('zIndex: 640') && sheet.includes('env(safe-area-inset-bottom)') && !/inset: 0/.test(rxUi), 'the sheet is a dialog on the layer of the other sheets, clear of the home indicator');
-  assert(sheet.includes('gridTemplateColumns: "repeat(5, 1fr)"') && sheet.includes('{known && (') && sheet.includes('УБРАТЬ ЗАПИСЬ') && sheet.includes('onClick={() => props.onPick(null)}'), 'full grid, and a way to clear the record');
+  // ячейка повторов в таблице подходов: записанное число либо план
+  const ses = betaRead('session.jsx');
+  assert(ses.includes('"Повторов " + s.reps + ". Изменить"') && ses.includes('"Записать повторы, по плану "'), 'the cell says whether the number is recorded or only planned');
+  const sheet = rxUi.slice(rxUi.indexOf('function RxSheet('));
+  const look = betaRead('look.jsx');
+  assert(sheet.includes('<NxSheet title=') && look.includes('role="dialog" aria-modal="true"') && /\.nx-scrim\{[^}]*z-index:640/.test(look) && /\.nx-sheet\{[^}]*env\(safe-area-inset-bottom\)/.test(look), 'the sheet is a dialog on the layer of the other sheets, clear of the home indicator');
+  assert(sheet.includes('gridTemplateColumns: "repeat(5, 1fr)"') && sheet.includes('{known && <button') && sheet.includes('Убрать запись') && sheet.includes('onClick={() => props.onPick(null)}'), 'full grid, and a way to clear the record');
   const buttons = [...rxUi.matchAll(/<button\b/g)].map(m => rxUi.slice(m.index, rxUi.indexOf('>', rxUi.indexOf('style=', m.index)) + 1));
-  assert(buttons.length === 6, 'buttons found: ' + buttons.length);
-  buttons.forEach((b, i) => assert(/minHeight: (4[4-9]|[5-9]\d)\b/.test(b) || /Object\.assign\(\{\}, cell,/.test(b), 'reps button #' + (i + 1) + ' is shorter than 44pt: ' + b.slice(0, 100).replace(/\s+/g, ' ')));
+  assert(buttons.length === 4, 'buttons found: ' + buttons.length);
+  assert(/\.nx-btn\{[^}]*min-height:52px/.test(look), 'the common button class is 52pt high');
+  buttons.forEach((b, i) => assert(/className="nx-btn"/.test(b) || /minHeight: (4[4-9]|[5-9]\d)\b/.test(b) || /Object\.assign\(\{\}, cell,/.test(b), 'reps button #' + (i + 1) + ' is shorter than 44pt: ' + b.slice(0, 100).replace(/\s+/g, ' ')));
   assertNot(/#[0-9a-fA-F]{3,8}\b/.test(rxUi.replace(/\/\/.*$/gm, '').replace(/#000\b/g, '')), 'theme tokens and the day colour only (black text on the colour)');
-  [...rxUi.matchAll(/var\((--[a-z]+-[0-9a-z]+)\)/g)].forEach(m => assert(headSrc.includes(m[1] + ':'), 'unknown theme token ' + m[1]));
+  [...rxUi.matchAll(/var\((--[a-z]+-[0-9a-z]+)\)/g)].forEach(m => assert((m[1].startsWith('--nx-') ? look : headSrc).includes(m[1] + ':'), 'unknown theme token ' + m[1]));
   const code = rxFile.replace(/^\s*\/\/.*$/gm, '');
   const texts = [...code.matchAll(/"([^"\n]*[А-Яа-яЁё][^"\n]*)"/g)].map(m => m[1]).concat([...code.matchAll(/>\s*([^<>{}\n]*[А-Яа-яЁё][^<>{}\n]*)\s*</g)].map(m => m[1]));
   const hits = texts.filter(t => /(?<![А-Яа-яЁё])(Вы|вы|Вам|вам|Ваш|ваш|ты|Ты|тебе|твой|твоя)(?![А-Яа-яЁё])/.test(t) || /(?<![А-Яа-яЁё])(Выбери|Выберите|Нажми|Нажмите|Сделай|Сделайте|Впиши|Впишите|Запиши|Запишите)(?![А-Яа-яЁё])/.test(t));
-  assert(texts.length >= 15 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
+  assert(texts.length >= 8 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
+  info(buttons.length + ' buttons 44pt+, ' + texts.length + ' texts');
+});
+
+// ── SECTION 32: REDESIGNED TEST VERSION (src/beta/look|home|session|log|stats|more.jsx, beta only) ───────────
+section('32 · REDESIGNED SCREENS: TODAY, WORKOUT, JOURNAL, PROGRESS, MORE (test version)');
+
+const NX_FILES = ['look.jsx', 'home.jsx', 'session.jsx', 'log.jsx', 'stats.jsx', 'more.jsx'];
+const nxParts = NX_FILES.map(f => { const t = betaRead(f), m = t.indexOf('// ---- Интерфейс ----'); return { f: f, all: t, pure: t.slice(0, m), ui: t.slice(m), mark: m }; });
+const nxUi = nxParts.map(p => p.ui).join('\n');
+function loadNx() {
+  const pure = nxParts.map(p => p.pure).join('\n');
+  const names = [...pure.matchAll(/^(?:function|const) (\w+)/gm)].map(m => m[1]);
+  // функции liveedit собраны через loadLv: у них свои данные программы
+  const lv = loadLv();
+  const lvNames = Object.keys(lv);
+  return new Function('lv', 'const APP_VARIANT = "beta"; const { ' + lvNames.join(', ') + ' } = lv;\n' + fxPure + '\n' + rxPure + '\n' + pure + '; return { ' + names.join(', ') + ' };')(lv);
+}
+// запись журнала: sets - [[вес, повторы], ...]
+const nxRec = (date, workout, exs, more) => Object.assign({
+  date: date, ts: Date.parse(date + 'T10:00:00Z'), workout: workout, src: 'manual',
+  detail: Object.keys(exs).map(id => ({ id: id, name: exs[id].name || id, sets: exs[id].sets.map(s => { const o = { w: String(s[0]), done: true }; if (s[1]) o.r = s[1]; return o; }) })),
+}, more || {});
+
+test('Redesign: every module has a pure part, it runs without React and does not touch the data given to it', () => {
+  nxParts.forEach(p => assert(p.mark > 0 && betaFiles.includes(p.f), p.f + ' is a beta module with the separator line'));
+  const nx = loadNx();
+  const data = rxFreeze({ history: { push: [nxRec('2026-12-21', 'push', { bench: { sets: [[90, 6]] } })] }, sessions: {}, schedule: ['push', null, 'pull', null, 'legs', null, null] });
+  nx.nxToday(data, '2026-12-23'); nx.nxWeekDays(data, '2026-12-23'); nx.nxWeekCompare(data.history, '2026-12-23'); nx.nxRecords(data.history, '2026-12-23');
+  nx.nxExercises(data.history); nx.nxWeeks(data.history, '2026-12-23', 8); nx.nxByMonth(nx.nxEntries(data.history), '2026-12-23');
+  info(NX_FILES.join(', '));
+});
+
+test('Redesign: names, plurals and dates read naturally and do not depend on the time zone', () => {
+  const nx = loadNx();
+  assert(nx.nxName('ТЯГОВЫЙ') === 'Тяговый' && nx.nxName('ФУЛЛ БАДИ A') === 'Фулл бади A' && nx.nxName('Мой день') === 'Мой день' && nx.nxName('') === '' && nx.nxName(null) === '', 'caps become sentence case, own names stay: ' + nx.nxName('ФУЛЛ БАДИ A'));
+  assert([1, 2, 5, 11, 12, 21, 22, 25, 111].map(nx.nxSets).join('|') === '1 подход|2 подхода|5 подходов|11 подходов|12 подходов|21 подход|22 подхода|25 подходов|111 подходов', 'plurals');
+  assert(nx.nxNum(62.5) === '62,5' && nx.nxNum(100) === '100' && nx.nxNum(2.499999) === '2,5', 'decimal comma');
+  assert(nx.nxKey(nx.nxDn('2026-12-31') + 1) === '2027-01-01' && nx.nxKey(nx.nxDn('2028-02-28') + 1) === '2028-02-29', 'day numbers survive a new year and a leap day');
+  assert(nx.nxDow(nx.nxDn('2026-12-21')) === 0 && nx.nxDow(nx.nxDn('2026-12-27')) === 6 && nx.nxKey(nx.nxMonday(nx.nxDn('2026-12-27'))) === '2026-12-21', 'the week starts on Monday');
+  assert(nx.nxDateWd('2026-12-23') === 'Ср, 23 декабря', nx.nxDateWd('2026-12-23'));
+  assert(['2026-12-23', '2026-12-22', '2026-12-21', '2026-12-16', '2026-11-01'].map(d => nx.nxAgo(d, '2026-12-23')).join('|') === 'сегодня|вчера|2 дня назад|7 дней назад|1 ноября', 'how long ago');
+  info('Тяговый; Ср, 23 декабря; 7 дней назад');
+});
+
+test('Today: active, done, planned or a rest day - and what is next', () => {
+  const nx = loadNx();
+  const T = '2026-12-23';                                  // среда
+  const plan = ['push', null, 'pull', null, 'legs', null, null];
+  const base = { history: {}, sessions: {}, schedule: plan };
+  const p = nx.nxToday(base, T);
+  assert(p.kind === 'plan' && p.key === 'pull' && p.next.key === 'legs' && p.next.days === 2, 'planned: ' + JSON.stringify(p));
+  assert(nx.nxToday({ history: {} }, T).key === 'pull', 'the default schedule is used when there is none');
+  const r = nx.nxToday(Object.assign({}, base, { schedule: ['push', null, null, 'pull', null, null, null] }), T);
+  assert(r.kind === 'rest' && r.key === 'pull' && r.next.days === 1, 'rest: ' + JSON.stringify(r));
+  const none = nx.nxToday(Object.assign({}, base, { schedule: [null, null, null, null, null, null, null] }), T);
+  assert(none.kind === 'rest' && none.key === null && none.next === null, 'an empty schedule does not break the screen');
+  const act = nx.nxToday(Object.assign({}, base, { sessions: { '2026-12-23_legs': { squat: { 0: { done: true, weight: '100' }, 1: { done: false } } }, '2026-12-23_pull': { dl: { 0: { done: false, weight: '90' } } }, '2026-12-22_push': { bench: { 0: { done: true } } } } }), T);
+  assert(act.kind === 'active' && act.key === 'legs', 'active is where sets are marked today, a typed weight or yesterday do not count: ' + JSON.stringify(act));
+  const done = nx.nxToday(Object.assign({}, base, { history: { pull: [nxRec(T, 'pull', { dl: { sets: [[120]] } })] } }), T);
+  assert(done.kind === 'done' && done.key === 'pull' && done.entry.date === T, 'done');
+  const days = nx.nxWeekDays({ history: { push: [nxRec('2026-12-22', 'push', { bench: { sets: [[90]] } })] }, schedule: plan }, T);
+  assert(days.map(d => d.state).join() === 'missed,done,plan,rest,plan,rest,rest' && days[2].now && days[0].day === 21, 'the week: ' + days.map(d => d.state).join());
+  info('plan / rest / active / done; missed, done, plan, rest');
+});
+
+test('Week comparison: an unfinished week is compared with the same days of the last one, not with all of it', () => {
+  const nx = loadNx();
+  const e = (d, n) => nxRec(d, 'push', { bench: { sets: Array.from({ length: n }, () => [90, 6]) } });
+  const h = { push: [e('2026-12-14', 25), e('2026-12-16', 18), e('2026-12-18', 20), e('2026-12-21', 25)] };
+  const morning = nx.nxWeekCompare(h, '2026-12-23');
+  assert(morning.sets === 25 && morning.prevSets === 25 && morning.days === 1 && morning.hasPrev, 'on Wednesday morning Wednesday is not counted on either side: ' + JSON.stringify(morning));
+  const evening = nx.nxWeekCompare({ push: h.push.concat([e('2026-12-23', 28)]) }, '2026-12-23');
+  assert(evening.sets === 53 && evening.prevSets === 43 && evening.days === 2, 'after the workout both Wednesdays are counted: ' + JSON.stringify(evening));
+  assert(nx.nxWeekCompare({}, '2026-12-23').hasPrev === false, 'no history');
+  assert(nx.nxWeekCompare(h, '2026-12-21').prevSets === 25, 'Monday compares with Monday');
+  info('25 against 25 in the morning, 53 against 43 in the evening');
+});
+
+test('Today: expected duration and fresh records', () => {
+  const nx = loadNx();
+  assert(nx.nxRestSec('2-3 мин') === 150 && nx.nxRestSec('90 сек') === 90 && nx.nxRestSec('1,5 мин') === 90 && nx.nxRestSec('') === 90, 'rest in seconds');
+  const d = (date, dur) => nxRec(date, 'push', { bench: { sets: [[90]] } }, { dur: dur });
+  assert(nx.nxMinutes({ push: [d('2026-12-01', 61), d('2026-12-08', 68), d('2026-12-15', 240)] }, 'push', []) === 70, 'the middle of the last timings: one forgotten workout does not spoil it');
+  assert(nx.nxMinutes({}, 'push', [{ n: 4, rest: '3 мин' }, { n: 4, rest: '3 мин' }]) === 30, 'no timings - from sets and rest');
+  const h = { push: [nxRec('2026-10-01', 'push', { bench: { sets: [[80]] } }), nxRec('2026-10-08', 'push', { bench: { sets: [[85]] } }), nxRec('2026-12-14', 'push', { bench: { sets: [['87,5'], [80]] }, dips: { sets: [[10]] } }), nxRec('2026-12-21', 'push', { bench: { sets: [[90]] }, dips: { sets: [[10]] } })] };
+  const r = nx.nxRecords(h, '2026-12-23');
+  assert(r.length === 1 && r[0].id === 'bench' && r[0].w === 90 && r[0].gain === 2.5 && r[0].date === '2026-12-21', 'one line per exercise, the first ever weight and a repeat are not records: ' + JSON.stringify(r));
+  assert(nx.nxRecords(h, '2027-03-01').length === 0, 'old records are not fresh');
+  info('70 min by history, 30 min by plan; bench +2.5');
+});
+
+test('Workout: warm-up sets, last time, result line, removing a set', () => {
+  const nx = loadNx();
+  const w = (kg, bb, bar) => nx.nxWarmSets(kg, bb, bar).map(s => s.kg + 'x' + s.reps).join(' ');
+  assert(w('100', true, 20) === '20x10 50x6 70x4 85x2', 'barbell 100: ' + w('100', true, 20));
+  assert(w('40', true, 20) === '20x10 27.5x4', 'barbell 40, always heavier than the previous one: ' + w('40', true, 20));
+  assert(w('25', true, 20) === '' && w('', true, 20) === '' && w(undefined, true, 20) === '' && w('8', false) === '', 'a light weight needs no warm-up');
+  assert(w('32,5', false) === '16x10 24x5', 'dumbbells: ' + w('32,5', false));
+  for (let kg = 20; kg <= 250; kg += 2.5) nx.nxWarmSets(kg, true, 20).forEach((s, i, a) => assert(s.kg < kg && s.kg >= 20 && s.kg % 2.5 === 0 && (!i || s.kg > a[i - 1].kg), 'warm-up for ' + kg + ' must grow in plates that exist: ' + JSON.stringify(a)));
+  const past = { sets: [{ w: '62.5', r: 8 }, { w: '60', r: null }] };
+  assert(nx.nxPrev(past, 0) === '62,5 x 8' && nx.nxPrev(past, 1) === '60' && nx.nxPrev(past, 2) === '' && nx.nxPrev(null, 0) === '', 'last time, set by set');
+  const s = [{ done: true, weight: '95', reps: 8 }, { done: true, weight: '95', reps: 7 }];
+  assert(nx.nxDoneLine(s, 2, 'кг') === '2 x 95 кг, повторы 8, 7', nx.nxDoneLine(s, 2, 'кг'));
+  assert(nx.nxCanDrop([{ done: false }, { done: false }], 2) && !nx.nxCanDrop(s, 2) && !nx.nxCanDrop([{ done: false }], 1), 'a done set and the only set cannot be removed');
+  const fin = src.slice(src.indexOf('function finishWorkout'), src.indexOf('function finishWorkout') + 1500);
+  assert(nx.NX_NEED === 3 && /3/.test(fin), 'the button knows the same rule of three exercises as finishWorkout');
+  info('100 kg: ' + w('100', true, 20));
+});
+
+test('Journal: sets in one line, lifted weight only when all reps are known, months, marks', () => {
+  const nx = loadNx();
+  const l = a => nx.nxSetsLine(a.map(x => ({ w: String(x[0]), done: x[2] !== false, r: x[1] })), 'кг');
+  assert(l([[105, 6], [105, 6], [105, 4]]) === '105 кг: 6, 6, 4' && l([[105], [105]]) === '2 x 105 кг', 'one weight');
+  assert(l([[60, 10], [62.5, 8]]) === '60 x 10, 62,5 x 8 кг' && l([[60, 10], [60]]) === '60 x 10, 60 кг', 'different weights or partly known reps');
+  assert(l([[60, 10, false]]) === '' && nx.nxSetsLine(undefined, 'кг') === '', 'nothing done - empty');
+  assert(nx.nxTonnage(nxRec('2026-12-21', 'push', { bench: { sets: [[100, 5], [100, 5]] } })) === 1000, 'weight x reps');
+  assert(nx.nxTonnage(nxRec('2026-12-21', 'push', { a: { name: 'Жим гантелей', sets: [[30, 10]] } }, { dbMode: 'single' })) === 600 && nx.nxTonnage(nxRec('2026-12-21', 'push', { a: { name: 'Жим гантелей', sets: [[60, 10]] } }, { dbMode: 'total' })) === 600, 'a pair of dumbbells either way');
+  assert(nx.nxTonnage(nxRec('2026-12-21', 'push', { bench: { sets: [[100, 5], [100]] } })) === null && nx.nxTonnage({}) === null, 'unknown reps - no number instead of a wrong one');
+  assert(nx.nxTons(950) === '950 кг' && nx.nxTons(10620) === '10,6 т', 'kg and tonnes');
+  const g = nx.nxByMonth([{ date: '2026-12-21' }, { date: '2026-12-01' }, { date: '2026-11-30' }, { date: '2025-12-30' }], '2026-12-23');
+  assert(g.map(x => x.title + ':' + x.items.length).join('|') === 'Декабрь:2|Ноябрь:1|Декабрь 2025:1', g.map(x => x.title).join());
+  assert(nx.nxEntryMark({ src: 'manual', done: 5, total: 20 }) === '' && nx.nxEntryMark({ src: 'auto', done: 5, total: 20 }) === 'Не закончена' && nx.nxEntryMark({ src: 'auto', done: 20, total: 20 }) === '' && nx.nxEntryMark({ ts: 7 }, { ts: 7 }) === 'Дополняется', 'a manual save is always finished');
+  info('105 кг: 6, 6, 4');
+});
+
+test('Progress: weeks, muscle groups, estimated maximum, trend and the chart line', () => {
+  const nx = loadNx();
+  const e = (d, n) => nxRec(d, 'push', { bench: { sets: Array.from({ length: n }, () => [90, 6]) } });
+  const wk = nx.nxWeeks({ push: [e('2026-12-14', 4), e('2026-12-16', 3), e('2026-12-21', 5), e('2026-01-05', 9)] }, '2026-12-23', 3);
+  assert(wk.map(w => w.from + ' ' + w.sets + '/' + w.days).join('|') === '2026-12-07 0/0|2026-12-14 7/2|2026-12-21 5/1', JSON.stringify(wk));
+  const map = nx.nxGroupMap([{ id: 'bench', name: 'Жим штанги лёжа', _group: 'Грудь' }, { id: 'pulldown', name: 'Тяга блока', _group: 'Широчайшие' }, { id: 'zzz', name: 'Нечто', _group: 'Неизвестная' }]);
+  const m = nx.nxMuscles({ x: [nxRec('2026-12-16', 'x', { bench: { sets: [[90], [90]] } }), nxRec('2026-12-21', 'x', { fb_bench: { name: 'Жим штанги лёжа', sets: [[90]] }, pulldown: { sets: [[50]] }, own: { name: 'Своё', sets: [[5], [5]] } })] }, '2026-12-23', map);
+  const by = {}; m.rows.forEach(r => { by[r.name] = r.n; });
+  assert(by['Грудь'] === 3 && by['Спина'] === 1 && m.other === 2 && m.rows.length === 8, 'by id and by name, own exercises are counted apart; before today\'s workout the window ends yesterday: ' + JSON.stringify(m));
+  // все группы из списка приложения известны экрану
+  const known = [].concat.apply([], nx.NX_MUSCLES.map(g => g[1]));
+  const block = src.slice(src.indexOf('const MUSCLE_GROUPS = {'), src.indexOf('};', src.indexOf('const MUSCLE_GROUPS = {')));
+  const groups = [...new Set([...block.matchAll(/^\s*"[^"]+":\s*"([^"]+)"/gm)].map(x => x[1]))];
+  assert(groups.length >= 8 && groups.every(g => known.includes(g)), 'groups without a line on the screen: ' + groups.filter(g => !known.includes(g)).join());
+  assert(nx.nxE1(100, 1) === 100 && nx.nxE1(100, 6) === 120 && nx.nxE1(100, 13) === null && nx.nxE1(100, null) === null && nx.nxE1(0, 5) === null, 'Epley, up to 12 reps');
+  const ex = nx.nxExercises({ push: [nxRec('2026-12-14', 'push', { bench: { sets: [[90, 6], [85, 10]] } }), nxRec('2026-12-21', 'push', { bench: { sets: [['92,5', 6]] }, dips: { sets: [[0, 10]] } })] });
+  assert(ex.length === 1 && ex[0].runs.map(r => r.date + ' ' + r.top + ' ' + r.e1).join('|') === '2026-12-14 90 113.3|2026-12-21 92.5 111', 'old first, best estimate of the day: ' + JSON.stringify(ex[0].runs));
+  assert(JSON.stringify(nx.nxTrend(ex[0].runs)) === '{"delta":2.5,"weeks":1}' && nx.nxTrend(ex[0].runs.slice(1)) === null, 'trend needs at least two different weeks');
+  assert(JSON.stringify(nx.nxLine([80, 90, 85], 100, 50)) === '[{"x":0,"y":50},{"x":50,"y":0},{"x":100,"y":25}]' && nx.nxLine([80, 80], 100, 50).every(p => p.y === 25) && nx.nxLine([80], 100, 50)[0].x === 50, 'line points');
+  info('groups: ' + groups.length + ', e1RM(100x6) = 120');
+});
+
+test('Navigation: five tabs, every inner screen has a title, a parent and a panel', () => {
+  const nx = loadNx();
+  assert(nx.NX_TABS.map(t => t[0]).join() === 'home,workout,journal,stats,more', 'tabs');
+  const tabs = nx.NX_TABS.map(t => t[0]);
+  Object.keys(nx.NX_SCREENS).forEach(k => assert(!tabs.includes(k) && tabs.includes(nx.nxParent(k)) && nx.nxScreenTitle(k), 'inner screen ' + k));
+  assert(nx.nxParent('journal') === 'journal' && nx.nxScreenTitle('journal') === '', 'a tab is its own parent');
+  const shell = betaRead('shell.jsx');
+  ['data', 'profile', 'body', 'coach', 'social', 'music'].forEach(k => assert(new RegExp('screen === "' + k + '"').test(shell) && nx.NX_SCREENS[k], 'the panel for ' + k + ' opens on its own screen'));
+  assert(src.includes('<BetaTab screen={activeTab}'), 'BetaTab is told which panel to show');
+  info(Object.keys(nx.NX_SCREENS).join(', '));
+});
+
+test('Redesign seams: one guard (nx), the production page has none of it and keeps its screens', () => {
+  assert(/const nx = typeof NxHome !== "function" \? null : \{/.test(src), 'nx is null without the modules');
+  // Nx-компоненты и nx-функции в основном коде - только под защитой nx или typeof
+  const lines = src.split('\n');
+  const from = lines.findIndex(l => /const nx = typeof NxHome/.test(l));
+  const to = lines.findIndex((l, i) => i > from && /^  \};/.test(l));
+  let n = 0;
+  lines.forEach((l, i) => {
+    if (l.trim().startsWith('//') || (i >= from && i <= to)) return;
+    if (!/<Nx[A-Z]|\bnx(Parent|ScreenTitle|Name)\(/.test(l)) return;
+    n++;
+    assert(/\{nx && |\(nx \?|if \(nx\) return|\{nx \?|typeof (Nx\w+|NvBar) === "function"/.test(l), 'line ' + (i + 1) + ' is not guarded: ' + l.trim().slice(0, 100));
+  });
+  assert(n >= 8, 'seams found: ' + n);
+  assert(!/function (nx|Nx)[A-Z]\w*\(props/.test(src) && !/const NX_/.test(src), 'the main source defines no redesign components');
+  ['function NxHome', 'function NxSession', 'function NxJournal', 'function NxStats', 'function NxMore', '.nx-sheet', 'const NX_CSS'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
+  // основная версия сохраняет прежние экраны и окно сохранения
+  assert(src.includes('{savePrompt && !nx && (') && src.includes('if (nx) stopTimer();'), 'the save prompt belongs to the main version; the beta stops the rest after saving');
+  info(n + ' guarded seams');
+});
+
+test('Redesign visuals: 44pt targets, 16px fields, dialogs, reduced motion, neutral wording', () => {
+  const css = nxParts[0].ui;
+  const cls = {};
+  [...css.matchAll(/\.(nx-[a-z0-9]+)\{([^}]*)\}/g)].forEach(m => { cls[m[1]] = (cls[m[1]] || '') + m[2]; });
+  const tall = c => /(?:min-)?height:(4[4-9]|[5-9]\d)px/.test(cls[c] || '');
+  // каждая кнопка новых экранов: класс не ниже 44pt или своя высота
+  const src6 = nxParts.map(p => p.ui).join('\n');
+  const buttons = [...src6.matchAll(/<button\b/g)].map(m => { let d = 0, i = m.index; for (; i < src6.length; i++) { if (src6[i] === '{') d++; else if (src6[i] === '}') d--; else if (src6[i] === '>' && d === 0 && src6[i - 1] !== '=') break; } return src6.slice(m.index, i + 1); });
+  const seg = /\.nx-seg button\{[^}]*min-height:44px/.test(css);
+  const bad = buttons.filter(b => { const names = (b.match(/nx-[a-z0-9]+/g) || []).concat(/className=\{cls\}/.test(b) ? ['nx-day'] : []); return !names.some(tall) && !/(minHeight|height): (4[4-9]|[5-9]\d|1\d\d)\b/.test(b) && !(seg && !/className/.test(b)); });
+  assert(buttons.length >= 30 && bad.length === 0, bad.length + ' of ' + buttons.length + ' buttons are shorter than 44pt: ' + bad.slice(0, 3).map(b => b.replace(/\s+/g, ' ').slice(0, 140)).join(' || '));
+  // поля ввода
+  ['nx-input', 'nx-cell'].forEach(c => { const f = /font-size:(\d+)px/.exec(cls[c] || ''); assert(f && +f[1] >= 16, c + ' must be at least 16px: ' + cls[c]); });
+  assert(css.includes('role="dialog" aria-modal="true"') && css.includes('aria-label="Закрыть"') && css.includes('aria-label="Назад"'), 'sheets are announced and have a close button');
+  // анимация: только под app-anim либо по нажатию
+  assert(betaRead('session.jsx').includes('prefers-reduced-motion: reduce'), 'scrolling to the next exercise is instant when motion is reduced');
+  [...css.matchAll(/className="(nx-scrim|nx nx-sheet)([^"]*)"/g)].forEach(m => assert(m[2].includes('app-anim'), m[1] + ' must be switchable'));
+  const all = nxParts.map(p => p.all.replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[^]*?\*\/\}/g, '')).join('\n');
+  const texts = [...all.matchAll(/"([^"\n]*[А-Яа-яЁё][^"\n]*)"/g)].map(m => m[1]).concat([...all.matchAll(/>\s*([^<>{}\n]*[А-Яа-яЁё][^<>{}\n]*)\s*</g)].map(m => m[1]));
+  const hits = texts.filter(t => /(?<![А-Яа-яЁё])(Вы|вы|Вам|вам|Ваш|ваш|ты|Ты|тебе|твой|твоя)(?![А-Яа-яЁё])/.test(t) || /(?<![А-Яа-яЁё])(Выбери|Выберите|Нажми|Нажмите|Сделай|Сделайте|Впиши|Впишите|Запиши|Запишите)(?![А-Яа-яЁё])/.test(t));
+  assert(texts.length >= 150 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
+  const caps = texts.filter(t => /[А-ЯЁ]{4,}/.test(t));
+  assert(caps.length === 0, 'the new screens use sentence case: ' + caps.join(' | '));
   info(buttons.length + ' buttons 44pt+, ' + texts.length + ' texts');
 });
 

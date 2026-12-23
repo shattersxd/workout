@@ -180,12 +180,12 @@ function uxVolumeOf(detail) {
   return Math.round(v);
 }
 
-// Минуты -> части для плитки: 52 -> {52, МИН}, 65 -> {1:05, Ч}
+// Минуты -> части для плитки: 52 -> {52, мин}, 65 -> {1:05, ч}
 function uxDurParts(min) {
   const m = Math.round(min);
-  if (m < 60) return { value: String(m), unit: "МИН" };
+  if (m < 60) return { value: String(m), unit: "мин" };
   const r = m % 60;
-  return { value: Math.floor(m / 60) + ":" + (r < 10 ? "0" : "") + r, unit: "Ч" };
+  return { value: Math.floor(m / 60) + ":" + (r < 10 ? "0" : "") + r, unit: "ч" };
 }
 function uxDur(min) {
   const m = Math.round(min);
@@ -275,7 +275,7 @@ function uxOnFinish(p) {
 
 // ---- Календарь ----
 const UX_MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
-const UX_WEEKDAYS = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"];
+const UX_WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
 function uxPad(n) { return n < 10 ? "0" + n : String(n); }
 function uxDateKey(y, m, d) { return y + "-" + uxPad(m + 1) + "-" + uxPad(d); }
@@ -375,7 +375,7 @@ function UxRecordPop(props) {
           <div className="app-anim ux-badge" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: "50%", background: "linear-gradient(135deg, #f7a844, #ffd98a)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, boxShadow: "0 4px 14px #f7a84455" }}>🏆</div>
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 10, letterSpacing: 3, fontWeight: 700, color: "var(--tx-f7a844)", marginBottom: 3 }}>НОВЫЙ РЕКОРД</div>
+          <div style={{ fontSize: 10, letterSpacing: 3, fontWeight: 700, color: "var(--tx-f7a844)", marginBottom: 3 }}>Новый рекорд</div>
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: 4 }}>{pop.name}</div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
             <span style={{ fontSize: 22, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{uxNum(pop.weight)}<span style={{ fontSize: 11, fontWeight: 600, color: "var(--tx-a89060)", marginLeft: 4 }}>{pop.unit}</span></span>
@@ -398,10 +398,10 @@ function UxSummary(props) {
   const vol = formatVolume(s.volume);
   const dur = s.dur ? uxDurParts(s.dur) : null;
   const tiles = [
-    { label: "ВРЕМЯ", value: dur ? dur.value : "-", unit: dur ? dur.unit : "" },
-    { label: "ОБЪЁМ", value: vol.value, unit: vol.unit },
-    { label: "ПОДХОДОВ", value: String(s.sets), unit: s.setsTotal ? "ИЗ " + s.setsTotal : "" },
-    { label: "УПРАЖНЕНИЙ", value: String(s.exDone), unit: s.exTotal ? "ИЗ " + s.exTotal : "" },
+    { label: "Время", value: dur ? dur.value : "-", unit: dur ? dur.unit : "" },
+    { label: "Объём", value: vol.value, unit: vol.unit },
+    { label: "Подходов", value: String(s.sets), unit: s.setsTotal ? "из " + s.setsTotal : "" },
+    { label: "Упражнений", value: String(s.exDone), unit: s.exTotal ? "из " + s.exTotal : "" },
   ];
   let cmpText, cmpTone;
   if (s.delta === null) { cmpText = s.hasPrev ? "В прошлый раз веса не записаны" : "Первая такая тренировка в журнале"; cmpTone = "flat"; }
@@ -422,8 +422,8 @@ function UxSummary(props) {
         <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20 }}>
           <div className="app-anim ux-badge" style={{ width: 58, height: 58, borderRadius: 18, background: `${col}22`, border: `1px solid ${col}66`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, flexShrink: 0 }}>🏁</div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 10, letterSpacing: 3, fontWeight: 700, color: ink(col), marginBottom: 4 }}>{s.update ? "ТРЕНИРОВКА ОБНОВЛЕНА" : "ТРЕНИРОВКА СОХРАНЕНА"}</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: "var(--tx-fff)", letterSpacing: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</div>
+            <div style={{ fontSize: 10, letterSpacing: 3, fontWeight: 700, color: ink(col), marginBottom: 4 }}>{s.update ? "Тренировка обновлена" : "Тренировка сохранена"}</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "var(--tx-fff)", letterSpacing: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nxName(s.name)}</div>
           </div>
         </div>
 
@@ -445,7 +445,7 @@ function UxSummary(props) {
           <div className="app-anim ux-pop" style={{ "--d": "0.5s", background: "var(--bg-1a1206)", border: "1px solid #f7a84450", borderRadius: 14, padding: "14px 14px 6px", marginBottom: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
               <span style={{ fontSize: 18 }}>🏆</span>
-              <span style={{ fontSize: 10, letterSpacing: 3, fontWeight: 700, color: "var(--tx-f7a844)" }}>РЕКОРДЫ  |  {s.records.length}</span>
+              <span style={{ fontSize: 10, letterSpacing: 3, fontWeight: 700, color: "var(--tx-f7a844)" }}>Рекорды: {s.records.length}</span>
             </div>
             {shown.map(r => (
               <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--bd-3a2a10)" }}>
@@ -473,7 +473,7 @@ function UxSummary(props) {
 
         <button onClick={props.onClose}
           style={{ width: "100%", minHeight: 52, borderRadius: 14, border: "none", background: col, color: "#000", fontSize: 12, fontWeight: 800, letterSpacing: 3, cursor: "pointer", fontFamily: "inherit" }}>
-          ГОТОВО
+          Готово
         </button>
       </div>
     </div>
@@ -497,13 +497,13 @@ function UxSettings() {
   const pick = v => { uxSoundSet(v); setOn(v); if (v) uxPlay("done", true); };
   return (
     <>
-      <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", marginBottom: 10 }}>ЗВУК</div>
+      <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", marginBottom: 10 }}>Звук</div>
       <div style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "14px 14px", marginBottom: 24 }}>
         <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.6, marginBottom: 12 }}>
           Короткий сигнал, когда отдых закончился, и при новом рекорде. Звучит, пока приложение открыто. Если звука нет, возможно, включён беззвучный режим (переключатель на боковой грани iPhone).
         </div>
         <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-          {[[true, "ВКЛЮЧЁН"], [false, "ВЫКЛЮЧЕН"]].map(m => {
+          {[[true, "Включён"], [false, "Выключен"]].map(m => {
             const sel = on === m[0];
             return (
               <button key={m[1]} onClick={() => pick(m[0])}
@@ -515,7 +515,7 @@ function UxSettings() {
         </div>
         <button onClick={() => uxPlay("record", true)}
           style={{ width: "100%", padding: "12px 8px", borderRadius: 9, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-999)", fontSize: 10, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 48 }}>
-          ПРОВЕРИТЬ ЗВУК
+          Проверить звук
         </button>
       </div>
     </>
@@ -535,7 +535,7 @@ function UxDaySheet(props) {
       style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 650, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div className="app-anim ux-up" onClick={e => e.stopPropagation()}
         style={{ width: "100%", maxWidth: 520, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", padding: "22px 20px calc(24px + env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)" }}>
-        <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-666)", marginBottom: 6 }}>{cell.items.length > 1 ? "ТРЕНИРОВОК: " + cell.items.length : "ТРЕНИРОВКА"}</div>
+        <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-666)", marginBottom: 6 }}>{cell.items.length > 1 ? "Тренировок: " + cell.items.length : "Тренировка"}</div>
         <div style={{ fontSize: 18, fontWeight: 800, color: "var(--tx-fff)", marginBottom: 16 }}>{title}</div>
         {cell.items.map((e, i) => {
           const c = props.colorOf(e.workout);
@@ -555,14 +555,14 @@ function UxDaySheet(props) {
               </div>
               <button onClick={() => props.onOpen(e)}
                 style={{ width: "100%", minHeight: 44, borderRadius: 10, border: `1px solid ${c}60`, background: `${c}14`, color: ink(c), fontSize: 10, fontWeight: 700, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit" }}>
-                ОТКРЫТЬ В ЖУРНАЛЕ
+                Открыть в журнале
               </button>
             </div>
           );
         })}
         <button onClick={props.onClose}
           style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-1a1a22)", color: "var(--tx-999)", fontSize: 11, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit", marginTop: 4 }}>
-          ЗАКРЫТЬ
+          Закрыть
         </button>
       </div>
     </div>
@@ -587,7 +587,7 @@ function UxCalendar(props) {
     (c.items || []).forEach(e => { if (!legend.some(l => l.key === e.workout)) legend.push({ key: e.workout, name: e.name, color: props.colorOf(e.workout) }); });
   });
   const nav = { width: 44, height: 44, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0f0f12)", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, fontFamily: "inherit", flexShrink: 0 };
-  const tiles = [["ТРЕНИРОВОК", String(cal.stats.workouts), ""], ["ПОДХОДОВ", String(cal.stats.sets), ""], ["ОБЪЁМ", vol.value, vol.unit]];
+  const tiles = [["Тренировок", String(cal.stats.workouts), ""], ["Подходов", String(cal.stats.sets), ""], ["Объём", vol.value, vol.unit]];
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
@@ -598,7 +598,7 @@ function UxCalendar(props) {
           {canNext && (
             <button onClick={() => setYm(cur)}
               style={{ minHeight: 44, margin: "-10px 0 -12px", padding: "0 10px", background: "none", border: "none", display: "flex", alignItems: "center", cursor: "pointer", fontFamily: "inherit" }}>
-              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 9, letterSpacing: 2, fontWeight: 700 }}>СЕГОДНЯ</span>
+              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 9, letterSpacing: 2, fontWeight: 700 }}>Сегодня</span>
             </button>
           )}
         </div>

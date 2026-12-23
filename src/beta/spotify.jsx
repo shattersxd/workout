@@ -291,9 +291,9 @@ async function spBoot() {
 }
 spBoot();
 
-// После возврата со Spotify открываем вкладку БЕТА, а не тренировку
+// Первый экран - "Сегодня"; после возврата со Spotify - "Музыка"
 function betaInitialTab() {
-  try { return /[?&](code|error)=/.test(location.search) ? "beta" : "workout"; } catch (e) { return "workout"; }
+  try { return /[?&](code|error)=/.test(location.search) ? "music" : "home"; } catch (e) { return "home"; }
 }
 
 function SpotifyPanel(props) {
@@ -339,59 +339,59 @@ function SpotifyPanel(props) {
     spFeedNotify();
   }
 
-  const btn = { flex: 1, minHeight: 48, padding: "12px 6px", borderRadius: 9, border: "1px solid #2a2a2a", background: "#0c0c0f", color: "#ddd", fontSize: 10, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
+  const btn = { flex: 1, minHeight: 48, padding: "12px 6px", borderRadius: 9, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-ddd)", fontSize: 10, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
   const uri = spRedirectUri();
   const msg = feed.msg || bootMsg;
 
   return (
-    <BetaSection title="МУЗЫКА (SPOTIFY)">
+    <BetaSection>
       {!connected ? (
         <>
-          <div style={{ fontSize: 11, color: "#888", lineHeight: 1.7, marginBottom: 12 }}>
+          <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.7, marginBottom: 12 }}>
             Пульт для Spotify: что играет, пауза, следующий и предыдущий трек, выбор плейлиста или трека. Нужен Spotify Premium.<br />
             1. На developer.spotify.com/dashboard создайте приложение (Web API).<br />
             2. В Redirect URIs добавьте этот адрес ровно как есть:
           </div>
           <input readOnly value={uri} onFocus={e => e.target.select()}
-            style={{ width: "100%", boxSizing: "border-box", minHeight: 44, background: "#0c0c0f", border: "1px solid #2a2a2a", borderRadius: 10, padding: "10px 12px", color: "#f7a844", fontFamily: "inherit", marginBottom: 12 }} />
-          <div style={{ fontSize: 11, color: "#888", lineHeight: 1.7, marginBottom: 8 }}>3. Вставьте Client ID приложения:</div>
+            style={{ width: "100%", boxSizing: "border-box", minHeight: 44, background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "10px 12px", color: "var(--tx-f7a844)", fontFamily: "inherit", marginBottom: 12 }} />
+          <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.7, marginBottom: 8 }}>3. Вставьте Client ID приложения:</div>
           <input value={clientId} onChange={e => setClientId(e.target.value)} placeholder="Client ID" autoCapitalize="off" autoCorrect="off" spellCheck="false"
-            style={{ width: "100%", boxSizing: "border-box", minHeight: 44, background: "#0c0c0f", border: "1px solid #2a2a2a", borderRadius: 10, padding: "10px 12px", color: "#fff", fontFamily: "inherit", marginBottom: 12 }} />
+            style={{ width: "100%", boxSizing: "border-box", minHeight: 44, background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "10px 12px", color: "var(--tx-fff)", fontFamily: "inherit", marginBottom: 12 }} />
           <button onClick={login}
-            style={{ width: "100%", minHeight: 48, padding: "12px 8px", borderRadius: 9, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "#7fc79a", fontSize: 10, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
-            ВОЙТИ В SPOTIFY
+            style={{ width: "100%", minHeight: 48, padding: "12px 8px", borderRadius: 9, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "var(--tx-7fc79a)", fontSize: 10, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+            Войти в Spotify
           </button>
         </>
       ) : (
         <>
-          <div style={{ background: "#0c0c0f", border: "1px solid #1a1a22", borderRadius: 10, padding: "12px 14px", marginBottom: 12 }}>
+          <div style={{ background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 14px", marginBottom: 12 }}>
             {player && !player.none ? (
               <>
-                <div style={{ fontSize: 9, letterSpacing: 2, color: player.playing ? "#4a9a6a" : "#666", marginBottom: 6 }}>{player.playing ? "ИГРАЕТ" : "ПАУЗА"}{player.device ? "  |  " + player.device : ""}</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "#fff", marginBottom: 3 }}>{player.title || "-"}</div>
-                <div style={{ fontSize: 11, color: "#888" }}>{player.artist}</div>
+                <div style={{ fontSize: 9, letterSpacing: 2, color: player.playing ? "#4a9a6a" : "var(--tx-666)", marginBottom: 6 }}>{player.playing ? "Играет" : "Пауза"}{player.device ? "  |  " + player.device : ""}</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 3 }}>{player.title || "-"}</div>
+                <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{player.artist}</div>
               </>
             ) : (
-              <div style={{ fontSize: 11, color: "#888", lineHeight: 1.6 }}>{player ? "Сейчас ничего не играет. Запустите музыку в приложении Spotify или выберите её ниже." : "Загрузка..."}</div>
+              <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.6 }}>{player ? "Сейчас ничего не играет. Запустите музыку в приложении Spotify или выберите её ниже." : "Загрузка..."}</div>
             )}
           </div>
           <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-            <button style={btn} onClick={() => command("POST", "/me/player/previous")}>НАЗАД</button>
-            <button style={{ ...btn, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "#7fc79a", fontWeight: 700 }}
+            <button style={btn} onClick={() => command("POST", "/me/player/previous")}>Назад</button>
+            <button style={{ ...btn, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "var(--tx-7fc79a)", fontWeight: 700 }}
               onClick={() => command("PUT", player && player.playing ? "/me/player/pause" : "/me/player/play")}>
-              {player && player.playing ? "ПАУЗА" : "ИГРАТЬ"}
+              {player && player.playing ? "Пауза" : "Играть"}
             </button>
-            <button style={btn} onClick={() => command("POST", "/me/player/next")}>ДАЛЬШЕ</button>
+            <button style={btn} onClick={() => command("POST", "/me/player/next")}>Дальше</button>
           </div>
           <div style={{ display: "flex", gap: 8, marginBottom: picker ? 12 : 0 }}>
-            <button style={btn} onClick={() => setPicker(!picker)}>{picker ? "СКРЫТЬ ВЫБОР" : "ВЫБРАТЬ МУЗЫКУ"}</button>
-            <a href="spotify://" style={{ ...btn, textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>ОТКРЫТЬ SPOTIFY</a>
-            <button style={btn} onClick={logout}>ВЫЙТИ</button>
+            <button style={btn} onClick={() => setPicker(!picker)}>{picker ? "Скрыть выбор" : "Выбрать музыку"}</button>
+            <a href="spotify://" style={{ ...btn, textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>Открыть Spotify</a>
+            <button style={btn} onClick={logout}>Выйти</button>
           </div>
           {picker && <SpotifyPicker onDone={() => setPicker(false)} />}
         </>
       )}
-      {msg && <div style={{ fontSize: 11, color: "#f7a844", lineHeight: 1.6, marginTop: 12 }}>{msg}</div>}
+      {msg && <div style={{ fontSize: 11, color: "var(--tx-f7a844)", lineHeight: 1.6, marginTop: 12 }}>{msg}</div>}
     </BetaSection>
   );
 }
@@ -432,47 +432,47 @@ function SpotifyPicker(props) {
     if (r.ok) props.onDone(); else setMsg(r.err);
   }
 
-  const chip = on => ({ flex: 1, minHeight: 44, borderRadius: 9, border: "1px solid " + (on ? "#4a9a6a" : "#2a2a2a"), background: on ? "#4a9a6a18" : "#0c0c0f", color: on ? "#7fc79a" : "#999", fontSize: 10, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" });
+  const chip = on => ({ flex: 1, minHeight: 44, borderRadius: 9, border: "1px solid " + (on ? "#4a9a6a" : "#2a2a2a"), background: on ? "#4a9a6a18" : "var(--bg-0c0c0f)", color: on ? "#7fc79a" : "var(--tx-999)", fontSize: 10, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" });
   const row = (key, title, sub, onPlay) => (
     <div key={key} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderBottom: "1px solid #14141a" }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 12, color: "#ddd", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
-        {sub && <div style={{ fontSize: 10, color: "#777", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</div>}
+        <div style={{ fontSize: 12, color: "var(--tx-ddd)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+        {sub && <div style={{ fontSize: 10, color: "var(--tx-777)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</div>}
       </div>
-      <button onClick={onPlay} style={{ minHeight: 44, minWidth: 80, borderRadius: 9, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "#7fc79a", fontSize: 10, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>ИГРАТЬ</button>
+      <button onClick={onPlay} style={{ minHeight: 44, minWidth: 80, borderRadius: 9, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "var(--tx-7fc79a)", fontSize: 10, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Играть</button>
     </div>
   );
 
   return (
     <div>
       <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        <button style={chip(tab === "playlists")} onClick={() => setTab("playlists")}>ПЛЕЙЛИСТЫ</button>
-        <button style={chip(tab === "search")} onClick={() => setTab("search")}>ПОИСК ТРЕКА</button>
+        <button style={chip(tab === "playlists")} onClick={() => setTab("playlists")}>Плейлисты</button>
+        <button style={chip(tab === "search")} onClick={() => setTab("search")}>Поиск трека</button>
       </div>
       {tab === "playlists" && (!canLists ? (
         <div>
-          <div style={{ fontSize: 11, color: "#888", lineHeight: 1.6, marginBottom: 10 }}>Чтобы показать ваши плейлисты, нужен ещё один доступ. Один раз войдите заново, это займёт несколько секунд.</div>
+          <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.6, marginBottom: 10 }}>Чтобы показать ваши плейлисты, нужен ещё один доступ. Один раз войдите заново, это займёт несколько секунд.</div>
           <button onClick={() => spStartLogin(spLoad().clientId).catch(() => setMsg("Не получилось начать вход"))}
-            style={{ width: "100%", minHeight: 48, borderRadius: 9, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "#7fc79a", fontSize: 10, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>ВОЙТИ ЗАНОВО</button>
+            style={{ width: "100%", minHeight: 48, borderRadius: 9, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "var(--tx-7fc79a)", fontSize: 10, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Войти заново</button>
         </div>
       ) : lists === null ? (
-        <div style={{ fontSize: 11, color: "#888" }}>Загрузка...</div>
+        <div style={{ fontSize: 11, color: "var(--tx-888)" }}>Загрузка...</div>
       ) : lists.length === 0 ? (
-        <div style={{ fontSize: 11, color: "#888", lineHeight: 1.6 }}>Плейлистов не нашлось. Создайте или сохраните плейлист в приложении Spotify.</div>
+        <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.6 }}>Плейлистов не нашлось. Создайте или сохраните плейлист в приложении Spotify.</div>
       ) : lists.map(pl => row(pl.id || pl.uri, pl.name, pl.total !== null ? pl.total + " треков" : "", () => play("playlist", pl.uri))))}
       {tab === "search" && (
         <div>
           <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
             <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === "Enter") search(); }} placeholder="Название или исполнитель" autoCapitalize="off" autoCorrect="off"
-              style={{ flex: 1, minWidth: 0, boxSizing: "border-box", minHeight: 44, background: "#0c0c0f", border: "1px solid #2a2a2a", borderRadius: 10, padding: "10px 12px", color: "#fff", fontFamily: "inherit" }} />
-            <button onClick={search} style={{ minHeight: 44, minWidth: 80, borderRadius: 9, border: "1px solid #2a2a2a", background: "#0c0c0f", color: "#ddd", fontSize: 10, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>НАЙТИ</button>
+              style={{ flex: 1, minWidth: 0, boxSizing: "border-box", minHeight: 44, background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "10px 12px", color: "var(--tx-fff)", fontFamily: "inherit" }} />
+            <button onClick={search} style={{ minHeight: 44, minWidth: 80, borderRadius: 9, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-ddd)", fontSize: 10, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>Найти</button>
           </div>
-          {found === null && <div style={{ fontSize: 10, color: "#666", lineHeight: 1.6 }}>Показываются первые 10 результатов: таково ограничение Spotify для личных приложений.</div>}
-          {found && found.length === 0 && !msg && <div style={{ fontSize: 11, color: "#888" }}>Ничего не нашлось. Попробуйте другое название.</div>}
+          {found === null && <div style={{ fontSize: 10, color: "var(--tx-666)", lineHeight: 1.6 }}>Показываются первые 10 результатов: таково ограничение Spotify для личных приложений.</div>}
+          {found && found.length === 0 && !msg && <div style={{ fontSize: 11, color: "var(--tx-888)" }}>Ничего не нашлось. Попробуйте другое название.</div>}
           {found && found.map(x => row(x.uri, x.name, x.artist, () => play("track", x.uri)))}
         </div>
       )}
-      {msg && <div style={{ fontSize: 11, color: "#f7a844", lineHeight: 1.6, marginTop: 10 }}>{msg}</div>}
+      {msg && <div style={{ fontSize: 11, color: "var(--tx-f7a844)", lineHeight: 1.6, marginTop: 10 }}>{msg}</div>}
     </div>
   );
 }
@@ -494,29 +494,29 @@ function BetaMiniPlayer() {
     await spCommand(method, path);
     setBusy(false);
   }
-  const b = { flex: 1, minHeight: 44, borderRadius: 9, border: "1px solid #2a2a2a", background: "#0c0c0f", color: "#ddd", fontSize: 9, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
+  const b = { flex: 1, minHeight: 44, borderRadius: 9, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-ddd)", fontSize: 9, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
 
   return (
-    <div style={{ background: "#0f0f12", border: "1px solid #1a1a22", borderRadius: 12, padding: "10px 12px", margin: "14px 0 0" }}>
+    <div style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "10px 12px", margin: "14px 0 0" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
         <span style={{ fontSize: 14 }}>🎵</span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 12, color: "#fff", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <div style={{ fontSize: 12, color: "var(--tx-fff)", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {v && !v.none ? (v.title || "-") : "Сейчас ничего не играет"}
           </div>
-          <div style={{ fontSize: 10, color: "#777", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <div style={{ fontSize: 10, color: "var(--tx-777)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {v && !v.none ? v.artist : "Запустите музыку в Spotify или выберите её здесь"}
           </div>
         </div>
       </div>
       <div style={{ display: "flex", gap: 6 }}>
-        <button style={b} onClick={() => command("POST", "/me/player/previous")}>НАЗАД</button>
-        <button style={{ ...b, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "#7fc79a", fontWeight: 700 }}
-          onClick={() => command("PUT", playing ? "/me/player/pause" : "/me/player/play")}>{playing ? "ПАУЗА" : "ИГРАТЬ"}</button>
-        <button style={b} onClick={() => command("POST", "/me/player/next")}>ДАЛЬШЕ</button>
-        <button style={b} onClick={() => setOpen(!open)}>{open ? "СКРЫТЬ" : "ВЫБРАТЬ"}</button>
+        <button style={b} onClick={() => command("POST", "/me/player/previous")}>Назад</button>
+        <button style={{ ...b, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "var(--tx-7fc79a)", fontWeight: 700 }}
+          onClick={() => command("PUT", playing ? "/me/player/pause" : "/me/player/play")}>{playing ? "Пауза" : "Играть"}</button>
+        <button style={b} onClick={() => command("POST", "/me/player/next")}>Дальше</button>
+        <button style={b} onClick={() => setOpen(!open)}>{open ? "Скрыть" : "Выбрать"}</button>
       </div>
-      {SPOTIFY_FEED.msg && <div style={{ fontSize: 10, color: "#f7a844", lineHeight: 1.6, marginTop: 8 }}>{SPOTIFY_FEED.msg}</div>}
+      {SPOTIFY_FEED.msg && <div style={{ fontSize: 10, color: "var(--tx-f7a844)", lineHeight: 1.6, marginTop: 8 }}>{SPOTIFY_FEED.msg}</div>}
       {open && <div style={{ marginTop: 12 }}><SpotifyPicker onDone={() => setOpen(false)} /></div>}
     </div>
   );
