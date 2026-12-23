@@ -54,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 443/443
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 445/445
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -62,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **443/443 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **445/445 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -103,7 +103,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Как устроен `src/workout_tracker.jsx`
 
-~4650 строк, один файл, порядок сверху вниз:
+~4580 строк, один файл, порядок сверху вниз:
 
 | | что |
 |---|---|
@@ -140,8 +140,9 @@ python3 scripts/build.py --check                     # index.html не отст�
   включать `timer.endsAt`. **Известная неисправность:** отдых не восстанавливается после
   выгрузки приложения системой; исправление пока включено только в бете (`docs/claude/beta-nav-focus.md`).
 - Возобновление обновляет ту же запись (сессия восстанавливается из `entry.detail`);
-  отмена редактирования запись не удаляет. **Известная неисправность основной версии:** при «Дополнить» у записи с заменой
-  и при второй такой же тренировке за день сделанные подходы теряются; исправлено только в бете (`src/beta/keep.jsx`).
+  отмена редактирования запись не удаляет. Правка действует только для своей
+  тренировки, список на это время - упражнения записи, а не плана (`dayBase`). Завершённая запись не заменяется никогда,
+  вторая тренировка за день встаёт рядом. Всё это в `src/features/keep.jsx` (обе версии), мимо него журнал не писать.
 - Прошлые веса читаются из журнала (`getPastExSets`), а не только из `sessions`:
   `finishWorkout` удаляет сессию после сохранения.
 - Прогрессия сортируется по строке ISO-даты, не по `ts`.
@@ -193,7 +194,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 32 секции, 443 теста. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 32 секции, 445 тестов. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 
@@ -206,6 +207,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 | вёрсткой под iOS, `head.html`, `sw.js`, падением Babel на iPhone | `docs/claude/platform.md` |
 | `WARMUP` / `ALTERNATIVES` / `PROGRAM`, полями `data`, `localStorage` | `docs/claude/data.md` |
 | тренировкой, подходами, таймером, журналом, прогрессией, wake lock | `docs/claude/workout-logic.md` |
+| `src/features/keep.jsx`, правкой записи журнала («Дополнить»), автосохранением | `docs/claude/workout-logic.md` |
 | ачивками и праздником | `docs/claude/achievements.md` |
 | меню, «Настройками», резервной копией | `docs/claude/menu-backup.md` |
 | цветами, темой, токенами | `docs/claude/theme.md` |
@@ -217,6 +219,6 @@ python3 scripts/build.py --check                     # index.html не отст�
 | `src/beta/ux.jsx` и его переносом в основную версию | `docs/claude/beta-ux.md` |
 | `src/features/liveedit.jsx`, заменой, пропуском и порядком упражнений в тренировке | `docs/claude/liveedit.md` |
 | `src/beta/nav.jsx`, `src/beta/focus.jsx`: вкладками внизу, шапкой, таймером отдыха, заметками, блинами | `docs/claude/beta-nav-focus.md` |
-| `src/beta/look.jsx`, `home.jsx`, `session.jsx`, `log.jsx`, `stats.jsx`, `more.jsx`, `plan.jsx`, `keep.jsx`: экранами беты, её оформлением, правкой записей | `docs/claude/beta-redesign.md` |
+| `src/beta/look.jsx`, `home.jsx`, `session.jsx`, `log.jsx`, `stats.jsx`, `more.jsx`, `plan.jsx`: экранами беты и её оформлением | `docs/claude/beta-redesign.md` |
 | `src/beta/reps.jsx`, записью повторов, полем `r` в журнале, советом по прогрессии | `docs/claude/beta-reps.md` |
 | `src/features/exercises.jsx`, `src/features/media.jsx`, `src/features/split.jsx`, `src/beta/fullbody.jsx`, гифками, составом push/pull/legs, фулбади | `docs/claude/exercises-media.md` |

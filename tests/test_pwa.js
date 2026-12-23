@@ -551,7 +551,7 @@ test('All 3 hooks imported: useState useEffect useRef', () => {
   assert(src.includes('useState') && src.includes('useEffect') && src.includes('useRef'), 'Missing hook imports');
 });
 test('Core state: data, activeDay, activeTab, timer, notifEnabled', () => {
-  assert(src.includes('useState(loadData)') || src.includes('useState(load'), 'data state missing');
+  assert(src.includes('useState(() => kpDrop(loadData(), todayKey()))'), 'data state missing');
   assert(src.includes('"push"') && (src.includes('useState("push")') || src.includes("useState('push')") || src.includes('todayWorkout || "push"') || src.includes('sched[schedIdx] || "push"') || src.includes("parsed.schedule")), 'activeDay state missing');
   assert(src.includes("useState(null)"), 'timer state (null initial) missing');
   assert(src.includes('[notifEnabled, setNotifEnabled]'), 'notifEnabled useState declaration missing — variable will be undefined at runtime');
@@ -710,6 +710,15 @@ test('No non-ASCII (non-Cyrillic) chars in JS string literals (Babel iOS crash)'
   info(`0 bad chars found`);
 });
 
+// Сохранность записей (src/features/keep.jsx) - нужна и старым секциям
+const kpSrc = fs.readFileSync(path.join(ROOT, 'src', 'features', 'keep.jsx'), 'utf8').replace(/\r\n/g, '\n');
+const kpNames = [...kpSrc.matchAll(/^function (\w+)/gm)].map(m => m[1]);
+// в основной версии модуля повторов нет: здесь функции работают без него
+function loadKp() {
+  const lv = loadLv();
+  return new Function('lv', 'const { ' + Object.keys(lv).join(', ') + ' } = lv;\n' + kpSrc + '; return { ' + kpNames.join(', ') + ' };')(lv);
+}
+
 // ── SECTION 10: NEW FEATURES ─────────────────────────────────────────────
 section('10 · NEW FEATURES');
 
@@ -724,16 +733,13 @@ test('resumeSession restores the workout, including a session already cleared on
   const fn = src.slice(src.indexOf('function resumeSession'), src.indexOf('function cancelResume'));
   assert(fn.includes('setActiveDay(entry.workout)'), 'must switch to the right day');
   assert(fn.includes('setActiveTab("workout")'), 'must switch to the workout tab');
-  // finishWorkout deletes the session, so resuming must rebuild it from detail
-  assert(fn.includes('entry.detail && entry.detail.length > 0'), 'must fall back to entry.detail when the session is gone');
-  assert(fn.includes('weight: s.w || ""'), 'must restore logged weights');
-  assert(fn.includes('done: !!s.done'), 'must restore completed set marks');
-  assert(fn.includes('d.added'), 'must restore exercises that were added mid-workout');
-  info('Resume rebuilds sets and added exercises from the saved record');
+  // сборка сессии из записи - kpResume (src/features/keep.jsx), исполняется в секции 32
+  assert(fn.includes('setData(prev => kpResume(prev, entry, todayKey()));'), 'the session is rebuilt from the entry');
+  info('Resume rebuilds the workout from the saved record');
 });
 
 test('finishWorkout: deduplicates by date (no double entries)', () => {
-  assert(src.includes('findIndex(e => e.date === today)'), 'finishWorkout deduplicates by date');
+  assert(src.includes('const existingIdx = kpIndex(history[activeDay], today);'), 'finishWorkout replaces only its own autosave of today');
   assert(src.includes('history[activeDay][existingIdx] = entry'), 'finishWorkout updates existing entry');
   assert(src.includes('delete sessions[sessionKey]'), 'finishWorkout clears session after save');
   assert(src.includes('"Тренировка обновлена!"'), 'finishWorkout shows update toast');
@@ -2104,14 +2110,14 @@ test('resuming flag persisted in storage schema', () => {
 
 test('resumeSession marks which entry is being completed', () => {
   const fn = src.slice(src.indexOf('function resumeSession'), src.indexOf('function cancelResume'));
-  assert(fn.includes('resuming: { ts: entry.ts'), 'must record the entry ts being resumed');
-  assert(fn.includes('data.resuming.ts !== entry.ts'), 'must refuse resuming a second entry while one is open');
-  info('Resume records target entry and blocks a second one');
+  assert(kpSrc.includes('const mark = { ts: entry.ts, date: entry.date, workout: entry.workout'), 'must record the entry being resumed');
+  assert(fn.includes('data.resuming.ts !== entry.ts'), 'must notice switching from another open edit');
+  info('Resume records its target entry');
 });
 
 test('finishWorkout updates the resumed entry instead of creating a duplicate', () => {
   const fn = src.slice(src.indexOf('function finishWorkout'), src.indexOf('function showToast'));
-  assert(fn.includes('const res = data.resuming'), 'finishWorkout must check resuming');
+  assert(fn.includes('const res = kpRes(data, sessionKey);'), 'finishWorkout must check resuming');
   assert(fn.includes('findIndex(e => e.ts === res.ts)'), 'must locate the original entry by ts');
   assert(fn.includes('date: res.date, ts: res.ts'), 'must preserve original date and ts');
   assert(fn.includes('resuming: null'), 'must clear resuming after finishing');
@@ -2120,7 +2126,7 @@ test('finishWorkout updates the resumed entry instead of creating a duplicate', 
 
 test('autoSave also updates the resumed entry (no duplicate on background save)', () => {
   const fn = src.slice(src.indexOf('function autoSave'), src.indexOf('function autoSave') + 1800);
-  assert(fn.includes('var res = d.resuming'), 'autoSave must check resuming');
+  assert(fn.includes('var res = kpRes(d, sessionKey);'), 'autoSave must check resuming');
   assert(fn.includes('e.ts === res.ts'), 'autoSave must match original entry by ts');
   info('autoSave respects resume target');
 });
@@ -2129,6 +2135,10 @@ test('Resume banner visible with cancel action', () => {
   assert(src.includes('ДОПОЛНЕНИЕ'), 'resume banner missing');
   assert(src.includes('function cancelResume'), 'cancelResume missing');
   assert(src.includes('onClick={cancelResume}'), 'cancel button not wired');
+  // плашка одна и стоит на экране тренировки, над составом, а не в карточках прогрессии
+  const at = src.indexOf('ДОПОЛНЕНИЕ</div>');
+  assert(at > src.indexOf('{activeTab === "workout"') && at < src.indexOf('<LvBar data') && src.indexOf('ДОПОЛНЕНИЕ</div>', at + 1) < 0, 'the banner belongs to the workout tab');
+  assert(src.includes('{!nx && kpRes(data, sessionKey) && ('), 'and is shown only for the workout being edited');
   info('Banner and cancel present');
 });
 
@@ -2198,23 +2208,11 @@ test('Resume can always be cancelled from the journal (no stuck state)', () => {
 
 
 test('resumeSession snapshots the pre-edit state so cancel can roll back', () => {
-  const fn = src.slice(src.indexOf('function resumeSession'), src.indexOf('function cancelResume'));
-  assert(fn.includes('const snapSession ='), 'must snapshot the session before overwriting it');
-  assert(fn.includes('const snapAdded ='), 'must snapshot mid-workout additions');
-  assert(fn.includes('snapSession: snapSession'), 'snapshot must be stored on the resuming flag');
-  assert(fn.includes('key: todKey'), 'must remember which session key was touched');
-  info('Pre-edit state captured on resume');
+  assert(kpSrc.includes('snap: lvSnapshot(base, key), orig: lvClone(entry)'), 'the workout of today and the entry are both kept');
+  assert(src.includes('setData(prev => kpCancel(prev));'), 'cancel is the module function');
+  info('Pre-edit state captured on resume (executed in section 32)');
 });
 
-test('cancelResume restores the session and never touches the journal entry', () => {
-  const fn = src.slice(src.indexOf('function cancelResume'), src.indexOf('function finishWorkout'));
-  assert(fn.includes('res.snapSession) sessions[k] = res.snapSession'), 'must restore the previous session');
-  assert(fn.includes('else delete sessions[k]'), 'must clear the session when there was none before');
-  assert(fn.includes('res.snapAdded) addedEx[k] = res.snapAdded'), 'must restore previous additions');
-  assert(!/history/.test(fn), 'cancel must not modify history — the record has to survive untouched');
-  assert(fn.includes('resuming: null'), 'must clear the resuming flag');
-  info('Cancel rolls back edits, journal record untouched');
-});
 
 test('Cancel action is labelled as cancelling the edit, not deleting', () => {
   assert(src.includes('ОТМЕНИТЬ<br />РЕДАКТИР.') || src.includes('ОТМЕНИТЬ РЕДАКТ.'),
@@ -2354,14 +2352,14 @@ test('Switching rest day stops a running timer', () => {
 test('Resume can switch target and rolls back the previous edit', () => {
   const fn = src.slice(src.indexOf('function resumeSession'), src.indexOf('function cancelResume'));
   assert(fn.includes('const switching ='), 'must detect switching between resume targets');
-  assert(fn.includes('old.ts !== entry.ts && old.key'), 'must roll back the previously resumed entry');
+  assert(kpSrc.includes('const base = kpLive(data, today) ? kpCancel(data) : kpDrop(data, today);'), 'must roll back the previously resumed entry');
   assert(!fn.includes('Сначала заверши'), 'must not hard-block switching — that strands the user');
   info('Resume target switchable, previous edits rolled back');
 });
 
 test('Save prompt does not fire immediately after resuming', () => {
   const fn = src.slice(src.indexOf('function resumeSession'), src.indexOf('function cancelResume'));
-  assert(fn.includes('lastPromptedExDone.current = getDayProgress().exDone'),
+  assert(fn.includes('lastPromptedExDone.current = (entry.detail || []).filter(d => (d.sets || []).length > 0 && d.sets.every(s => s.done)).length;'),
     'threshold must start at the restored level, not 0');
   info('Prompt only fires on newly completed exercises');
 });
@@ -2389,7 +2387,7 @@ function loadPastSetsFns(data, activeDay, sessionKey, today, session) {
   const dbFrom = src.indexOf('function isDumbbell');
   const dbSrc = src.slice(dbFrom, src.indexOf('function weightUnit', dbFrom));
   return new Function('data', 'activeDay', 'sessionKey', 'todayKey', 'getSetData',
-    dbSrc + body + '; return { getPastExSets, getLastWeight, getExHistory, getSuggestedWeight, getProgressionHint };')(data, activeDay, sessionKey, () => today, getSetData);
+    kpSrc + dbSrc + body + '; return { getPastExSets, getLastWeight, getExHistory, getSuggestedWeight, getProgressionHint };')(data, activeDay, sessionKey, () => today, getSetData);
 }
 
 test('Weight hints and mini-chart read finished workouts from the journal', () => {
@@ -2442,7 +2440,7 @@ test('Weight hints skip today and the entry being resumed; journal wins over a s
   };
   let f = loadPastSetsFns(data, 'push', '2026-10-02_push', '2026-10-02');
   assert(f.getLastWeight('bench') === '60', 'today entry must be skipped and journal must beat the session, got ' + f.getLastWeight('bench'));
-  data.resuming = { ts: 5, date: '2026-09-25', workout: 'push' };
+  data.resuming = { ts: 5, date: '2026-09-25', workout: 'push', key: '2026-10-02_push' };
   f = loadPastSetsFns(data, 'push', '2026-10-02_push', '2026-10-02');
   assert(f.getLastWeight('bench') === '55', 'the entry being resumed must not be its own hint, got ' + f.getLastWeight('bench'));
   info('No self-comparison while editing or on the same day');
@@ -6549,14 +6547,14 @@ test('Reps seams: guarded by typeof, the production page records and shows sets 
       used[name] = (used[name] || 0) + 1;
     }
   });
-  ['rxPlan', 'rxDetail', 'rxRestore', 'rxLabel', 'RxAsk', 'RxSheet', 'RX_ASK_H'].forEach(n => assert(used[n], n + ' is not wired into the app'));
+  ['rxPlan', 'rxDetail', 'rxLabel', 'RxAsk', 'RxSheet', 'RX_ASK_H'].forEach(n => assert(used[n], n + ' is not wired into the app'));
   assert(!/function (rx|Rx)[A-Z]|const RX_/.test(src), 'the main source defines none of them');
   ['function rxSetReps', 'function RxSheet', 'const RX_ASK_H'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   assert(betaFiles.includes('reps.jsx'), 'reps.jsx is a beta module');
   // без модуля: прежняя подпись в строке подхода, прежние записи журнала и восстановление
   assert(src.includes('<span style={{ fontSize: 12, color: "var(--tx-888)" }}>{ex.reps} повт.</span>'), 'without the module the set row shows the planned range as plain text');
   assert((src.match(/sets\.push\(typeof rxDetail === "function" \? rxDetail\(sd\) : \{ w: sd\.weight \|\| "", done: !!sd\.done \}\);/g) || []).length === 2, 'both the manual save and the autosave build the set through the module, or as before');
-  assert(src.includes('restored[ex.id][i] = typeof rxRestore === "function" ? rxRestore(s) : { weight: s.w || "", done: !!s.done };') && src.includes('{typeof rxLabel === "function" ? rxLabel(s) : (s.w ? s.w : "-")}'), 'resume and the journal label fall back to the old form');
+  assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{typeof rxLabel === "function" ? rxLabel(s) : (s.w ? s.w : "-")}'), 'resume and the journal label fall back to the old form');
   // после отметки подхода карточка отдыха спрашивает о повторах; закрылась карточка - вопрос снят
   assert(src.includes('function toggleDone(exId, setIdx, restStr, exName, repsStr) {') && src.includes('toggleDone(ex.id, i, ex.rest, ex.name, ex.reps)'), 'the planned reps reach toggleDone');
   assert(src.includes('if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);'), 'only exercises with reps are asked about');
@@ -6597,7 +6595,7 @@ test('Reps visuals: one tap during the rest, 44pt cells, the chip fills the set 
 // ── SECTION 32: REDESIGNED TEST VERSION (src/beta/look|home|session|log|stats|more.jsx, beta only) ───────────
 section('32 · REDESIGNED SCREENS: TODAY, WORKOUT, JOURNAL, PROGRESS, MORE (test version)');
 
-const NX_FILES = ['look.jsx', 'home.jsx', 'session.jsx', 'log.jsx', 'stats.jsx', 'more.jsx', 'plan.jsx', 'keep.jsx'];
+const NX_FILES = ['look.jsx', 'home.jsx', 'session.jsx', 'log.jsx', 'stats.jsx', 'more.jsx', 'plan.jsx'];
 const nxParts = NX_FILES.map(f => { const t = betaRead(f), m = t.indexOf('// ---- Интерфейс ----'); return { f: f, all: t, pure: t.slice(0, m), ui: t.slice(m), mark: m }; });
 const nxUi = nxParts.map(p => p.ui).join('\n');
 function loadNx() {
@@ -6606,7 +6604,7 @@ function loadNx() {
   // функции liveedit собраны через loadLv: у них свои данные программы
   const lv = loadLv();
   const lvNames = Object.keys(lv);
-  return new Function('lv', 'const APP_VARIANT = "beta"; const { ' + lvNames.join(', ') + ' } = lv;\n' + fxPure + '\n' + rxPure + '\n' + pure + '; return { ' + names.join(', ') + ' };')(lv);
+  return new Function('lv', 'const APP_VARIANT = "beta"; const { ' + lvNames.join(', ') + ' } = lv;\n' + fxPure + '\n' + rxPure + '\n' + kpSrc + '\n' + pure + '; return { ' + kpNames.join(', ') + ', ' + names.join(', ') + ' };')(lv);
 }
 // запись журнала: sets - [[вес, повторы], ...]
 const nxRec = (date, workout, exs, more) => Object.assign({
@@ -6752,7 +6750,7 @@ test('Navigation: five tabs, every inner screen has a title, a parent and a pane
   info(Object.keys(nx.NX_SCREENS).join(', '));
 });
 
-// ── Сохранность записей (src/beta/keep.jsx) ─────────────────────────────────
+// ── Сохранность записей (src/features/keep.jsx, обе версии) ─────────────────────────────────
 const KP_T = '2026-12-23', KP_KEY = KP_T + '_pull';
 const kpData = extra => rxFreeze(Object.assign({ sessions: {}, swaps: {}, skipped: {}, addedEx: {}, customSets: {}, order: {}, planSwaps: {}, history: {}, resuming: null, dbMode: 'single' }, JSON.parse(JSON.stringify(extra || {}))));
 const kpEntry = (date, ts, exs, more) => Object.assign(nxRec(date, 'pull', exs, more), { ts: ts });
@@ -6809,7 +6807,7 @@ test('Records: a second workout of the same day stands beside the first; only an
   assert(nx.kpIndex([{ date: '2026-12-22', src: 'auto' }, null, { date: KP_T, src: 'manual' }, { date: KP_T, src: 'auto' }], KP_T) === 3, 'today\'s autosave is');
   assert(nx.kpIndex(undefined, KP_T) === -1, 'no journal yet');
   // так это подключено: и в автосохранении, и в завершении
-  assert(src.includes('typeof kpIndex === "function" ? kpIndex(d.history[activeDay], today)') && src.includes('typeof kpIndex === "function" ? kpIndex(history[activeDay], today)'), 'both the autosave and the finish use it');
+  assert(src.includes('var idx = kpIndex(d.history[activeDay], today);') && src.includes('const existingIdx = kpIndex(history[activeDay], today);'), 'both the autosave and the finish use it');
   info('manual entries stay');
 });
 
@@ -6831,10 +6829,56 @@ test('Records: an edit belongs to its own workout and does not leak into another
   const auto = kpEntry(KP_T, 9, { dl: { sets: [[110]] } }, { src: 'auto' });
   const own = nx.kpResume(kpData({ history: { pull: [auto] }, sessions: s2 }), auto, KP_T);
   assert(own.resuming.own && !own.resuming.list && own.sessions[KP_KEY].dl[0].weight === '110', 'today\'s autosave continues as it is');
-  assert(src.includes('const res = data.resuming && typeof kpRes === "function" ? kpRes(data, sessionKey) : data.resuming;') && src.includes('typeof kpClose === "function" ? kpClose(prev, next, sessionKey) : next'), 'finishWorkout asks whose edit it is');
+  assert(src.includes('const res = kpRes(data, sessionKey);') && src.includes('return kpClose(prev, { ...prev, history, sessions, resuming: null }, sessionKey);'), 'finishWorkout asks whose edit it is');
   assert(JSON.stringify(nx.kpMark({ src: 'manual', dbMode: 'total' }, { src: 'auto', dbMode: 'single' })) === '{"src":"manual","dbMode":"total"}' && nx.kpMark({ src: 'auto' }, { dbMode: 'single' }).src === 'auto', 'an autosave during an edit does not turn a finished entry into an unfinished one');
-  assert(src.includes('typeof kpMark === "function" ? kpMark(arr[ri], entry) : null'), 'the autosave uses it');
+  assert(src.includes('kpMark(arr[ri], entry));'), 'the autosave uses it');
   info('pull edit survives finished legs');
+});
+
+test('An edit left open by the previous version of the app can still be cancelled', () => {
+  const kp = loadKp();
+  const d = { sessions: { '2026-12-23_pull': { dl: { 0: { weight: '100', done: true } } } }, addedEx: { '2026-12-23_pull': [{ id: 'x' }] }, history: { pull: [{ ts: 5 }] },
+    resuming: { ts: 5, date: '2026-12-16', workout: 'pull', key: '2026-12-23_pull', snapSession: { dl: { 0: { weight: '110', done: true } } }, snapAdded: null } };
+  const c = kp.kpCancel(d);
+  assert(c.sessions['2026-12-23_pull'].dl[0].weight === '110' && !(c.addedEx || {})['2026-12-23_pull'] && c.resuming === null && c.history.pull[0].ts === 5, JSON.stringify(c));
+  assert(kp.kpRes(d, '2026-12-23_pull').ts === 5, 'and finishing it still updates its entry');
+  info('Old format of the edit mark is understood');
+});
+
+test('Records: an edit left open yesterday is closed on the next start, nothing foreign stays in the sessions', () => {
+  const kp = loadKp(), Y = '2026-12-22', key = Y + '_pull';
+  const e = kpEntry('2026-12-16', 5, { dl: { sets: [[100, 5]] } });
+  const s = {}; s[key] = { dl: { 0: { done: true, weight: '110' } } };
+  const open = rxFreeze(kp.kpResume(kpData({ history: { pull: [e] }, sessions: s }), e, Y));
+  assert(kp.kpDrop(open, Y) === open, 'today\'s edit goes on after a restart');
+  const edited = Object.assign({}, open, { history: { pull: [Object.assign({}, e, { done: 9 })] }, planSwaps: { pull: { a: 'b' } } });
+  const d = kp.kpDrop(edited, KP_T);
+  assert(d.resuming === null && d.sessions[key].dl[0].weight === '110', 'the workout that was put aside is back: ' + JSON.stringify(d.sessions));
+  assert(d.history.pull[0].done === 9 && d.planSwaps.pull.a === 'b', 'what the autosave wrote and later choices stay');
+  const clean = kp.kpDrop(kp.kpResume(kpData({ history: { pull: [e] } }), e, Y), KP_T);
+  assert(!clean.sessions[key], 'no copy of the old entry under yesterday\'s date');
+  assert(kp.kpDrop(edited.resuming ? Object.assign({}, edited, { resuming: null }) : edited, KP_T).resuming === null, 'no edit - nothing to do');
+  info('closed on the next day');
+});
+
+test('Records: old entries without details and exercises added on the go', () => {
+  const kp = loadKp(), lv = loadLv();
+  // запись без detail: подходы берутся из сессии того дня
+  const s = {}; s['2026-12-16_pull'] = { dl: { 0: { done: true, weight: '95' } } };
+  const d = kp.kpResume(kpData({ sessions: s }), { ts: 1, date: '2026-12-16', workout: 'pull', done: 1, total: 4 }, KP_T);
+  assert(d.sessions[KP_KEY].dl[0].weight === '95' && !d.resuming.list && d.resuming.ts === 1, 'taken from the session of that day');
+  // добавленное на лету можно убрать, порядок записи сохраняется
+  const e = kpEntry('2026-12-16', 5, { a1: { sets: [[1]] }, b1: { sets: [[2]] }, c1: { sets: [[3]] } });
+  e.detail[1].added = true; e.detail[1].sets[0].done = false;
+  const r = kp.kpResume(kpData({ history: { pull: [e] } }), e, KP_T), base = r.resuming.list;
+  assert(lv.lvList(r, KP_KEY, base).map(x => x.id).join() === 'a1,b1,c1' && base.length === 2, 'order as recorded');
+  const cut = lv.lvSkip(r, KP_KEY, base, 'b1');
+  assert(cut.mode === 'remove' && lv.lvList(cut.data, KP_KEY, base).map(x => x.id).join() === 'a1,c1', 'an added exercise can be removed while editing');
+  // без модуля повторов (основная версия) подход восстанавливается как вес и отметка
+  assert(JSON.stringify(r.sessions[KP_KEY].a1[0]) === '{"weight":"1","done":true}', JSON.stringify(r.sessions[KP_KEY].a1[0]));
+  [app, betaApp].forEach(p => assert(p.split('function kpResume(').length === 2 && p.indexOf('function kpResume(') < p.indexOf('function App('), 'both pages carry the module once'));
+  assert((src.match(/base=\{dayBase\(activeDay\)\}/g) || []).length === 3, 'the list, the skipped ones and the windows show the exercises of the entry');
+  info('old entries, added exercises, both pages');
 });
 
 test('Rest day: a workout missed this week is offered, a done one is not', () => {
@@ -6909,7 +6953,7 @@ test('Redesign seams: one guard (nx), the production page has none of it and kee
   });
   assert(n >= 8, 'seams found: ' + n);
   assert(!/function (nx|Nx)[A-Z]\w*\(props/.test(src) && !/const NX_/.test(src), 'the main source defines no redesign components');
-  ['function NxHome', 'function NxSession', 'function NxJournal', 'function NxStats', 'function NxMore', 'function NxPlan', 'function NxBuilder', 'function kpResume', '.nx-sheet', 'const NX_CSS'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
+  ['function NxHome', 'function NxSession', 'function NxJournal', 'function NxStats', 'function NxMore', 'function NxPlan', 'function NxBuilder', '.nx-sheet', 'const NX_CSS'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   // основная версия сохраняет прежние экраны и окно сохранения
   assert(src.includes('{savePrompt && !nx && (') && src.includes('if (nx) stopTimer();'), 'the save prompt belongs to the main version; the beta stops the rest after saving');
   info(n + ' guarded seams');

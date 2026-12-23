@@ -1592,7 +1592,7 @@ function achPlan(data, today) {
 }
 
 export default function App() {
-  const [data, setData] = useState(loadData);
+  const [data, setData] = useState(() => kpDrop(loadData(), todayKey()));   // kp* - сохранность записей, src/features/keep.jsx
   const [activeDay, setActiveDay] = useState(() => {
     var dow = new Date().getDay();
     var schedIdx = dow === 0 ? 6 : dow - 1;
@@ -1843,19 +1843,19 @@ export default function App() {
       var entry = { date: today, workout: activeDay, name: (getWorkout(activeDay) || {}).name || activeDay, done: prog.done, total: prog.total, ts: Date.now(), detail: detail, src: "auto", dbMode: (data.dbMode || "single") };
       var d = loadData();
       if (!d.history) d.history = {};
-      var res = d.resuming && typeof kpRes === "function" ? kpRes(d, sessionKey) : d.resuming;   // kp* - src/beta/keep.jsx, только в тестовой сборке
+      var res = kpRes(d, sessionKey);   // правка записи - только если она относится к этой тренировке (src/features/keep.jsx)
       if (res) {
         var arr = d.history[res.workout] || [];
         var ri = arr.findIndex(function(e) { return e.ts === res.ts; });
         if (ri >= 0) {
-          arr[ri] = Object.assign({}, entry, { date: res.date, ts: res.ts, name: arr[ri].name, src: "auto" }, typeof kpMark === "function" ? kpMark(arr[ri], entry) : null);
+          arr[ri] = Object.assign({}, entry, { date: res.date, ts: res.ts, name: arr[ri].name }, kpMark(arr[ri], entry));
           d.history[res.workout] = arr;
           saveData(d);
           return;
         }
       }
       if (!d.history[activeDay]) d.history[activeDay] = [];
-      var idx = typeof kpIndex === "function" ? kpIndex(d.history[activeDay], today) : d.history[activeDay].findIndex(function(e) { return e.date === today; });
+      var idx = kpIndex(d.history[activeDay], today);   // только своё же автосохранение; завершённая вручную запись остаётся
       if (idx >= 0) { d.history[activeDay][idx] = entry; }
       else { d.history[activeDay] = [entry].concat(d.history[activeDay]).slice(0, HISTORY_LIMIT); }
       saveData(d);
@@ -2257,7 +2257,7 @@ export default function App() {
     showToast("Упражнение заменено");
   }
 
-  // Упражнения дня; пока в тестовой сборке правится запись журнала - упражнения этой записи (src/beta/keep.jsx)
+  // Упражнения дня; пока правится запись журнала - упражнения этой записи (src/features/keep.jsx)
   function dayBase(key) {
     const res = data.resuming;
     if (res && res.list && res.key === `${todayKey()}_${key}`) return res.list;
@@ -2433,94 +2433,26 @@ export default function App() {
 
   function resumeSession(entry) {
     const switching = !!(data.resuming && data.resuming.ts !== entry.ts);
-    const eKey = `${entry.date}_${entry.workout}`;
+    const eKey = `${entry.date}_${entry.workout}`;   // у старых записей без detail подходы лежат только в сессии того дня
     const hasSession = data.sessions[eKey] && Object.keys(data.sessions[eKey]).length > 0;
-    const hasTodaySession = data.sessions[`${todayKey()}_${entry.workout}`] && Object.keys(data.sessions[`${todayKey()}_${entry.workout}`]).length > 0;
-    if (!(entry.detail && entry.detail.length) && !hasSession && !hasTodaySession) {
+    if (!(entry.detail && entry.detail.length) && !hasSession) {
       showToast("В этой записи нет данных о подходах  -  дополнять нечего");
       return;
     }
     setActiveDay(entry.workout);
     setActiveTab("workout");
-    // тестовая сборка: на время правки тренировка состоит из упражнений записи, ничего не теряется (src/beta/keep.jsx)
-    if (typeof kpResume === "function") {
-      setData(prev => kpResume(prev, entry, todayKey()));
-      stopTimer();
-      window.scrollTo(0, 0);
-      return;
-    }
-    const entryKey = `${entry.date}_${entry.workout}`;
-    const todKey = `${todayKey()}_${entry.workout}`;
-    setData(prev => {
-      const sessions = JSON.parse(JSON.stringify(prev.sessions || {}));
-      // Если уже дополняли другую запись - сначала откатываем её правки
-      const old = prev.resuming;
-      if (old && old.ts !== entry.ts && old.key) {
-        if (old.snapSession) sessions[old.key] = old.snapSession; else delete sessions[old.key];
-      }
-      let restored = sessions[todKey];
-      // Сессия могла быть очищена при сохранении - тогда восстанавливаем из detail
-      if (!restored || Object.keys(restored).length === 0) {
-        if (sessions[entryKey] && Object.keys(sessions[entryKey]).length > 0) {
-          restored = JSON.parse(JSON.stringify(sessions[entryKey]));
-        } else if (entry.detail && entry.detail.length > 0) {
-          restored = {};
-          entry.detail.forEach(ex => {
-            restored[ex.id] = {};
-            (ex.sets || []).forEach((s, i) => {
-              restored[ex.id][i] = typeof rxRestore === "function" ? rxRestore(s) : { weight: s.w || "", done: !!s.done };
-            });
-          });
-        }
-      }
-      // Снимок состояния до дополнения - чтобы отмена вернула всё как было
-      const snapSession = prev.sessions && prev.sessions[todKey] ? JSON.parse(JSON.stringify(prev.sessions[todKey])) : null;
-      const snapAdded = prev.addedEx && prev.addedEx[todKey] ? JSON.parse(JSON.stringify(prev.addedEx[todKey])) : null;
-      if (restored) sessions[todKey] = restored;
-      // Добавленные на лету упражнения тоже возвращаем
-      const ae = JSON.parse(JSON.stringify(prev.addedEx || {}));
-      if (old && old.ts !== entry.ts && old.key) {
-        if (old.snapAdded) ae[old.key] = old.snapAdded; else delete ae[old.key];
-      }
-      if (entry.detail) {
-        const extra = entry.detail.filter(d => d.added);
-        if (extra.length > 0 && !(ae[todKey] || []).length) {
-          const pool = getAllExercises();
-          ae[todKey] = extra.map(d => {
-            const p = pool.find(x => x.id === d.id);
-            return p
-              ? { id: p.id, name: p.name, sets: p.sets, reps: p.reps, rest: p.rest, steps: p.steps, warn: p.warn, danger: p.danger, _added: true }
-              : { id: d.id, name: d.name, sets: (d.sets || []).length || 3, reps: d.reps || "8-12", rest: "2 мин", steps: ["Упражнение восстановлено из журнала"], warn: false, danger: "Описание недоступно  -  упражнение было добавлено вручную.", _added: true };
-          });
-        }
-      }
-      return { ...prev, sessions, addedEx: ae, resuming: { ts: entry.ts, date: entry.date, workout: entry.workout, name: entry.name, key: todKey, snapSession: snapSession, snapAdded: snapAdded } };
-    });
+    // На время правки тренировка состоит ровно из того, что было в записи: замены, лишние подходы и упражнения, которых
+    // в плане уже нет, не теряются. Прежняя правка, если была, отменяется (kpResume, src/features/keep.jsx)
+    setData(prev => kpResume(prev, entry, todayKey()));
+    if (nx) { stopTimer(); window.scrollTo(0, 0); return; }
     // Порог ставим на текущий уровень, иначе попап выскочит на первой же отметке
-    setTimeout(() => { lastPromptedExDone.current = getDayProgress().exDone; }, 100);
+    lastPromptedExDone.current = (entry.detail || []).filter(d => (d.sets || []).length > 0 && d.sets.every(s => s.done)).length;
     showToast((switching ? "Переключились на " : "Дополняешь тренировку от ") + new Date(entry.date).toLocaleDateString("ru", { day: "numeric", month: "short" }));
   }
 
   function cancelResume() {
-    if (typeof kpCancel === "function") {
-      setData(prev => kpCancel(prev));
-      stopTimer();
-      showToast("Редактирование отменено  -  запись не изменилась");
-      return;
-    }
-    setData(prev => {
-      const res = prev.resuming;
-      if (!res) return { ...prev, resuming: null };
-      const sessions = JSON.parse(JSON.stringify(prev.sessions || {}));
-      const addedEx = JSON.parse(JSON.stringify(prev.addedEx || {}));
-      const k = res.key;
-      if (k) {
-        // Возвращаем то, что было до дополнения. Запись в журнале не трогаем.
-        if (res.snapSession) sessions[k] = res.snapSession; else delete sessions[k];
-        if (res.snapAdded) addedEx[k] = res.snapAdded; else delete addedEx[k];
-      }
-      return { ...prev, sessions, addedEx, resuming: null };
-    });
+    setData(prev => kpCancel(prev));   // и запись, и сегодняшняя тренировка - как были до правки
+    if (nx) stopTimer();
     lastPromptedExDone.current = 0;
     showToast("Редактирование отменено  -  запись не изменилась");
   }
@@ -2544,11 +2476,9 @@ export default function App() {
     });
     const entry = { date: today, workout: activeDay, name: (getWorkout(activeDay) || {}).name || activeDay, done: prog.done, total: prog.total, ts: Date.now(), detail: detail, src: "manual", dbMode: (data.dbMode || "single") };
     // сколько шла тренировка (src/beta/ux.jsx, только в тестовой сборке); Object.assign молча пропускает null
-    const res = data.resuming && typeof kpRes === "function" ? kpRes(data, sessionKey) : data.resuming;
+    const res = kpRes(data, sessionKey);   // правка другой тренировки этого завершения не касается
     if (typeof uxEntryExtra === "function") Object.assign(entry, uxEntryExtra(data, sessionKey, res));
-    const isUpdate = res || typeof kpIndex === "function"
-      ? !!res
-      : ((data.history || {})[activeDay] || []).some(e => e.date === today);
+    const isUpdate = !!res;
     setData(prev => {
       const history = JSON.parse(JSON.stringify(prev.history || {}));
       if (res) {
@@ -2556,21 +2486,20 @@ export default function App() {
         const arr = history[res.workout] || [];
         const i = arr.findIndex(e => e.ts === res.ts);
         if (i >= 0) {
-          arr[i] = { ...entry, date: res.date, ts: res.ts, name: arr[i].name, src: "manual", dbMode: (typeof kpRes === "function" && arr[i].dbMode) || entry.dbMode };
+          arr[i] = { ...entry, date: res.date, ts: res.ts, name: arr[i].name, src: "manual", dbMode: arr[i].dbMode || entry.dbMode };
           history[res.workout] = arr;
         } else {
           history[activeDay] = [entry, ...(history[activeDay] || [])].slice(0, HISTORY_LIMIT);
         }
       } else {
         if (!history[activeDay]) history[activeDay] = [];
-        const existingIdx = typeof kpIndex === "function" ? kpIndex(history[activeDay], today) : history[activeDay].findIndex(e => e.date === today);
+        const existingIdx = kpIndex(history[activeDay], today);   // -1 - новая запись рядом с уже завершённой сегодня
         if (existingIdx >= 0) history[activeDay][existingIdx] = entry;
         else history[activeDay] = [entry, ...history[activeDay]].slice(0, HISTORY_LIMIT);
       }
       const sessions = JSON.parse(JSON.stringify(prev.sessions || {}));
       delete sessions[sessionKey];
-      const next = { ...prev, history, sessions, resuming: null };
-      return typeof kpClose === "function" ? kpClose(prev, next, sessionKey) : next;
+      return kpClose(prev, { ...prev, history, sessions, resuming: null }, sessionKey);
     });
     lastPromptedExDone.current = 0; setSavePrompt(false);
     // итог тренировки вместо тоста (src/beta/ux.jsx, только в тестовой сборке)
@@ -2802,7 +2731,7 @@ export default function App() {
   // сохранения, поэтому у завершённых тренировок веса остаются только в журнале.
   // Текущую тренировку (сегодняшнюю или дополняемую запись) пропускаем.
   function getPastExSets(exId) {
-    const res = data.resuming;
+    const res = kpRes(data, sessionKey);
     const today = todayKey();
     const byDate = {};
     const allDone = {};   // дата -> выполнены ли все подходы упражнения (только по журналу)
@@ -3144,9 +3073,26 @@ export default function App() {
               </div>
             )}
 
+            {/* Правится запись журнала: какая и как выйти. Раньше плашка по ошибке стояла в карточках прогрессии */}
+            {!nx && kpRes(data, sessionKey) && (
+              <div style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-1a1206)", border: "1px solid #f7a84440", borderRadius: 12, padding: "14px 16px", marginBottom: 14 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-f7a844)", marginBottom: 4 }}>ДОПОЛНЕНИЕ</div>
+                  <div style={{ fontSize: 12, color: "var(--tx-ddd)" }}>
+                    {data.resuming.name} от {new Date(data.resuming.date).toLocaleDateString("ru", { day: "numeric", month: "long" })}
+                  </div>
+                  <div style={{ fontSize: 10, color: "var(--tx-8a7550)", marginTop: 3 }}>Завершение обновит эту запись</div>
+                </div>
+                <button onClick={cancelResume}
+                  style={{ padding: "10px 12px", minHeight: 44, borderRadius: 8, border: "1px solid var(--bd-3a2a10)", background: "var(--bg-0c0c0f)", color: "var(--tx-a89060)", fontSize: 9, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", flexShrink: 0, lineHeight: 1.4, maxWidth: 96 }}>
+                  ОТМЕНИТЬ<br />РЕДАКТИР.
+                </button>
+              </div>
+            )}
+
             {/* Вместо режима правки - обзор "СОСТАВ" (src/features/liveedit.jsx); прежний режим остаётся для сборки без модуля */}
             {typeof LvBar === "function" ? (
-              <LvBar data={data} sessionKey={sessionKey} base={(getWorkout(activeDay) || PROGRAM.push).exercises || []} color={w.color} ink={ink} onOpen={() => setLiveEdit({ sheet: "list" })} />
+              <LvBar data={data} sessionKey={sessionKey} base={dayBase(activeDay)} color={w.color} ink={ink} onOpen={() => setLiveEdit({ sheet: "list" })} />
             ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
               <div style={{ fontSize: 10, color: "var(--tx-666)", letterSpacing: 1 }}>
@@ -3322,7 +3268,7 @@ export default function App() {
               );
             })}
 
-            {typeof LvSkipped === "function" && <LvSkipped data={data} setData={setData} sessionKey={sessionKey} base={(getWorkout(activeDay) || PROGRAM.push).exercises || []} />}
+            {typeof LvSkipped === "function" && <LvSkipped data={data} setData={setData} sessionKey={sessionKey} base={dayBase(activeDay)} />}
 
             {!editMode && (
               <button onClick={() => { setAddExModal(true); setAddExSearch(""); }}
@@ -3546,7 +3492,7 @@ export default function App() {
                     // завершили вручную, она завершена, даже когда сделаны не все упражнения.
                     const partial = pct < 100;
                     const incomplete = partial && entry.src === "auto";
-                    const isResuming = !!(data.resuming && data.resuming.ts === entry.ts);
+                    const isResuming = !!(kpLive(data, todayKey()) && data.resuming.ts === entry.ts);
                     const otherResuming = !!(data.resuming && data.resuming.ts !== entry.ts);
                     const totalVol = detail.reduce((sum, ex) =>
                       sum + (ex.sets || []).filter(s => s.done && s.w).reduce((a, s) => a + (parseFloat(s.w) || 0), 0), 0);
@@ -3918,22 +3864,6 @@ export default function App() {
               return (
                 <div key={baseEx.id} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "14px 16px", marginBottom: 8 }}>
                   {/* Title row */}
-                  {data.resuming && (
-              <div style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-1a1206)", border: "1px solid #f7a84440", borderRadius: 12, padding: "14px 16px", marginBottom: 14 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-f7a844)", marginBottom: 4 }}>ДОПОЛНЕНИЕ</div>
-                  <div style={{ fontSize: 12, color: "var(--tx-ddd)" }}>
-                    {data.resuming.name} от {new Date(data.resuming.date).toLocaleDateString("ru", { day: "numeric", month: "long" })}
-                  </div>
-                  <div style={{ fontSize: 10, color: "var(--tx-8a7550)", marginTop: 3 }}>Завершение обновит эту запись</div>
-                </div>
-                <button onClick={cancelResume}
-                  style={{ padding: "10px 12px", minHeight: 44, borderRadius: 8, border: "1px solid var(--bd-3a2a10)", background: "var(--bg-0c0c0f)", color: "var(--tx-a89060)", fontSize: 9, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", flexShrink: 0, lineHeight: 1.4, maxWidth: 96 }}>
-                  ОТМЕНИТЬ<br />РЕДАКТИР.
-                </button>
-              </div>
-            )}
-
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                     <div style={{ fontSize: 12, color: "var(--tx-ddd)", fontWeight: 600 }}>{ex.name}</div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

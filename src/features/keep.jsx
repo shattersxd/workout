@@ -1,4 +1,4 @@
-// ==== СОХРАННОСТЬ ЗАПИСЕЙ (тестовая версия) ====
+// ==== СОХРАННОСТЬ ЗАПИСЕЙ (обе версии) ====
 // Три случая, когда журнал терял сделанное:
 //   1. "Дополнить" собирало список упражнений заново по нынешнему плану дня: у записи с заменой, лишним подходом или
 //      старым составом программы подходы, которым не нашлось места, при сохранении пропадали. Теперь на время правки
@@ -8,7 +8,8 @@
 //   3. правка записи "протекала" на другой день: начали дополнять тягу, перешли на ноги, завершили - и ноги
 //      ложились в запись тяги. Теперь правка действует только для своей тренировки (kpRes).
 // Отмена возвращает и запись (автосохранение могло её уже изменить), и сегодняшнюю тренировку, если она шла.
-// Интерфейса здесь нет; функции lv* - src/features/liveedit.jsx. Данные: resuming = { ts, date, workout, name, key,
+// Интерфейса здесь нет; функции lv* - src/features/liveedit.jsx. App вызывает kp* напрямую, без typeof: запасного пути
+// нет, старый путь и терял подходы. Данные: resuming = { ts, date, workout, name, key,
 // snap (снимок тренировки до правки), orig (запись до правки), list (упражнения записи), own }.
 // own - продолжается сегодняшняя автосохранённая тренировка: её подходы и так на экране, список не подменяется.
 
@@ -16,7 +17,7 @@
 function kpRes(data, key) {
   return data.resuming && data.resuming.key === key ? data.resuming : null;
 }
-// Правка, начатая сегодня: вчерашняя брошенная уже ни к чему не относится
+// Правка, начатая сегодня: вчерашняя брошенная уже ни к чему не относится (её убирает kpDrop)
 function kpLive(data, today) {
   return data.resuming && String(data.resuming.key || "").slice(0, 10) === today ? data.resuming : null;
 }
@@ -48,28 +49,53 @@ function kpHasDone(sess) {
   return Object.keys(sess || {}).some(function (ex) { return Object.keys(sess[ex] || {}).some(function (i) { return sess[ex][i] && sess[ex][i].done; }); });
 }
 
+// Подход записи -> подход на экране (с повторами - rxRestore, src/beta/reps.jsx, только в тестовой сборке)
+function kpSet(s) {
+  return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };
+}
+
 // Начать правку записи
 function kpResume(data, entry, today) {
-  const base = data.resuming ? (kpLive(data, today) ? kpCancel(data) : Object.assign({}, data, { resuming: null })) : data;
+  const base = kpLive(data, today) ? kpCancel(data) : kpDrop(data, today);
   const key = today + "_" + entry.workout;
   const mark = { ts: entry.ts, date: entry.date, workout: entry.workout, name: entry.name, key: key, snap: lvSnapshot(base, key), orig: lvClone(entry) };
   if (entry.date === today && entry.src === "auto" && kpHasDone(lvGet(base, "sessions", key, null))) {
     return Object.assign({}, base, { resuming: Object.assign(mark, { own: true }) });
+  }
+  // старая запись без подробностей: её подходы лежат только в сессии того дня, список - нынешний план
+  if (!(entry.detail || []).length) {
+    const old = lvGet(base, "sessions", entry.date + "_" + entry.workout, null);
+    return Object.assign({}, old ? lvPut(base, "sessions", key, lvClone(old)) : base, { resuming: mark });
   }
   const list = kpList(entry);
   const sess = {}, sets = {}, swaps = {};
   (entry.detail || []).forEach(function (d) {
     if (!d || !d.id || sess[d.id]) return;
     sess[d.id] = {};
-    (d.sets || []).forEach(function (s, i) { sess[d.id][i] = rxRestore(s); });
+    (d.sets || []).forEach(function (s, i) { sess[d.id][i] = kpSet(s); });
     sets[d.id] = Math.max(1, (d.sets || []).length);
     if (!d.added) swaps[d.id] = d.id;          // "сегодня исходное": запомненная замена дня к старой записи не относится
   });
   let out = lvPut(base, "sessions", key, sess);
   out = lvPut(out, "customSets", key, sets);
   out = lvPut(out, "swaps", key, swaps);
-  ["skipped", "addedEx", "order"].forEach(function (b) { out = lvPut(out, b, key, null); });
-  return Object.assign({}, out, { resuming: Object.assign(mark, { list: list }) });
+  // добавленные на лету остаются добавленными: их можно убрать; order держит порядок записи
+  const added = list.filter(function (e) { return e._added; });
+  out = lvPut(out, "skipped", key, null);
+  out = lvPut(out, "addedEx", key, added.length ? added : null);
+  out = lvPut(out, "order", key, added.length ? list.map(function (e) { return e.id; }) : null);
+  return Object.assign({}, out, { resuming: Object.assign(mark, { list: list.filter(function (e) { return !e._added; }) }) });
+}
+
+// Правка, брошенная в прошлый день (приложение закрыли, не завершив и не отменив): запись остаётся такой, какой её
+// сохранило автосохранение, а отложенная тренировка того дня возвращается на место. Иначе копия старой записи
+// осталась бы в сессиях под вчерашней датой и попала бы в "прошлые веса"
+function kpDrop(data, today) {
+  const r = data.resuming;
+  if (!r || kpLive(data, today)) return data;
+  if (r.own) return Object.assign({}, data, { resuming: null });
+  const plan = lvGet(data, "planSwaps", r.workout, null);
+  return kpCancel(Object.assign({}, data, { resuming: Object.assign({}, r, { orig: null, snap: r.snap ? Object.assign({}, r.snap, { plan: plan }) : null }) }));
 }
 
 // Отменить правку: запись и сегодняшняя тренировка - как были
@@ -97,4 +123,4 @@ function kpClose(prev, next, key) {
 }
 
 // ---- Интерфейс ----
-// нет: кнопки "Дополнить" и "Отменить" стоят на экранах session.jsx и log.jsx
+// нет: кнопки "Дополнить" и "Отменить" стоят в журнале и на экране тренировки (в тестовой версии - log.jsx и session.jsx)
