@@ -8663,6 +8663,187 @@ test('Edges: beta rooms, friends and Spotify - ties, codes and answers of the se
   info('ties, team goal, codes, errors');
 });
 
+test('Edges: beta coach - every threshold from both sides', () => {
+  const c = loadCoach(), T = '2026-12-24', PPL = ['push', null, 'pull', null, 'legs', null, null];   // четверг
+  const ago = n => new Date(Date.UTC(2026, 11, 24) - n * 86400000).toISOString().slice(0, 10);
+  const E = (n, k, w, sets) => ({ date: ago(n), ts: 1000 - n, workout: k, detail: Object.keys(w || {}).map(x => ({ id: x, name: 'Упр ' + x, sets: Array.from({ length: sets || 1 }, () => ({ w: String(w[x]), done: true })) })) });
+  const run = (l, more) => { const h = {}; l.forEach(e => { (h[e.workout] = h[e.workout] || []).push(e); }); return c.coachAnalyze(Object.assign({ history: h, schedule: PPL }, more || {}), T).advice; };
+  const has = (l, id, more) => run(l, more).some(a => a.id.indexOf(id) === 0);
+  // пропуски за 14 дней: по плану 11, 14, 16, 18, 21, 23 декабря = 13, 10, 8, 6, 3, 1 день назад
+  const days = l => l.map(n => E(n, 'push', { a: 10 }));
+  assert(has(days([13, 10, 8]), 'missed') && !has(days([13, 10, 8, 6]), 'missed'), '3 of 6 is told about, 2 of 6 is not');
+  assert(!has(days([3]), 'missed') && !has(days([8, 6]), 'missed') === false, 'a journal of three days is too short, 2 of 4 is enough');
+  assert(!has(days([6, 1]), 'missed') && has(days([6]), 'missed') && !has(days([10, 8, 6, 3]).slice(0, 4), 'missed'), 'one missed workout is not advice');
+  assert(has([E(15, 'push', { a: 10 }), E(8, 'push', { a: 10 }), E(1, 'push', { a: 10 })], 'missed') && run([E(15, 'push', { a: 10 }), E(8, 'push', { a: 10 }), E(1, 'push', { a: 10 })]).find(a => a.id === 'missed').title === 'Пропущено 4 из 6 по плану', 'only the last fourteen days are counted');
+  // застой: не меньше порога тренировок, последняя не старше 30 дней, самый долгий первым, не больше трёх
+  const flat = (ids, from, n) => Array.from({ length: n }, (_, i) => E(from + 7 * (n - 1 - i), 'push', ids.reduce((o, id) => Object.assign(o, { [id]: i === 0 ? 50 : 60 }), {})));
+  const pl = l => run(l).filter(a => /^plateau/.test(a.id)).map(a => a.id.slice(8)).join();
+  let first = 0; for (let n = 2; n < 12 && !first; n++) if (pl(flat(['a'], 2, n))) first = n;
+  assert(first > 3 && pl(flat(['a'], 30, first)) === 'a' && pl(flat(['a'], 31, first)) === '', 'thirty days since the last time, ' + first + ' workouts');
+  assert(pl(flat(['d', 'c', 'b', 'a'], 2, first)) === 'a,b,c', 'three of them, by name when equal: ' + pl(flat(['d', 'c', 'b', 'a'], 2, first)));
+  assert(pl(flat(['a'], 2, first).concat(flat(['z'], 3, first + 2))) === 'z,a', 'the longest first');
+  // рекорды: три, с точной прибавкой
+  const pr = run([E(1, 'push', { a: 11, b: 25, c: 32.25, d: 43, e: 51 }), E(8, 'push', { a: 10, b: 20, c: 31, d: 40, e: 50 })]).filter(a => /^pr:/.test(a.id));
+  assert(pr.map(a => a.id).join() === 'pr:b:25,pr:d:43,pr:c:32.25' && /32\.25 кг \(\+1\.25 /.test(pr[2].text), pr.map(a => a.id + a.text).join('; '));
+  // перекос: два вида дней в плане достаточно, один - нет; будущее не считается; ровно 15% - ещё не перекос
+  const six = [1, 3, 6, 8, 10, 13].map(n => E(n, 'push'));
+  assert(has(six, 'balance:pull', { schedule: ['push', null, 'pull', null, null, null, null] }) && !has(six, 'balance', { schedule: ['push', null, 'push', null, null, null, null] }), 'two kinds of days are needed');
+  assert(!has(six.slice(0, 5).concat(E(-1, 'push')), 'balance') && has(six.slice(0, 5).concat(E(0, 'push')), 'balance'), 'a record from the future is not a workout');
+  const mix = (p, l) => Array.from({ length: p }, (_, i) => E(i, 'push')).concat(Array.from({ length: l }, (_, i) => E(i, 'pull'))), two = { schedule: ['push', null, 'pull', null, null, null, null] };
+  assert(!has(mix(17, 3), 'balance', two) && has(mix(18, 3), 'balance:pull', two), '3 of 20 is fine, 3 of 21 is not');
+  assert(has(mix(3, 18), 'balance:push', two), 'the day that leads may be any');
+  // недели по плану: план из двух дней считается, из одного - нет; эта неделя входит, когда выполнена
+  const wk = (weeks, plan) => run([].concat(...weeks.map(w => [E(w * 7 + 3, 'push'), E(w * 7 + 1, 'pull')])), { schedule: plan }).filter(a => /^streak/.test(a.id)).map(a => a.id).join(), P2 = ['push', null, 'pull', null, null, null, null];
+  assert(wk([0, 1, 2], P2) === 'streak:3' && wk([1, 2], P2) === '' && wk([1, 2, 3], P2) === 'streak:3' && wk([0, 1, 2, 3], P2) === 'streak:4', 'weeks in a row: ' + wk([0, 1, 2], P2) + ' ' + wk([0, 1, 2, 3], P2));
+  assert(wk([0, 1, 2], ['push', null, null, null, null, null, null]) === '', 'one planned day is not a plan');
+  // порядок: предупреждения, советы, похвала - и с журналом, и без него
+  const sorted = l => { const k = l.map(a => ['warn', 'tip', 'good'].indexOf(a.kind)); return k.length > 1 && k.join() === k.slice().sort().join() && new Set(k).size > 1; };
+  const me = { profile: { goal: 'cut', level: 'mid', days: 4, age: 30, height: 180, weight: 80, sex: 'm' }, feelLog: [1, 2, 3].map(n => ({ date: ago(n), score: 1 })) };
+  assert(sorted(run([E(1, 'push', { a: 12 }), E(13, 'push', { a: 10 })], me)), 'with a journal'); assert(sorted(run([], me)), 'without: ' + run([], me).map(a => a.kind).join());
+  assert([1, 2, 4, 5, 11, 12, 14, 21, 22, 101, 111, 112].map(n => c.coachPlural(n, 'a', 'b', 'c')).join('') === 'abbccccabacc', 'plurals: ' + [1, 2, 4, 5, 11, 12, 14, 21, 22, 101, 111, 112].map(n => c.coachPlural(n, 'a', 'b', 'c')).join(''));
+  info('missed, stall from ' + first + ' workouts, records, balance, weeks, order');
+});
+
+test('Edges: beta bots are the same on every phone', () => {
+  const c = loadCompete(), B = c.socialBot('room-7:1700000000000', 2), tl = c.socialBotTimeline(B, 18, 0.3);
+  // значения записаны один раз: поменялись - боты у людей в одной комнате разойдутся, пока все не обновятся
+  assert(JSON.stringify([c.socialHash(''), c.socialHash('a'), c.socialHash('Комната')]) === '[2166136261,3826002220,3122964416]', 'the hash: ' + JSON.stringify([c.socialHash(''), c.socialHash('a'), c.socialHash('Комната')]));
+  assert(JSON.stringify(B) === '{"userId":"bot-6075fd3c","name":"Вика","skill":1.24,"phase":3.33}', 'the bot: ' + JSON.stringify(B));
+  assert(tl.map(x => x.toFixed(4)).join() === '3.6688,5.9456,7.8891,9.5409,12.0819,15.2092,17.6082,19.2870,21.7296,24.1430,26.7771,29.1909,38.5016,40.9553,43.7067,47.1641,50.0293,52.7759', 'its schedule: ' + tl.map(x => x.toFixed(4)).join());
+  const all = Array.from({ length: 40 }, (_, i) => { const b = c.socialBot('r' + i, i), t = c.socialBotTimeline(b, 18, 0.3); return b.skill + ':' + t.length + ':' + Math.round(t[0] * 1000) + ':' + Math.round(t[t.length - 1] * 1000); }).join();
+  assert(c.socialHash(all) === 3944673208, 'forty more bots: ' + c.socialHash(all));
+  // ход: подход закрыт ровно в свою минуту, процент от плана, рекорд только у быстрого и после 60%
+  const L = (b, k, planned) => { const t = c.socialBotTimeline(b, planned, 0.3); return c.socialBotLive(b, t[k - 1], planned, 0.3); };
+  assert(L(B, 3, 18).setsDone === 3 && L(B, 3, 18).pct === 17 && c.socialBotLive(B, tl[2] - 0.001, 18, 0.3).setsDone === 2, JSON.stringify(L(B, 3, 18)));
+  assert(JSON.stringify(c.socialBotLive(B, 999, 0, 0.3)).indexOf('"pct":0') > 0, 'nothing is planned - zero percent');
+  const mk = (skill) => { for (let i = 0; ; i++) { const b = Object.assign({}, c.socialBot('s' + i, 0), { skill: skill }); if (c.socialBotTimeline(b, 10, 0.3).length === 10) return b; } }, fast = mk(1.2);
+  assert(L(fast, 5, 10).recordsToday === 0 && L(fast, 6, 10).recordsToday === 1 && L(fast, 10, 10).recordsToday === 1 && L(mk(1.1), 10, 10).recordsToday === 0, 'a record from six sets of ten, only for the fast one');
+  // табло: время последнего подхода; кто ещё не начал - время старта
+  const row = m => c.socialRoomBoard('sets', [], { seed: 'q', capacity: 1, minutes: m, planned: 18, perMin: 0.3, startsAt: 5000 })[0], qt = c.socialBotTimeline(c.socialBot('q', 0), 18, 0.3);
+  assert(row(0).at === 5000 && row(qt[1]).setsDone === 2 && row(qt[1]).at === 5000 + Math.round(qt[1] * 60000), 'the time of the last set');
+  info(B.name + ', ' + tl.length + ' sets');
+});
+
+testAsync('Edges: beta live progress, rooms and the hall - numbers on the screen', async () => {
+  const c = loadCompete(), T = '2026-12-24', done = (...w) => Object.assign({}, w.map(x => ({ weight: String(x), done: true })));
+  const past = w => ({ push: [{ date: '2026-12-17', ts: 1, workout: 'push', detail: [{ id: 'a', name: 'А', sets: [{ w: String(w), done: true }] }] }] });
+  const rec = (was, now) => c.socialRecordsToday({ history: was === null ? {} : past(was), sessions: { [T + '_push']: { a: done(...now) } } }, T);
+  assert(rec(60, [62.5]) === 1 && rec(60, [60]) === 0 && rec(null, [60]) === 0 && rec(60, []) === 0 && rec(0.5, [1]) === 1 && rec(60, [50, 61]) === 1, 'a record is more than before, the first time is not one');
+  const live = c.socialLiveProgress({ sessions: { [T + '_x']: { a: done(1) } } }, T, {}); assert(live.setsDone === 1 && live.setsPlanned === 0 && live.pct === 0, 'a workout without a plan: ' + JSON.stringify(live));
+  const P = { push: { exercises: [{ id: 'a', sets: 3 }, { id: 'b' }] } }; assert(c.socialPlannedSets({}, 'push', 'k', P) === 3 && c.socialLiveProgress({ sessions: { [T + '_push']: { a: done(1, 1) } } }, T, P).pct === 67, 'two of three');
+  assert(['sets', 'plan', 'records', 'team'].map(f => c.socialCompScore(f, {})).join() === '0,0,0,0' && c.socialLivePayload({ sessions: {} }, T).at === 0, 'nothing yet is zero');
+  assert(c.socialCompRank('records', [{ name: 'а', recordsToday: 1 }, { name: 'б', recordsToday: 2 }]).map(r => r.name + r.score).join() === 'б2,а1', 'records');
+  assert(c.socialTeamProgress([{ setsDone: 1 }], 1).pct === 100 && c.socialTeamProgress([{ setsDone: 1 }], 1).reached, 'a goal of one set');
+  const ent = (n, k) => ({ date: new Date(Date.UTC(2026, 11, 20) - n * 86400000).toISOString().slice(0, 10), ts: 1000 - n, workout: 'push', detail: [{ id: 'x', sets: Array.from({ length: k }, () => ({ w: '1', done: true })).concat([null, { w: '1', done: false }]) }] });
+  const pace = l => JSON.stringify(c.socialReferencePace({ history: { push: l } }));
+  assert(pace(Array.from({ length: 10 }, (_, i) => ent(i, 20)).concat([ent(10, 90)])) === '{"planned":20,"perMin":0.3333333333333333}', 'the last ten workouts: ' + pace(Array.from({ length: 10 }, (_, i) => ent(i, 20)).concat([ent(10, 90)])));
+  assert(pace([ent(0, 1), ent(1, 21)]) === '{"planned":11,"perMin":0.18333333333333332}' && pace([ent(0, 2)]) === '{"planned":6,"perMin":0.1}' && pace([ent(0, 0), ent(1, 12)]) === '{"planned":12,"perMin":0.2}', 'the pace: ' + pace([ent(0, 1), ent(1, 21)]));
+  // комната по умолчанию и вход
+  const R = c.socialLocalRooms(null, () => 777), r = await R.createRoom({}), r2 = await R.createRoom({ minutes: 30, capacity: 2 });
+  assert(r.id === 'room-1' && r2.id === 'room-2' && r.minutes === 60 && r.capacity === 5 && r.format === 'sets' && r2.minutes === 30 && r2.capacity === 2 && r.code === c.socialHash('room-1:777').toString(16).toUpperCase().slice(0, 6), JSON.stringify(r));
+  await R.joinRoom(r.code.toLowerCase(), 'u1'); const g = await R.getRoom(r.id); assert(JSON.stringify(g.humans) === '[{"userId":"u1","name":"","setsDone":0,"pct":0,"recordsToday":0,"at":777}]', JSON.stringify(g.humans));
+  assert((await R.publishLive('nope', { userId: 'u1' })).error === 'Комната не найдена', 'an unknown room');
+  // зал: двое соседей с каждой стороны, пропуск между лидерами и соседями
+  const rows = Array.from({ length: 12 }, (_, i) => ({ userId: 'u' + (i + 1), rank: i + 1 })), V = (n, w) => c.socialArenaView(rows, 'u' + n, w), near = v => v.near.map(x => x.rank).join();
+  assert(near(V(8)) === '6,7,8,9,10' && near(V(8, 1)) === '7,8,9' && near(V(12)) === '8,9,10,11,12' && near(V(4)) === '4,5,6', 'neighbours: ' + near(V(8)) + ' / ' + near(V(4)));
+  assert(V(6).gap === false && V(7).gap === true && V(2).gap === false && V(1).betterThan === 100 && V(12).betterThan === 0 && c.socialArenaView(rows.slice(0, 1), 'u1').betterThan === null && c.socialArenaView(rows.slice(0, 2), 'u1').betterThan === 100, 'the gap and the share');
+  assert(c.socialArenaView(rows.slice(0, 1), 'u1').gap === false, 'alone in the hall');
+  info('records, pace, rooms, hall');
+});
+
+testAsync('Edges: beta friends - the published numbers and the identifier without randomUUID', async () => {
+  const s = loadSocial(), T = '2026-12-24', ago = n => new Date(Date.UTC(2026, 11, 24) - n * 86400000).toISOString().slice(0, 10);
+  const E = (n, k, w) => ({ date: ago(n), ts: 1000 - n, workout: k, detail: Object.keys(w || {}).map(x => ({ id: x, name: x, sets: [{ w: String(w[x]), done: true }] })) });
+  const sum = (l, sched) => { const h = {}; l.forEach(e => { (h[e.workout] = h[e.workout] || []).push(e); }); return s.socialSummary({ history: h, schedule: sched || ['push', null, 'pull', null, null, null, null], social: { share: { workouts: true, volume: true, prs: true } } }, T); };
+  const z = sum([]); assert(z.workoutsThisWeek === 0 && z.volumeThisWeek === 0 && z.streakWeeks === 0 && z.lastWorkoutDaysAgo === null && z.prs.length === 0, 'an empty journal: ' + JSON.stringify(z));
+  const w = n => [E(n * 7 + 3, 'push', { a: 10 }), E(n * 7 + 1, 'pull', { b: 20 })];
+  assert(sum(w(0)).streakWeeks === 1 && sum(w(0).concat(w(1))).streakWeeks === 2 && sum(w(1)).streakWeeks === 1 && sum(w(0).slice(1).concat(w(1))).streakWeeks === 1 && sum(w(0).concat(w(1)), ['push', null, null, null, null, null, null]).streakWeeks === 0, 'weeks by the plan');
+  const x = sum([E(27, 'push'), E(28, 'push'), E(0, 'push'), E(-1, 'push')]); assert(x.workoutsLast28 === 2, 'twenty-eight days with today, without the future: ' + x.workoutsLast28);
+  const pr = (n, now, was) => [E(n, 'push', now), E(n + 7, 'push', was)], P = l => sum(l).prs.map(p => p.name + p.kg + '@' + p.date).join();
+  assert(P(pr(14, { a: 11 }, { a: 10 })) === 'a11@' + ago(14) && P(pr(15, { a: 11 }, { a: 10 })) === '' && P([E(1, 'push', { a: 11 })]) === '', 'two weeks fresh, and not the first time');
+  assert(P([E(1, 'push', { a: 11, b: 30 }), E(3, 'pull', { c: 99, d: 98 }), E(8, 'push', { a: 10, b: 20 }), E(10, 'pull', { c: 90, d: 90 })]) === ['b30@' + ago(1), 'a11@' + ago(1), 'c99@' + ago(3)].join(), 'the newest, then the heaviest, three');
+  const lead = s.socialLeaderboard([{ name: 'в', workoutsThisWeek: 2 }, { name: 'б', workoutsThisWeek: 2, streakWeeks: 1 }, { name: 'а', workoutsThisWeek: 2 }, { name: 'г', workoutsThisWeek: 3 }], 'workouts').map(r => r.name).join(''); assert(lead === 'гбав', 'more workouts, then weeks, then the name: ' + lead);
+  const age = a => s.socialPublishTargets({ social: { consentAt: 'x' }, profile: { age: a } }).arena; assert(!age(15) && !age(1) && age(16) && age('') && s.socialEnsure({ social: { visibility: 'nope' } }, () => 'i').social.visibility === 'public' && s.socialEnsure({ social: { visibility: 'friends' } }, () => 'i').social.visibility === 'friends', 'the open hall is from sixteen');
+  // iPhone со старой iOS: randomUUID нет
+  const code = betaRead('social.jsx'), from = code.indexOf('function socialUuid()'), uu = crypto => new Function('crypto', code.slice(from, code.indexOf('\n}\n', from) + 2) + '; return socialUuid();')(crypto);
+  const fill = f => ({ getRandomValues: a => { for (let i = 0; i < a.length; i++) a[i] = f(i); return a; } });
+  assert(uu(fill(i => i * 17)) === '00112233-4455-4677-8899-aabbccddeeff' && uu(fill(i => i)) === '00010203-0405-4607-8809-0a0b0c0d0e0f' && uu(fill(() => 255)) === 'ffffffff-ffff-4fff-bfff-ffffffffffff' && uu(fill(() => 16)) === '10101010-1010-4010-9010-101010101010', 'a proper v4: ' + uu(fill(i => i * 17)));
+  assert(uu({ randomUUID: () => 'own' }) === 'own', 'the built-in one is used when it exists');
+  const B = s.socialLocalBackend(null); assert(B && s.SOCIAL_BACKEND_METHODS.every(m => typeof B[m] === 'function'), 'the stand-in works without a store');
+  const odd = E(1, 'push', { a: 10 }); odd.detail.push({ name: 'x' }, { id: 'e', name: 'e', sets: [] }); odd.detail[0].sets.push(null, { w: '500', done: false }, { w: '', done: true }, { w: 'x', done: true });
+  assert(sum([odd]).volumeThisWeek === 10 && sum([odd]).workoutsThisWeek === 1, 'only finished sets with a weight: ' + sum([odd]).volumeThisWeek);
+  const nm = E(1, 'push', { a: 11 }); nm.detail[0].name = 'Новое имя'; assert(sum([nm, E(8, 'push', { a: 10 })]).prs[0].name === 'Новое имя', 'the latest name');
+  const db = {}, F = s.socialLocalBackend(db); db.friends = { f1: 'Аня' }; db.summaries = {}; const fr = await F.getFriends('me');
+  assert(JSON.stringify(fr) === '[{"userId":"f1","name":"Аня"}]', 'a friend who has published nothing: ' + JSON.stringify(fr));
+  info('streak, 28 days, records, identifier');
+});
+
+test('Edges: beta screens - small calculations from both sides', () => {
+  const nx = loadNx(), T = '2026-12-23', e = (d, k, n, more) => nxRec(d, k, { bench: { sets: Array.from({ length: n }, () => [70, 5]) } }, more);   // среда
+  assert(nx.nxActive({ sessions: { '2026-12-22_push': { a: { 0: { done: true } } } } }, T) === null && nx.nxActive({ sessions: { [T + '_push']: { a: { 0: null, 1: { done: true } } } } }, T).done === 1, 'only today, empty cells are skipped');
+  const miss = l => { const m = nx.nxMissed({ history: { push: l }, schedule: ['push', null, 'push', null, null, null, null] }, T); return m && m.dow; }; assert(miss([]) === 0 && miss([e(T, 'push', 1)]) === null && miss([e('2026-12-20', 'push', 1)]) === 0, 'made up for today is not missed');
+  const wd = nx.nxWeekDays({ history: { legs: [e('2026-12-21', 'legs', 1)] }, schedule: ['push', 'pull', null, null, null, null, null] }, T); assert(wd[0].key === 'legs' && wd[1].key === 'pull' && wd.map(x => x.state).join() === 'done,missed,rest,rest,rest,rest,rest' && wd[2].now, 'what was done, not what was planned');
+  const M = (d, items) => nx.nxMinutes({ push: d.map((x, i) => e('2026-12-' + (20 - i), 'push', 1, { dur: x })) }, 'push', items || []);
+  assert(M([50, 80]) === 80 && M([20, 60, 60, 20, 20, 90]) === 20 && M([90, 20, 20]) === 20 && M([90, 20]) === 90 && M([]) === 5 && M([1, 1]) === 5, 'the middle of the last five: ' + [M([50, 80]), M([20, 60, 60, 20, 20, 90]), M([90, 20, 20])].join());
+  assert(M([], [{ n: 20, rest: '2 мин' }]) === Math.round(20 * (nx.NX_SET_SEC + 120) / 300) * 5, 'by sets and rest');
+  const cmp = l => { const r = nx.nxWeekCompare({ push: l }, T); return r.sets + '/' + r.prevSets; }; assert(cmp([e('2026-12-22', 'push', 3), e('2026-12-15', 'push', 2), e('2026-12-16', 'push', 7)]) === '3/2', 'yesterday counts, today not yet: ' + cmp([e('2026-12-22', 'push', 3), e('2026-12-15', 'push', 2), e('2026-12-16', 'push', 7)]));
+  assert(nx.nxPlates([{ n: 4, done: 1 }], 100)[0].fill === 0.25, 'a quarter is done');
+  const pl = betaRead('plan.jsx').match(/function nxSame\(.*\n/)[0], nxSame = new Function('lvKeyOf', pl + 'return nxSame;')(x => x.toLowerCase()), have = [{ id: 'a', name: 'Жим' }, { id: 'b', name: 'Тяга' }];
+  assert(nxSame(have, { id: 'b', name: 'Другое' }) === have[1] && nxSame(have, { id: 'z', name: 'ТЯГА' }) === have[1] && nxSame(have, { id: 'z', name: 'Присед' }) === null, 'already in the list: by id or by name');
+  // план
+  const day = nx.nxSetDay({ schedule: ['push'] }, 4, 'legs').schedule; assert(JSON.stringify(day) === '["push",null,null,null,"legs",null,null]', JSON.stringify(day));
+  assert(nx.nxVolume([{ sets: '3' }, { sets: 4 }, {}]) === '3 упражнения, 7 подходов', nx.nxVolume([{ sets: '3' }, { sets: 4 }, {}]));
+  assert(nx.nxRestStep('90 сек', 1) === '2 мин' && nx.nxRestStep('90 сек', -1) === '60 сек' && nx.nxRestStep('45 сек', -1) === '45 сек' && nx.nxRestStep('5 мин', 1) === '5 мин', 'rest up and down');
+  const pool = [{ id: 1, name: 'Жим', _group: 'Грудь' }, { id: 2, name: 'Тяга', _group: 'Спина' }, { id: 3, name: 'Жим 2', _group: 'Грудь' }, { id: 4, name: 'Иное' }]; assert(nx.nxPickRows(pool, '', '').groups.join() === 'Грудь,Спина,Другое', 'each group once: ' + nx.nxPickRows(pool, '', '').groups.join());
+  assert(nx.nxCanDrop([{ done: true }, { done: false }], 2) && !nx.nxCanDrop([{ done: false }, { done: true }], 2) && nx.nxCanDrop([], 2) && !nx.nxCanDrop([{}], 1), 'the last set, if it is not done');
+  // журнал и слова
+  assert(nx.nxByMonth([e('2026-12-31', 'push', 1), e('2026-12-01', 'push', 1), e('2026-11-30', 'push', 1)], T).map(g => g.id + g.items.length).join() === '2026-122,2026-111', 'two months');
+  const mk = o => nx.nxEntryMark(Object.assign({ src: 'auto' }, o)); assert(mk({ done: 0, total: 1 }) === 'Не закончена' && mk({ done: 1, total: 1 }) === '' && mk({ done: -1, total: 0 }) === '' && mk({ done: 1, total: 2, src: 'manual' }) === '', 'the mark');
+  assert([1, 2, 4, 5, 10, 11, 12, 19, 20, 21, 22, 101, 111, 112, 121].map(n => nx.nxPlural(n, 'a', 'b', 'c')).join('') === 'abbccccccabacca', 'plurals: ' + [1, 2, 4, 5, 10, 11, 12, 19, 20, 21, 22, 101, 111, 112, 121].map(n => nx.nxPlural(n, 'a', 'b', 'c')).join(''));
+  assert(nx.nxName('') === '' && nx.nxName('Мой День') === 'Мой День' && nx.nxName('ЖИМОВОЙ') === 'Жимовой', 'names: ' + nx.nxName('ЖИМОВОЙ')); assert(nx.nxSay('Новых ачивок: 3 (покажу потом)') === 'Новых ачивок: 3' && nx.nxSay('Готово') === 'Готово', 'messages');
+  const same = nx.nxEntries({ a: [e(T, 'push', 1, { ts: 1 })], b: [e(T, 'pull', 1, { ts: 3 }), e(T, 'legs', 1, { ts: 2 })] }).map(x => x.workout).join(); assert(same === 'pull,legs,push', 'one day: the latest first: ' + same);
+  // недели и упражнения
+  const wk = nx.nxWeeks({ push: [e('2026-12-21', 'push', 2), e('2026-12-21', 'pull', 3), e('2026-12-08', 'push', 4), e('2026-12-06', 'push', 9), e('2026-12-28', 'push', 9)] }, T, 3); assert(JSON.stringify(wk.map(x => [x.days, x.sets])) === '[[1,4],[0,0],[1,5]]', 'three weeks: ' + JSON.stringify(wk));
+  const R = (d, o, more) => nxRec(d, 'push', Object.assign({}, ...Object.keys(o).map(k => ({ [k]: { sets: o[k].map(w => [w]) } }))), more), X = nx.nxExercises({ push: [R('2026-12-22', { a: [1], c: [0.5, 7, 5] }, { dbMode: 'total' }), R('2026-12-20', { b: [2] }), R('2026-12-18', { d: [2] })] });
+  assert(X.map(x => x.id).join() === 'a,c,b,d' && X[1].runs[0].top === 7 && X[1].runs[0].sets.length === 3 && X[0].mode === 'total', 'equally often - the latest first: ' + X.map(x => x.id).join());
+  const nv = loadNv(), L = (d, t) => nv.nvLabel('workout', 'Тренировка', { done: d, total: t });
+  assert(L(1, 1) === '1/1' && L(1, 9) === '1/9' && L(0, 9) === 'Тренировка' && L(1, 0) === 'Тренировка' && nv.nvLine({ done: 1, total: 1 }) === 100 && nv.nvLine({ done: 50, total: 200 }) === 25 && nv.nvLine({ done: 199, total: 200 }) === 100 && nv.nvLine({ done: 1, total: 200 }) === 2, 'the tab and its line');
+  info('days, minutes, plan, journal, weeks');
+});
+
+test('Edges: beta profile - calories, days, the diary limits', () => {
+  const c = loadCoach(), P = o => Object.assign({ sex: 'm', age: 30, height: 180, weight: 80, goal: 'fit', days: 3 }, o), en = o => { const r = c.profileEnergy(P(o)); return r && [r.bmr, r.tdee, r.target, r.protein].join(); };
+  // 10*80 + 6.25*180 - 5*30 + 5 = 1780
+  assert(en({}) === '1780,2580,2580,128' && en({ days: 1 }) === en({ days: 2 }) && en({ days: 2 }) === '1780,2450,2450,128' && en({ days: 4 }) === '1780,2760,2760,128' && en({ days: 6 }) === '1780,2940,2940,128', 'by days: ' + [en({}), en({ days: 2 }), en({ days: 4 }), en({ days: 6 })].join(' / '));
+  assert(en({ goal: 'mass' }) === '1780,2580,2840,144' && en({ goal: 'strength' }) === '1780,2580,2580,144' && en({ goal: 'cut' }) === '1780,2580,2190,160' && en({ goal: 'x' }) === '1780,2580,2580,128' && en({ sex: 'f' }) === '1610,2340,2340,128', 'by goal and sex: ' + en({ goal: 'mass' }) + ' / ' + en({ goal: 'cut' }) + ' / ' + en({ sex: 'f' }));
+  assert(en({ height: 200, weight: 64 }) !== null && en({ height: 200, weight: 63 }) === null && en({ height: 200, weight: 160 }) !== null && en({ height: 200, weight: 162 }) === null, 'from 16 to 40, both included');
+  const rec = (days, level) => { const r = c.profileRecommend({ days: days, level: level || 'mid' }); return r.days + '/' + r.why.length; };
+  assert([rec(1), rec(2), rec(undefined), rec(6), rec(9), rec(3, 'new'), rec(5, 'new')].join() === '2/1,2/1,3/1,6/1,6/1,3/1,3/2', 'days: ' + [rec(1), rec(2), rec(undefined), rec(6), rec(9), rec(3, 'new'), rec(5, 'new')].join());
+  assert(c.profileNum(null) === 0 && c.profileNum(undefined) === 0 && c.profileNum('abc') === 0 && c.profileNum('72,5') === 72.5 && c.profileBmi(0, 80) === 0, 'numbers from the fields');
+  const add = (l, d, k) => c.bodyLogAdd(l, d, k).map(r => r.date.slice(8) + ':' + r.kg).join(), base = [{ date: '2026-12-01', kg: 80 }, { date: '2026-12-10', kg: 81 }];
+  assert(add(base, '2026-12-05', 250) === '01:80,05:250,10:81' && add(base, '2026-12-20', 30) === '01:80,10:81,20:30' && add(base, '2026-11-02', 70) === '02:70,01:80,10:81' && add(base, '2026-12-05', 250.1) === '01:80,10:81' && add(base, '2026-12-01', 79) === '01:79,10:81', 'the diary is kept by date');
+  const fl = c.feelLogSet([{ date: '2026-12-10', score: 3 }, { date: '2026-12-01', score: 1 }], '2026-12-05', 5).map(r => r.score).join(); assert(fl === '1,5,3', 'and so is how it felt: ' + fl);
+  info('1780 / 2580 kcal, limits, diary');
+});
+
+test('Edges: the sound really reaches the speaker', () => {
+  const log = [], out = { id: 'out' };
+  const node = o => Object.assign({ to: null, connect(n) { this.to = n; } }, o), param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  class Ctx { constructor() { this.state = 'suspended'; this.currentTime = 10; this.destination = out; }
+    createBuffer(ch, len, rate) { return { ch: ch, len: len, rate: rate }; }
+    createBufferSource() { const s = node({ kind: 'prime', start(t) { s.at = t; } }); log.push(s); return s; }
+    createOscillator() { const s = node({ kind: 'note', frequency: {}, start(t) { s.at = t; }, stop(t) { s.end = t; } }); log.push(s); return s; }
+    createGain() { return node({ gain: param() }); }
+    resume() { this.state = 'running'; return { catch: f => { this.caught = f; } }; } }
+  const ux = loadUx({ window: { AudioContext: Ctx } }), ctx = ux.uxAudioUnlock();
+  assert(log.length === 1 && log[0].to === out && log[0].at === 0 && log[0].buffer.ch === 1 && log[0].buffer.len === 1 && ctx.caught, 'the silent start in the tap goes to the speaker; a refusal of resume() is caught');
+  ux.uxRestDone(); const notes = log.filter(n => n.kind === 'note');
+  assert(notes.length === 2 && notes.every(n => n.to && n.to.to === out), 'both notes of the end of the rest go through the volume to the speaker');
+  assert(notes.every(n => n.at >= 10 && n.at < 10.5 && n.end > n.at && n.end < 11), 'and are over within a second: ' + notes.map(n => n.at + '-' + n.end).join());
+  assert(loadUx({ window: {} }).uxPlay('done') === false, 'no audio in the browser: quiet, not an error');
+  info('notes connected and timed');
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  SUMMARY
 // ═══════════════════════════════════════════════════════════════════════════

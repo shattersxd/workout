@@ -59,7 +59,7 @@ function coachExerciseSessions(entries) {
       const mx = Math.max.apply(null, ws);
       const m = map[x.id] || (map[x.id] = { id: x.id, name: x.name || x.id, byDay: {} });
       if (!m.byDay[dn] || m.byDay[dn] < mx) m.byDay[dn] = mx;
-      if (x.name) m.name = x.name;
+      if (x.name && !(m.named > dn)) { m.name = x.name; m.named = dn; }   // имя - из самой новой записи: журнал идёт от новых к старым
     });
   });
   return Object.keys(map).map(function (id) {

@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = 'c19ccfd2212f';
+var APP_BUILD = '785f4f105de3';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -5378,7 +5378,7 @@ function coachExerciseSessions(entries) {
       const mx = Math.max.apply(null, ws);
       const m = map[x.id] || (map[x.id] = { id: x.id, name: x.name || x.id, byDay: {} });
       if (!m.byDay[dn] || m.byDay[dn] < mx) m.byDay[dn] = mx;
-      if (x.name) m.name = x.name;
+      if (x.name && !(m.named > dn)) { m.name = x.name; m.named = dn; }   // имя - из самой новой записи: журнал идёт от новых к старым
     });
   });
   return Object.keys(map).map(function (id) {
