@@ -7369,7 +7369,6 @@ test('Big journal: drawn in parts, the weights are collected once, labels say wh
   assert(src.includes('key={entry.workout + "|" + (entry.ts || i)}'), 'a deleted entry does not hand its open state to the neighbour');
   assert(/if \(memo\.list && memo\.h === data\.history && memo\.s === data\.sessions\) return memo\.list;/.test(src), 'one pass while the data is the same');
   assert(src.includes('["СЕЙЧАС", last + ') && src.includes('["РЕКОРД", maxAll + ') && src.includes('|  сейчас {last}') && !src.includes('макс {last}'), 'the last weight is not called the maximum');
-  assert((src.match(/prog\.slice\(-EX_CHART\)/g) || []).length === 2, 'the chart: as many bars as labels fit');
   assert((src.match(/ref=\{dayRow\}/g) || []).length === 2, 'the chosen workout is scrolled into view in both rows');
   info('30 entries at a time');
 });
@@ -7390,6 +7389,21 @@ test('Damaged or full storage: the old data is put aside, never overwritten with
   r = run({}); assert(r.lost === '' && r.ok && r.d.trash.length === 0, 'the first start');
   assert(src.includes('setSaveBad(!saveData(data));') && src.includes('role="alert"'), 'the owner is told');
   info('kept aside / not written / reported');
+});
+
+test('Weight line: round scale not from zero, gaps by date, one point and a flat weight', () => {
+  const code = src.slice(src.indexOf('function weightScale('), src.indexOf('const moreBtn'));
+  const { weightScale, weightPoints } = new Function(code + '; return { weightScale, weightPoints };')();
+  assert(JSON.stringify(weightScale([60, 70, 62.5])) === '{"lo":60,"hi":70,"ticks":[60,65,70]}', JSON.stringify(weightScale([60, 70, 62.5])));
+  assert(weightScale([50, 50]).ticks.join() === '49,50,51' && weightScale([0.5]).lo === 0, 'a flat weight sits between two lines, no negative weights');
+  for (let a = 1; a < 300; a += 3.5) for (let b = a; b < 400; b += 7.5) { const s = weightScale([a, b]); assert(s.ticks.length >= 2 && s.ticks.length <= 5 && s.lo <= a && s.hi >= b && s.hi > s.lo && s.ticks[s.ticks.length - 1] === s.hi, 'scale for ' + a + '-' + b + ': ' + JSON.stringify(s)); }
+  const list = [['2026-11-01', 60], ['2026-11-03', 65], ['2026-12-01', 70]].map(r => ({ date: r[0], maxW: r[1] }));
+  const p = weightPoints(list, weightScale([60, 65, 70]));
+  assert(p[0].x === 0 && p[2].x === 100 && p[1].x < 7 && p[0].y === 100 && p[1].y === 50 && p[2].y === 0, 'a month off is a long segment: ' + JSON.stringify(p));
+  assert(weightPoints([list[0]], weightScale([60]))[0].x === 50, 'one workout - one dot in the middle');
+  assert(src.includes('<WeightLine key={journalEx.id} list={prog.slice(-EX_CHART)}') && src.indexOf('function WeightLine(') > src.indexOf('export default function App'), 'the component stands after App');
+  assert(headSrc.includes('@keyframes lineIn{'), 'the line is drawn by a declared animation');
+  info('60..70 fills the height');
 });
 
 test('Rest bar (main version): names the next set or the next exercise', () => {

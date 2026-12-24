@@ -1728,7 +1728,24 @@ function nextPlanned(schedule, today, done) {
 
 const stepBtn = { width: 44, height: 46, padding: 0, background: "none", border: "none", color: "var(--tx-999)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 };
 const LOG_PAGE = 30;       // записей журнала за один раз
-const EX_CHART = 8;        // столбиков в "Динамике веса": больше подписи не помещаются
+const EX_CHART = 24;       // точек на линии веса: последние тренировки с упражнением
+// Шкала линии веса: от круглого числа под меньшим весом до круглого над большим, не больше пяти делений. Начинается не с
+// нуля: рост с 60 до 70 должен быть виден. Вес не менялся - по делению сверху и снизу.
+function weightScale(ws) {
+  const min = Math.min.apply(null, ws), max = Math.max.apply(null, ws);
+  const step = [1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200].filter(s => (max - min) / s <= 3)[0] || 500;
+  let lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  if (lo === hi) { lo = Math.max(0, lo - step); hi = hi + step; }
+  const ticks = [];
+  for (let v = lo; v <= hi + step / 100; v += step) ticks.push(Math.round(v * 100) / 100);
+  return { lo: lo, hi: hi, ticks: ticks };
+}
+// Точки линии в процентах: по ширине - дата (перерыв виден как длинный отрезок), по высоте - вес
+function weightPoints(list, sc) {
+  const day = p => new Date(p.date).getTime();
+  const from = day(list[0]), span = day(list[list.length - 1]) - from;
+  return list.map(p => ({ x: span ? (day(p) - from) / span * 100 : 50, y: (sc.hi - p.maxW) / (sc.hi - sc.lo) * 100 }));
+}
 const moreBtn = { width: "100%", minHeight: 48, marginBottom: 12, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-ccc)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
 const cardBtn = { flex: 1, minWidth: 0, height: 44, padding: 0, background: "var(--bg-1a1a22)", border: "1px solid transparent", borderRadius: 12, color: "var(--tx-ccc)", fontSize: 13, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
 
@@ -4001,25 +4018,7 @@ export default function App() {
                       })()}
 
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 12 }}>ДИНАМИКА ВЕСА{prog.length > EX_CHART ? ", ПОСЛЕДНИЕ " + EX_CHART : ""}</div>
-                      <div style={{ display: "flex", gap: 4, alignItems: "flex-end", height: 130, marginBottom: 8, background: "var(--bg-0a0a0c)", borderRadius: 10, padding: "12px 10px", border: "1px solid var(--bd-161620)" }}>
-                        {prog.slice(-EX_CHART).map((p, pi, arr) => {
-                          const h = maxAll > 0 ? Math.max(6, Math.round((p.maxW / maxAll) * 96)) : 6;
-                          const isLast = pi === arr.length - 1;
-                          return (
-                            <div key={pi} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, minWidth: 0 }}>
-                              <div style={{ fontSize: 11, color: isLast ? ink(w.color) : "var(--tx-999)", fontWeight: isLast ? 700 : 400 }}>{p.maxW}</div>
-                              <div style={{ width: "100%", height: h, borderRadius: 3, background: isLast ? w.color : "var(--bg-2a2a3a)", transition: "height 0.3s" }} />
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <div style={{ display: "flex", gap: 4, marginBottom: 24 }}>
-                        {prog.slice(-EX_CHART).map((p, pi) => (
-                          <div key={pi} style={{ flex: 1, fontSize: 11, color: "var(--tx-888)", textAlign: "center", minWidth: 0, overflow: "hidden" }}>
-                            {dayMonth(p.date)}
-                          </div>
-                        ))}
-                      </div>
+                      <WeightLine key={journalEx.id} list={prog.slice(-EX_CHART)} record={maxAll} unit={weightUnit(journalEx.name)} color={ink(w.color)} />
 
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>ПО ТРЕНИРОВКАМ</div>
                       {prog.slice().reverse().slice(0, logMore).map((p, pi) => (
@@ -4833,6 +4832,52 @@ function DropButton(props) {
       style={{ width: props.wide ? "100%" : undefined, padding: "6px 10px", borderRadius: 6, border: `1px solid ${sure ? "var(--tx-ff6b6b)" : "var(--bd-3a1a1a)"}`, background: "none", color: sure ? "var(--tx-ff6b6b)" : "var(--tx-cc7777)", fontSize: 11, fontWeight: sure ? 700 : 400, cursor: "pointer", fontFamily: "inherit" }}>
       {sure ? props.ask || "ТОЧНО?" : props.label || "УДАЛИТЬ"}
     </button>
+  );
+}
+
+// Вес упражнения линией. Палец на графике выбирает ближайшую тренировку, строка сверху говорит дату и вес; сначала - последняя
+function WeightLine(props) {
+  const list = props.list, last = list.length - 1;
+  const [at, setAt] = useState(null);
+  const sel = at === null || at > last ? last : at;
+  const sc = weightScale(list.map(p => p.maxW)), pts = weightPoints(list, sc);
+  const pick = e => {
+    const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 100;
+    let best = 0;
+    pts.forEach((p, i) => { if (Math.abs(p.x - x) < Math.abs(pts[best].x - x)) best = i; });
+    setAt(best);
+  };
+  const p = list[sel];
+  const say = d => new Date(d).toLocaleDateString("ru", { day: "numeric", month: "long" });
+  return (
+    <div style={{ background: "var(--bg-0a0a0c)", border: "1px solid var(--bd-161620)", borderRadius: 12, padding: "12px 14px 10px", marginBottom: 24 }}>
+      <div aria-live="polite" style={{ display: "flex", alignItems: "baseline", gap: 8, minHeight: 24, marginBottom: 14 }}>
+        <span style={{ fontSize: 17, fontWeight: 700, color: "var(--tx-fff)", whiteSpace: "nowrap" }}>{p.maxW} {props.unit}</span>
+        <span style={{ fontSize: 13, color: "var(--tx-999)" }}>{say(p.date)}{p.maxW === props.record ? ", рекорд" : ""}</span>
+      </div>
+      <div style={{ display: "flex", gap: 10 }}>
+        <div role="img" aria-label={"Вес с " + say(list[0].date) + " по " + say(list[last].date) + ": от " + list[0].maxW + " до " + list[last].maxW + " " + props.unit}
+          onPointerDown={pick} onPointerMove={pick} style={{ position: "relative", flex: 1, height: 140, margin: "0 6px", touchAction: "pan-y", cursor: "pointer" }}>
+          {sc.ticks.map(v => <div key={v} style={{ position: "absolute", left: -6, right: -6, top: (sc.hi - v) / (sc.hi - sc.lo) * 100 + "%", height: 1, background: "var(--bd-1a1a22)" }} />)}
+          <div style={{ position: "absolute", top: 0, bottom: 0, left: pts[sel].x + "%", width: 1, background: "var(--bd-333)" }} />
+          <div className="app-anim" style={{ position: "absolute", inset: 0, animation: "lineIn 0.5s ease-out" }}>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" }}>
+              <polyline points={pts.map(q => q.x + "," + q.y).join(" ")} fill="none" stroke={props.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+            {/* точки - пока их мало; иначе только выбранная */}
+            {pts.map((q, i) => (i === sel || list.length <= 12) && (
+              <div key={i} style={{ position: "absolute", left: q.x + "%", top: q.y + "%", width: i === sel ? 12 : 8, height: i === sel ? 12 : 8, borderRadius: "50%", background: props.color, transform: "translate(-50%,-50%)", boxShadow: "0 0 0 2px var(--bg-0a0a0c)" }} />
+            ))}
+          </div>
+        </div>
+        <div aria-hidden="true" style={{ position: "relative", width: 34, flexShrink: 0 }}>
+          {sc.ticks.map(v => <div key={v} style={{ position: "absolute", right: 0, top: (sc.hi - v) / (sc.hi - sc.lo) * 100 + "%", transform: "translateY(-50%)", fontSize: 11, color: "var(--tx-888)" }}>{v}</div>)}
+        </div>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 12, marginRight: 44, fontSize: 11, color: "var(--tx-888)" }}>
+        <span>{dayMonth(list[0].date)}</span>{last > 0 && <span>{dayMonth(list[last].date)}</span>}
+      </div>
+    </div>
   );
 }
 
