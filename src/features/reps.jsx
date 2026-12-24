@@ -364,6 +364,48 @@ function rxEase(history, from, today) {
   for (let i = 1; i < days.length; i++) gap = Math.max(gap, days[i] - days[i - 1]);
   return gap < RX_BREAK_DAYS ? null : { days: gap, share: gap >= RX_BREAK_LONG ? 0.8 : 0.9 };
 }
+// ---- Застой ----
+// Рост - больше вес, больше повторов с тем же весом или выше расчётный максимум. RX_STUCK тренировок подряд без роста после
+// лучшей - застой. Судим только по тренировкам, где повторы записаны у всех подходов: вес один и тот же, а повторы 4, 5, 6 -
+// это рост, и без повторов его не видно. Счёт начинается заново, если вес сбросили (на 5% и больше) или был долгий перерыв
+const RX_STUCK = 3;
+function rxRuns(entries, exId, mode) {
+  const byDate = {};
+  (entries || []).forEach(function (e) {
+    (e && e.detail || []).forEach(function (x) {
+      if (!x || x.id !== exId || (/гантел/i.test(x.name || "") && (e.dbMode || "single") !== (mode || "single"))) return;
+      const sets = (x.sets || []).filter(function (s) { return s && s.done; }).map(function (s) { return { w: parseFloat(String(s.w).replace(",", ".")) || 0, r: s.r }; }).filter(function (s) { return s.w > 0; });
+      if (!sets.length) return;
+      byDate[e.date] = { t: Date.UTC(+e.date.slice(0, 4), +e.date.slice(5, 7) - 1, +e.date.slice(8, 10)) / 86400000, w: Math.max.apply(null, sets.map(function (s) { return s.w; })),
+        known: sets.every(function (s) { return rxValid(s.r); }), reps: sets.map(function (s) { return s.r; }), e1: Math.max.apply(null, sets.map(function (s) { return rxE1(s.w, s.r) || 0; })) };
+    });
+  });
+  return Object.keys(byDate).sort().map(function (k) { return byDate[k]; });
+}
+function rxBetter(a, b) {
+  if (a.w !== b.w) return a.w > b.w || (b.e1 > 0 && a.e1 >= b.e1 + RX_E1_MIN);
+  const n = Math.min(a.reps.length, b.reps.length), sum = function (x) { return x.reps.slice(0, n).reduce(function (q, r) { return q + r; }, 0); };
+  return sum(a) > sum(b) || (b.e1 > 0 && a.e1 >= b.e1 + RX_E1_MIN);
+}
+// { n - тренировок подряд без роста, w - вес лучшей, grew - среди последних RX_STUCK тренировок был рост }
+function rxStreak(runs) {
+  let best = null, prev = null, n = 0, up = -1;
+  runs.forEach(function (s, i) {
+    if (!s.known) { best = null; n = 0; }
+    else if (!best || s.w <= prev.w * 0.95 || s.t - prev.t >= RX_BREAK_LONG) { best = s; n = 0; }
+    else if (rxBetter(s, best)) { best = s; n = 0; up = i; }
+    else n++;
+    prev = s;
+  });
+  return { n: n, w: best ? best.w : 0, grew: up >= 0 && up >= runs.length - RX_STUCK };
+}
+// Для карточки: { n, w } или null. Верх диапазона взят во всех подходах - не застой: пора прибавлять (rxAdvice)
+function rxStall(data, day, exId, name, planStr, today, res) {
+  if (rxOwnWeight(name) || !rxPlan(planStr)) return null;
+  const list = ((data.history || {})[day] || []).filter(function (e) { return e && e.date < (res ? res.date : today); }), st = rxStreak(rxRuns(list, exId, data.dbMode));
+  const adv = rxTip(data, day, exId, planStr, today, res);
+  return st.n >= RX_STUCK && !(adv && adv.up) ? { n: st.n, w: st.w } : null;
+}
 // Всё для показа: { no, goal, was, grow } или null, если повторы прошлого раза неизвестны. i - подход, w - его вес
 function rxAim(past, name, planStr, sets, i, w, base, ease) {
   const plan = rxPlan(planStr);

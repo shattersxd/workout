@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = 'e01037ec9fd2';
+var APP_BUILD = '676352cd6cf2';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -4171,6 +4171,48 @@ function rxEase(history, from, today) {
   for (let i = 1; i < days.length; i++) gap = Math.max(gap, days[i] - days[i - 1]);
   return gap < RX_BREAK_DAYS ? null : { days: gap, share: gap >= RX_BREAK_LONG ? 0.8 : 0.9 };
 }
+// ---- Застой ----
+// Рост - больше вес, больше повторов с тем же весом или выше расчётный максимум. RX_STUCK тренировок подряд без роста после
+// лучшей - застой. Судим только по тренировкам, где повторы записаны у всех подходов: вес один и тот же, а повторы 4, 5, 6 -
+// это рост, и без повторов его не видно. Счёт начинается заново, если вес сбросили (на 5% и больше) или был долгий перерыв
+const RX_STUCK = 3;
+function rxRuns(entries, exId, mode) {
+  const byDate = {};
+  (entries || []).forEach(function (e) {
+    (e && e.detail || []).forEach(function (x) {
+      if (!x || x.id !== exId || (/гантел/i.test(x.name || "") && (e.dbMode || "single") !== (mode || "single"))) return;
+      const sets = (x.sets || []).filter(function (s) { return s && s.done; }).map(function (s) { return { w: parseFloat(String(s.w).replace(",", ".")) || 0, r: s.r }; }).filter(function (s) { return s.w > 0; });
+      if (!sets.length) return;
+      byDate[e.date] = { t: Date.UTC(+e.date.slice(0, 4), +e.date.slice(5, 7) - 1, +e.date.slice(8, 10)) / 86400000, w: Math.max.apply(null, sets.map(function (s) { return s.w; })),
+        known: sets.every(function (s) { return rxValid(s.r); }), reps: sets.map(function (s) { return s.r; }), e1: Math.max.apply(null, sets.map(function (s) { return rxE1(s.w, s.r) || 0; })) };
+    });
+  });
+  return Object.keys(byDate).sort().map(function (k) { return byDate[k]; });
+}
+function rxBetter(a, b) {
+  if (a.w !== b.w) return a.w > b.w || (b.e1 > 0 && a.e1 >= b.e1 + RX_E1_MIN);
+  const n = Math.min(a.reps.length, b.reps.length), sum = function (x) { return x.reps.slice(0, n).reduce(function (q, r) { return q + r; }, 0); };
+  return sum(a) > sum(b) || (b.e1 > 0 && a.e1 >= b.e1 + RX_E1_MIN);
+}
+// { n - тренировок подряд без роста, w - вес лучшей, grew - среди последних RX_STUCK тренировок был рост }
+function rxStreak(runs) {
+  let best = null, prev = null, n = 0, up = -1;
+  runs.forEach(function (s, i) {
+    if (!s.known) { best = null; n = 0; }
+    else if (!best || s.w <= prev.w * 0.95 || s.t - prev.t >= RX_BREAK_LONG) { best = s; n = 0; }
+    else if (rxBetter(s, best)) { best = s; n = 0; up = i; }
+    else n++;
+    prev = s;
+  });
+  return { n: n, w: best ? best.w : 0, grew: up >= 0 && up >= runs.length - RX_STUCK };
+}
+// Для карточки: { n, w } или null. Верх диапазона взят во всех подходах - не застой: пора прибавлять (rxAdvice)
+function rxStall(data, day, exId, name, planStr, today, res) {
+  if (rxOwnWeight(name) || !rxPlan(planStr)) return null;
+  const list = ((data.history || {})[day] || []).filter(function (e) { return e && e.date < (res ? res.date : today); }), st = rxStreak(rxRuns(list, exId, data.dbMode));
+  const adv = rxTip(data, day, exId, planStr, today, res);
+  return st.n >= RX_STUCK && !(adv && adv.up) ? { n: st.n, w: st.w } : null;
+}
 // Всё для показа: { no, goal, was, grow } или null, если повторы прошлого раза неизвестны. i - подход, w - его вес
 function rxAim(past, name, planStr, sets, i, w, base, ease) {
   const plan = rxPlan(planStr);
@@ -5183,7 +5225,7 @@ function WtStrip(props) {
 // Локальный тренер на правилах: работает на телефоне, без сети и без ключей, данные никуда
 // не уходят. Читает журнал (data.history) и расписание (data.schedule) и выдаёт сводку и советы.
 // Правила и пороги - константы ниже; каждый совет имеет id, чтобы его можно было скрыть.
-// Повторов приложение не хранит, поэтому судим только по весам, отметкам и датам.
+// Судим по весам, отметкам и датам; повторы, если записаны, снимают ложный застой (rxStreak): вес тот же, а их больше.
 
 const COACH_BREAK_DAYS = 14;        // перерыв, после которого советуем осторожный старт
 const COACH_PLATEAU_STUCK = 3;      // столько тренировок подряд без нового максимума = застой
@@ -5376,7 +5418,7 @@ function coachAnalyze(d, today) {
     const s = x.sessions;
     const lastS = s[s.length - 1];
     const st = coachStuck(s);
-    if (s.length >= COACH_PLATEAU_MIN_SESSIONS && st.stuck >= COACH_PLATEAU_STUCK && todayDn - lastS.dn <= 30) {
+    if (s.length >= COACH_PLATEAU_MIN_SESSIONS && st.stuck >= COACH_PLATEAU_STUCK && todayDn - lastS.dn <= 30 && !(typeof rxStreak === "function" && rxStreak(rxRuns(entries, x.id, d.dbMode)).grew)) {
       plateaus.push({ x: x, st: st });
     }
     if (s.length >= 2 && st.stuck === 0 && todayDn - lastS.dn <= 7) {
@@ -8186,8 +8228,9 @@ function NxSets(props) {
   // Советы стоят до первой отметки: исчезни они от первого нажатия на "+", подходы под пальцем уехали бы вверх
   const fresh = it.sets.every(s => !s.done) && it.sets.some(s => !s.weight);
   const ease = x.ease(ex);   // после перерыва - вес легче, а не прибавка
-  const tip = fresh && !ease ? rxAdvice(past, ex.reps) : null;
-  const hint = fresh && !ease && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;
+  const stall = fresh && !ease ? x.stall(ex) : null;
+  const tip = fresh && !ease && !stall ? rxAdvice(past, ex.reps) : null;
+  const hint = fresh && !ease && !stall && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;
   const plan = rxPlan(ex.reps);
   let next = -1;
   it.sets.forEach((s, i) => { if (next < 0 && !s.done) next = i; });
@@ -8207,6 +8250,12 @@ function NxSets(props) {
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 12px 12px 16px" }}>
           <div className="nx-grow nx-s">После перерыва ({ease.days} {coachPlural(ease.days, "день", "дня", "дней")}) лучше {ease.to ? "начать легче" : "без рекордов"}.</div>
           {ease.to && <button className="nx-chip" style={{ background: "var(--nx-2)", color: "var(--nx-t1)" }} onClick={() => x.applyProg(ex.id, it.n, ease.to)}>Взять {nxNum(ease.to)}</button>}
+        </div>
+      )}
+      {stall && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 12px 12px 16px" }}>
+          <div className="nx-grow nx-s">{stall.n} {coachPlural(stall.n, "тренировка", "тренировки", "тренировок")} без роста. Лучше сбросить вес и набрать заново.</div>
+          <button className="nx-chip" style={{ background: "var(--nx-2)", color: "var(--nx-t1)" }} onClick={() => x.applyProg(ex.id, it.n, stall.to)}>Взять {nxNum(stall.to)}</button>
         </div>
       )}
       {hint && (
@@ -10864,6 +10913,13 @@ function App() {
     return { days: ease.days, to: rxOwnWeight(ex.name) || !(top > 0) ? null : wtLess(wtOf(data, ex.id, ex.name), top, ease.share) };
   }
 
+  // Застой (rxStall): { n, to } - тренировок без роста и вес полегче, с которого набирать заново; null - растёт или судить рано
+  function getStall(ex) {
+    const st = rxStall(data, activeDay, ex.id, ex.name, ex.reps, todayKey(), kpRes(data, sessionKey));
+    const to = st && wtLess(wtOf(data, ex.id, ex.name), st.w, 0.9);
+    return to ? { n: st.n, to: to } : null;
+  }
+
   // Цель следующего подхода по прошлому разу (rxAim, src/features/reps.jsx); null - повторы раньше не записаны или всё сделано
   function getAim(ex, n) {
     if (!ex) return null;
@@ -11035,7 +11091,7 @@ function App() {
     colorOf: getPlanColor, nameOf: key => nxName((getWorkout(key) || ((data.history || {})[key] || [])[0] || {}).name || "Тренировка"),
     baseOf: dayBase, pool: getAllExercises, unit: weightUnit,
     getExercise: getExercise, setExSets: setExSets, updateSet: updateSet, toggle: toggleDone, suggest: getSuggestedWeight, lastWeight: getLastWeight,
-    progHint: getProgressionHint, ease: getEase, applyProg: applyProgression, setRxPick: setRxPick, setRxFix: setRxFix, setLiveEdit: setLiveEdit, toast: showToast,
+    progHint: getProgressionHint, ease: getEase, stall: getStall, applyProg: applyProgression, setRxPick: setRxPick, setRxFix: setRxFix, setLiveEdit: setLiveEdit, toast: showToast,
     openAdd: () => { setAddExModal(true); setAddExSearch(""); }, finish: finishWorkout, resume: resumeSession, cancelResume: cancelResume,
     exportBackup: exportBackup, remove: deleteHistoryEntry, restore: restoreHistoryEntry, purge: purgeTrash,
     journalMode: journalMode, setJournalMode: setJournalMode, journalDay: journalDay, setJournalDay: setJournalDay, journalQ: journalQ, setJournalQ: setJournalQ,
@@ -11218,10 +11274,12 @@ function App() {
               const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);
               // Повторы прошлого раза записаны: прибавка - когда верх диапазона взят во всех подходах (src/features/reps.jsx)
               const repTip = hintOn && typeof rxTip === "function" ? rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey)) : null;
-              const ease = hintOn ? getEase(ex) : null;   // после перерыва - вес легче, а не прибавка
-              const progHint = hintOn && !ease && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
-              const allDone = exProg.done === getExSets(baseEx.id);
               const aim = skipped || editMode ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
+              const ease = hintOn ? getEase(ex) : null;   // после перерыва - вес легче, а не прибавка
+              const stall = hintOn && !ease ? getStall(ex) : null;
+              const soft = ease && (ease.to || !aim) ? ease : stall;   // одна плашка на оба случая: легче, чем в прошлый раз
+              const progHint = hintOn && !ease && !stall && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
+              const allDone = exProg.done === getExSets(baseEx.id);
               const canSwap = hasAlts(baseEx.id);
               // Выполненное упражнение сворачивается в строку с результатом; нажатие на строку открывает и закрывает любую карточку
               const foldKey = sessionKey + "|" + baseEx.id;
@@ -11309,12 +11367,14 @@ function App() {
                     </div>
                   )}
 
-                  <MvOpen open={!skipped && !editMode && !!ease && (!!ease.to || !aim)}>{ease && (
+                  <MvOpen open={!skipped && !editMode && !!soft}>{soft && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", minHeight: 44, background: "var(--bg-1a1a22)", borderRadius: 10 }}>
                       <div style={{ flex: 1, fontSize: 12, color: "var(--tx-ccc)", lineHeight: 1.5 }}>
-                        После перерыва ({ease.days} {plural(ease.days, "день", "дня", "дней")}) лучше {ease.to ? <>начать легче: <span style={{ color: "var(--tx-fff)", fontWeight: 700, whiteSpace: "nowrap" }}>{ease.to} {weightUnit(ex.name)}</span></> : "без рекордов"}
+                        {soft === stall ? stall.n + " " + plural(stall.n, "тренировка", "тренировки", "тренировок") + " без роста. Сбрось вес и набери заново: "
+                          : "После перерыва (" + ease.days + " " + plural(ease.days, "день", "дня", "дней") + ") лучше " + (ease.to ? "начать легче: " : "без рекордов")}
+                        {soft.to && <span style={{ color: "var(--tx-fff)", fontWeight: 700, whiteSpace: "nowrap" }}>{soft.to} {weightUnit(ex.name)}</span>}
                       </div>
-                      {ease.to && <button onClick={() => applyProgression(ex.id, getExSets(baseEx.id), ease.to)}
+                      {soft.to && <button onClick={() => applyProgression(ex.id, getExSets(baseEx.id), soft.to)}
                         style={{ minHeight: 44, padding: "0 14px", borderRadius: 8, border: "1px solid var(--tx-888)", background: "none", color: "var(--tx-fff)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
                         ВЗЯТЬ
                       </button>}

@@ -3056,6 +3056,13 @@ export default function App() {
     return { days: ease.days, to: rxOwnWeight(ex.name) || !(top > 0) ? null : wtLess(wtOf(data, ex.id, ex.name), top, ease.share) };
   }
 
+  // Застой (rxStall): { n, to } - тренировок без роста и вес полегче, с которого набирать заново; null - растёт или судить рано
+  function getStall(ex) {
+    const st = rxStall(data, activeDay, ex.id, ex.name, ex.reps, todayKey(), kpRes(data, sessionKey));
+    const to = st && wtLess(wtOf(data, ex.id, ex.name), st.w, 0.9);
+    return to ? { n: st.n, to: to } : null;
+  }
+
   // Цель следующего подхода по прошлому разу (rxAim, src/features/reps.jsx); null - повторы раньше не записаны или всё сделано
   function getAim(ex, n) {
     if (!ex) return null;
@@ -3227,7 +3234,7 @@ export default function App() {
     colorOf: getPlanColor, nameOf: key => nxName((getWorkout(key) || ((data.history || {})[key] || [])[0] || {}).name || "Тренировка"),
     baseOf: dayBase, pool: getAllExercises, unit: weightUnit,
     getExercise: getExercise, setExSets: setExSets, updateSet: updateSet, toggle: toggleDone, suggest: getSuggestedWeight, lastWeight: getLastWeight,
-    progHint: getProgressionHint, ease: getEase, applyProg: applyProgression, setRxPick: setRxPick, setRxFix: setRxFix, setLiveEdit: setLiveEdit, toast: showToast,
+    progHint: getProgressionHint, ease: getEase, stall: getStall, applyProg: applyProgression, setRxPick: setRxPick, setRxFix: setRxFix, setLiveEdit: setLiveEdit, toast: showToast,
     openAdd: () => { setAddExModal(true); setAddExSearch(""); }, finish: finishWorkout, resume: resumeSession, cancelResume: cancelResume,
     exportBackup: exportBackup, remove: deleteHistoryEntry, restore: restoreHistoryEntry, purge: purgeTrash,
     journalMode: journalMode, setJournalMode: setJournalMode, journalDay: journalDay, setJournalDay: setJournalDay, journalQ: journalQ, setJournalQ: setJournalQ,
@@ -3410,10 +3417,12 @@ export default function App() {
               const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);
               // Повторы прошлого раза записаны: прибавка - когда верх диапазона взят во всех подходах (src/features/reps.jsx)
               const repTip = hintOn && typeof rxTip === "function" ? rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey)) : null;
-              const ease = hintOn ? getEase(ex) : null;   // после перерыва - вес легче, а не прибавка
-              const progHint = hintOn && !ease && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
-              const allDone = exProg.done === getExSets(baseEx.id);
               const aim = skipped || editMode ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
+              const ease = hintOn ? getEase(ex) : null;   // после перерыва - вес легче, а не прибавка
+              const stall = hintOn && !ease ? getStall(ex) : null;
+              const soft = ease && (ease.to || !aim) ? ease : stall;   // одна плашка на оба случая: легче, чем в прошлый раз
+              const progHint = hintOn && !ease && !stall && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
+              const allDone = exProg.done === getExSets(baseEx.id);
               const canSwap = hasAlts(baseEx.id);
               // Выполненное упражнение сворачивается в строку с результатом; нажатие на строку открывает и закрывает любую карточку
               const foldKey = sessionKey + "|" + baseEx.id;
@@ -3501,12 +3510,14 @@ export default function App() {
                     </div>
                   )}
 
-                  <MvOpen open={!skipped && !editMode && !!ease && (!!ease.to || !aim)}>{ease && (
+                  <MvOpen open={!skipped && !editMode && !!soft}>{soft && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", minHeight: 44, background: "var(--bg-1a1a22)", borderRadius: 10 }}>
                       <div style={{ flex: 1, fontSize: 12, color: "var(--tx-ccc)", lineHeight: 1.5 }}>
-                        После перерыва ({ease.days} {plural(ease.days, "день", "дня", "дней")}) лучше {ease.to ? <>начать легче: <span style={{ color: "var(--tx-fff)", fontWeight: 700, whiteSpace: "nowrap" }}>{ease.to} {weightUnit(ex.name)}</span></> : "без рекордов"}
+                        {soft === stall ? stall.n + " " + plural(stall.n, "тренировка", "тренировки", "тренировок") + " без роста. Сбрось вес и набери заново: "
+                          : "После перерыва (" + ease.days + " " + plural(ease.days, "день", "дня", "дней") + ") лучше " + (ease.to ? "начать легче: " : "без рекордов")}
+                        {soft.to && <span style={{ color: "var(--tx-fff)", fontWeight: 700, whiteSpace: "nowrap" }}>{soft.to} {weightUnit(ex.name)}</span>}
                       </div>
-                      {ease.to && <button onClick={() => applyProgression(ex.id, getExSets(baseEx.id), ease.to)}
+                      {soft.to && <button onClick={() => applyProgression(ex.id, getExSets(baseEx.id), soft.to)}
                         style={{ minHeight: 44, padding: "0 14px", borderRadius: 8, border: "1px solid var(--tx-888)", background: "none", color: "var(--tx-fff)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
                         ВЗЯТЬ
                       </button>}

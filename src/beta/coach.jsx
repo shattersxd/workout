@@ -2,7 +2,7 @@
 // Локальный тренер на правилах: работает на телефоне, без сети и без ключей, данные никуда
 // не уходят. Читает журнал (data.history) и расписание (data.schedule) и выдаёт сводку и советы.
 // Правила и пороги - константы ниже; каждый совет имеет id, чтобы его можно было скрыть.
-// Повторов приложение не хранит, поэтому судим только по весам, отметкам и датам.
+// Судим по весам, отметкам и датам; повторы, если записаны, снимают ложный застой (rxStreak): вес тот же, а их больше.
 
 const COACH_BREAK_DAYS = 14;        // перерыв, после которого советуем осторожный старт
 const COACH_PLATEAU_STUCK = 3;      // столько тренировок подряд без нового максимума = застой
@@ -195,7 +195,7 @@ function coachAnalyze(d, today) {
     const s = x.sessions;
     const lastS = s[s.length - 1];
     const st = coachStuck(s);
-    if (s.length >= COACH_PLATEAU_MIN_SESSIONS && st.stuck >= COACH_PLATEAU_STUCK && todayDn - lastS.dn <= 30) {
+    if (s.length >= COACH_PLATEAU_MIN_SESSIONS && st.stuck >= COACH_PLATEAU_STUCK && todayDn - lastS.dn <= 30 && !(typeof rxStreak === "function" && rxStreak(rxRuns(entries, x.id, d.dbMode)).grew)) {
       plateaus.push({ x: x, st: st });
     }
     if (s.length >= 2 && st.stuck === 0 && todayDn - lastS.dn <= 7) {

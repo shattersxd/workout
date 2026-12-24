@@ -188,8 +188,9 @@ function NxSets(props) {
   // Советы стоят до первой отметки: исчезни они от первого нажатия на "+", подходы под пальцем уехали бы вверх
   const fresh = it.sets.every(s => !s.done) && it.sets.some(s => !s.weight);
   const ease = x.ease(ex);   // после перерыва - вес легче, а не прибавка
-  const tip = fresh && !ease ? rxAdvice(past, ex.reps) : null;
-  const hint = fresh && !ease && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;
+  const stall = fresh && !ease ? x.stall(ex) : null;
+  const tip = fresh && !ease && !stall ? rxAdvice(past, ex.reps) : null;
+  const hint = fresh && !ease && !stall && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;
   const plan = rxPlan(ex.reps);
   let next = -1;
   it.sets.forEach((s, i) => { if (next < 0 && !s.done) next = i; });
@@ -209,6 +210,12 @@ function NxSets(props) {
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 12px 12px 16px" }}>
           <div className="nx-grow nx-s">После перерыва ({ease.days} {coachPlural(ease.days, "день", "дня", "дней")}) лучше {ease.to ? "начать легче" : "без рекордов"}.</div>
           {ease.to && <button className="nx-chip" style={{ background: "var(--nx-2)", color: "var(--nx-t1)" }} onClick={() => x.applyProg(ex.id, it.n, ease.to)}>Взять {nxNum(ease.to)}</button>}
+        </div>
+      )}
+      {stall && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 12px 12px 16px" }}>
+          <div className="nx-grow nx-s">{stall.n} {coachPlural(stall.n, "тренировка", "тренировки", "тренировок")} без роста. Лучше сбросить вес и набрать заново.</div>
+          <button className="nx-chip" style={{ background: "var(--nx-2)", color: "var(--nx-t1)" }} onClick={() => x.applyProg(ex.id, it.n, stall.to)}>Взять {nxNum(stall.to)}</button>
         </div>
       )}
       {hint && (

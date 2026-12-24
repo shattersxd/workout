@@ -30,7 +30,7 @@
 
 ```bash
 python3 scripts/build.py      # src/ -> index.html
-node tests/test_pwa.js        # 483 теста, должно быть 483/483
+node tests/test_pwa.js        # 484 теста, должно быть 484/484
 ```
 
 Или одной командой:
