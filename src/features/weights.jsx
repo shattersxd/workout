@@ -132,6 +132,17 @@ function wtNext(o, cur, dir) {
 }
 // Прибавка для совета "можно попробовать": ближайшие гантели или блины. Где есть и то и другое - 2.5: полкило не прибавка
 function wtUp(o, top) { return fxWeight(o.kind === "free" ? top + 2.5 : wtNext(o, top, 1)); }
+// Вес полегче: доля share от top, вниз до настоящих гантелей или блинов; null - легче уже некуда
+function wtLess(o, top, share) {
+  const want = top * share, row = wtRow(o, top);
+  if (!row || (o.kind === "bar" && top <= o.bar)) {
+    const w = Math.floor(want / 2.5 + 0.001) * 2.5;
+    return w > 0 && w < top ? w : null;
+  }
+  const less = row.filter(function (x) { return x <= want + 0.001; });
+  const to = less.length ? less[less.length - 1] : row[0];
+  return to < top ? to : null;
+}
 
 // Блины на сторону словами: "20 + 2.5"
 function wtSide(weight, bar) {

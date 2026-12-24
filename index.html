@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '5590483c79b0';
+var APP_BUILD = 'a3fa5a40e523';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -4154,12 +4154,30 @@ function rxGrowText(base, name, planStr, sets, w) {
   }
   return "Для роста максимума нужен вес больше";
 }
+// ---- После перерыва ----
+// Между прошлым разом упражнения (from) и сегодня был перерыв в тренировках от RX_BREAK_DAYS дней: { days, share } - сколько
+// дней и какую долю прежнего веса советовать; null - перерыва не было. Считаются любые тренировки: пропустить одно упражнение -
+// не перерыв. Вторая тренировка после отпуска тоже осторожная: её упражнения после перерыва ещё не делали
+const RX_BREAK_DAYS = 14, RX_BREAK_LONG = 28;
+function rxEase(history, from, today) {
+  const dn = function (s) { const p = String(s).split("-"); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000); };
+  if (!from || !(from < today)) return null;
+  const days = [dn(from), dn(today)];
+  Object.keys(history || {}).forEach(function (k) {
+    (history[k] || []).forEach(function (e) { if (e && e.date > from && e.date < today) days.push(dn(e.date)); });
+  });
+  days.sort(function (a, b) { return a - b; });
+  let gap = 0;
+  for (let i = 1; i < days.length; i++) gap = Math.max(gap, days[i] - days[i - 1]);
+  return gap < RX_BREAK_DAYS ? null : { days: gap, share: gap >= RX_BREAK_LONG ? 0.8 : 0.9 };
+}
 // Всё для показа: { no, goal, was, grow } или null, если повторы прошлого раза неизвестны. i - подход, w - его вес
-function rxAim(past, name, planStr, sets, i, w, base) {
+function rxAim(past, name, planStr, sets, i, w, base, ease) {
   const plan = rxPlan(planStr);
   if (!plan || i < 0 || !past || !past.sets.some(function (s) { return s.r !== null; })) return null;
   const was = past.sets[i], adv = rxAdvice(past, planStr);
-  return { no: i + 1, goal: rxGoal(was, plan, w, !!(adv && adv.up), name), was: was ? was.w + (was.r !== null ? " x " + was.r : "") : "", grow: rxGrowText(base, name, planStr, sets, w) };
+  // после перерыва - просто диапазон программы: на повтор больше прежнего рекорда никто не ждёт
+  return { no: i + 1, goal: rxGoal(ease ? null : was, plan, w, !!(adv && adv.up), name), was: was ? was.w + (was.r !== null ? " x " + was.r : "") : "", grow: ease ? "После перерыва без рекордов" : rxGrowText(base, name, planStr, sets, w) };
 }
 
 // Конец строки "Подход 1: ..." на панели отдыха: { text, ok } - взята ли цель goal (rxAim). Не вопрос и не упрёк: недобор
@@ -5101,6 +5119,17 @@ function wtNext(o, cur, dir) {
 }
 // Прибавка для совета "можно попробовать": ближайшие гантели или блины. Где есть и то и другое - 2.5: полкило не прибавка
 function wtUp(o, top) { return fxWeight(o.kind === "free" ? top + 2.5 : wtNext(o, top, 1)); }
+// Вес полегче: доля share от top, вниз до настоящих гантелей или блинов; null - легче уже некуда
+function wtLess(o, top, share) {
+  const want = top * share, row = wtRow(o, top);
+  if (!row || (o.kind === "bar" && top <= o.bar)) {
+    const w = Math.floor(want / 2.5 + 0.001) * 2.5;
+    return w > 0 && w < top ? w : null;
+  }
+  const less = row.filter(function (x) { return x <= want + 0.001; });
+  const to = less.length ? less[less.length - 1] : row[0];
+  return to < top ? to : null;
+}
 
 // Блины на сторону словами: "20 + 2.5"
 function wtSide(weight, bar) {
@@ -6446,17 +6475,26 @@ function App() {
     return same;
   }
 
+  // Перерыв в тренировках перед этим упражнением (rxEase): { days, to } - to вес полегче, null - без числа (свой вес); null - не было
+  function getEase(ex) {
+    const res = kpRes(data, sessionKey), past = rxPastOf(data, activeDay, ex.id, todayKey(), res);
+    const ease = past && rxEase(data.history, past.date, res ? res.date : todayKey());
+    if (!ease) return null;
+    const top = Math.max.apply(null, past.sets.map(s => parseFloat(String(s.w).replace(",", ".")) || 0));
+    return { days: ease.days, to: rxOwnWeight(ex.name) || !(top > 0) ? null : wtLess(wtOf(data, ex.id, ex.name), top, ease.share) };
+  }
+
   // Цель следующего подхода по прошлому разу (rxAim, src/features/reps.jsx); null - повторы раньше не записаны или всё сделано
   function getAim(ex, n) {
     if (!ex) return null;
     const sets = Array.from({ length: n }, (_, i) => getSetData(ex.id, i)), i = sets.findIndex(s => !s.done), res = kpRes(data, sessionKey);
-    return i < 0 ? null : rxAim(rxPastOf(data, activeDay, ex.id, todayKey(), res), ex.name, ex.reps, sets, i, sets[i].weight || getSuggestedWeight(ex.id, i), rxE1Base(data, activeDay, ex, todayKey(), res));
+    return i < 0 ? null : rxAim(rxPastOf(data, activeDay, ex.id, todayKey(), res), ex.name, ex.reps, sets, i, sets[i].weight || getSuggestedWeight(ex.id, i), rxE1Base(data, activeDay, ex, todayKey(), res), getEase(ex));
   }
 
   // Цель подхода, о котором спрашивает панель отдыха: он уже отмечен, но его вес и прошлый раз те же
   function getAskGoal(ask) {
     const past = rxPastOf(data, activeDay, ask.exId, todayKey(), kpRes(data, sessionKey));
-    return (rxAim(past, ask.name, ask.plan, [], ask.setIdx, getSetData(ask.exId, ask.setIdx).weight, rxE1Past([], ask.exId, ask.name)) || {}).goal;
+    return (rxAim(past, ask.name, ask.plan, [], ask.setIdx, getSetData(ask.exId, ask.setIdx).weight, rxE1Past([], ask.exId, ask.name), getEase({ id: ask.exId, name: ask.name })) || {}).goal;
   }
 
   // Get last N sessions weights for an exercise: [{date, sets: [weights]}]
@@ -6617,7 +6655,7 @@ function App() {
     colorOf: getPlanColor, nameOf: key => nxName((getWorkout(key) || ((data.history || {})[key] || [])[0] || {}).name || "Тренировка"),
     baseOf: dayBase, pool: getAllExercises, unit: weightUnit,
     getExercise: getExercise, setExSets: setExSets, updateSet: updateSet, toggle: toggleDone, suggest: getSuggestedWeight, lastWeight: getLastWeight,
-    progHint: getProgressionHint, applyProg: applyProgression, setRxPick: setRxPick, setRxFix: setRxFix, setLiveEdit: setLiveEdit, toast: showToast,
+    progHint: getProgressionHint, ease: getEase, applyProg: applyProgression, setRxPick: setRxPick, setRxFix: setRxFix, setLiveEdit: setLiveEdit, toast: showToast,
     openAdd: () => { setAddExModal(true); setAddExSearch(""); }, finish: finishWorkout, resume: resumeSession, cancelResume: cancelResume,
     exportBackup: exportBackup, remove: deleteHistoryEntry, restore: restoreHistoryEntry, purge: purgeTrash,
     journalMode: journalMode, setJournalMode: setJournalMode, journalDay: journalDay, setJournalDay: setJournalDay, journalQ: journalQ, setJournalQ: setJournalQ,
@@ -6800,7 +6838,8 @@ function App() {
               const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);
               // Повторы прошлого раза записаны: прибавка - когда верх диапазона взят во всех подходах (src/features/reps.jsx)
               const repTip = hintOn && typeof rxTip === "function" ? rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey)) : null;
-              const progHint = hintOn && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
+              const ease = hintOn ? getEase(ex) : null;   // после перерыва - вес легче, а не прибавка
+              const progHint = hintOn && !ease && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
               const allDone = exProg.done === getExSets(baseEx.id);
               const aim = skipped || editMode ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
               const canSwap = hasAlts(baseEx.id);
@@ -6889,6 +6928,18 @@ function App() {
                       Прошлые веса: {exHist.map((h, hi) => <span key={hi} style={hi === exHist.length - 1 ? { color: "var(--tx-ccc)", fontWeight: 600 } : undefined}>{hi ? " - " : ""}{h.maxW}</span>)} {weightUnit(ex.name)}
                     </div>
                   )}
+
+                  <MvOpen open={!skipped && !editMode && !!ease && (!!ease.to || !aim)}>{ease && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", minHeight: 44, background: "var(--bg-1a1a22)", borderRadius: 10 }}>
+                      <div style={{ flex: 1, fontSize: 12, color: "var(--tx-ccc)", lineHeight: 1.5 }}>
+                        После перерыва ({ease.days} {plural(ease.days, "день", "дня", "дней")}) лучше {ease.to ? <>начать легче: <span style={{ color: "var(--tx-fff)", fontWeight: 700, whiteSpace: "nowrap" }}>{ease.to} {weightUnit(ex.name)}</span></> : "без рекордов"}
+                      </div>
+                      {ease.to && <button onClick={() => applyProgression(ex.id, getExSets(baseEx.id), ease.to)}
+                        style={{ minHeight: 44, padding: "0 14px", borderRadius: 8, border: "1px solid var(--tx-888)", background: "none", color: "var(--tx-fff)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
+                        ВЗЯТЬ
+                      </button>}
+                    </div>
+                  )}</MvOpen>
 
                   <MvOpen open={!skipped && !editMode && !!progHint}>{progHint && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", borderRadius: 10 }}>

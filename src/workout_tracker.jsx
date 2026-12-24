@@ -3047,17 +3047,26 @@ export default function App() {
     return same;
   }
 
+  // Перерыв в тренировках перед этим упражнением (rxEase): { days, to } - to вес полегче, null - без числа (свой вес); null - не было
+  function getEase(ex) {
+    const res = kpRes(data, sessionKey), past = rxPastOf(data, activeDay, ex.id, todayKey(), res);
+    const ease = past && rxEase(data.history, past.date, res ? res.date : todayKey());
+    if (!ease) return null;
+    const top = Math.max.apply(null, past.sets.map(s => parseFloat(String(s.w).replace(",", ".")) || 0));
+    return { days: ease.days, to: rxOwnWeight(ex.name) || !(top > 0) ? null : wtLess(wtOf(data, ex.id, ex.name), top, ease.share) };
+  }
+
   // Цель следующего подхода по прошлому разу (rxAim, src/features/reps.jsx); null - повторы раньше не записаны или всё сделано
   function getAim(ex, n) {
     if (!ex) return null;
     const sets = Array.from({ length: n }, (_, i) => getSetData(ex.id, i)), i = sets.findIndex(s => !s.done), res = kpRes(data, sessionKey);
-    return i < 0 ? null : rxAim(rxPastOf(data, activeDay, ex.id, todayKey(), res), ex.name, ex.reps, sets, i, sets[i].weight || getSuggestedWeight(ex.id, i), rxE1Base(data, activeDay, ex, todayKey(), res));
+    return i < 0 ? null : rxAim(rxPastOf(data, activeDay, ex.id, todayKey(), res), ex.name, ex.reps, sets, i, sets[i].weight || getSuggestedWeight(ex.id, i), rxE1Base(data, activeDay, ex, todayKey(), res), getEase(ex));
   }
 
   // Цель подхода, о котором спрашивает панель отдыха: он уже отмечен, но его вес и прошлый раз те же
   function getAskGoal(ask) {
     const past = rxPastOf(data, activeDay, ask.exId, todayKey(), kpRes(data, sessionKey));
-    return (rxAim(past, ask.name, ask.plan, [], ask.setIdx, getSetData(ask.exId, ask.setIdx).weight, rxE1Past([], ask.exId, ask.name)) || {}).goal;
+    return (rxAim(past, ask.name, ask.plan, [], ask.setIdx, getSetData(ask.exId, ask.setIdx).weight, rxE1Past([], ask.exId, ask.name), getEase({ id: ask.exId, name: ask.name })) || {}).goal;
   }
 
   // Get last N sessions weights for an exercise: [{date, sets: [weights]}]
@@ -3218,7 +3227,7 @@ export default function App() {
     colorOf: getPlanColor, nameOf: key => nxName((getWorkout(key) || ((data.history || {})[key] || [])[0] || {}).name || "Тренировка"),
     baseOf: dayBase, pool: getAllExercises, unit: weightUnit,
     getExercise: getExercise, setExSets: setExSets, updateSet: updateSet, toggle: toggleDone, suggest: getSuggestedWeight, lastWeight: getLastWeight,
-    progHint: getProgressionHint, applyProg: applyProgression, setRxPick: setRxPick, setRxFix: setRxFix, setLiveEdit: setLiveEdit, toast: showToast,
+    progHint: getProgressionHint, ease: getEase, applyProg: applyProgression, setRxPick: setRxPick, setRxFix: setRxFix, setLiveEdit: setLiveEdit, toast: showToast,
     openAdd: () => { setAddExModal(true); setAddExSearch(""); }, finish: finishWorkout, resume: resumeSession, cancelResume: cancelResume,
     exportBackup: exportBackup, remove: deleteHistoryEntry, restore: restoreHistoryEntry, purge: purgeTrash,
     journalMode: journalMode, setJournalMode: setJournalMode, journalDay: journalDay, setJournalDay: setJournalDay, journalQ: journalQ, setJournalQ: setJournalQ,
@@ -3401,7 +3410,8 @@ export default function App() {
               const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);
               // Повторы прошлого раза записаны: прибавка - когда верх диапазона взят во всех подходах (src/features/reps.jsx)
               const repTip = hintOn && typeof rxTip === "function" ? rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey)) : null;
-              const progHint = hintOn && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
+              const ease = hintOn ? getEase(ex) : null;   // после перерыва - вес легче, а не прибавка
+              const progHint = hintOn && !ease && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
               const allDone = exProg.done === getExSets(baseEx.id);
               const aim = skipped || editMode ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
               const canSwap = hasAlts(baseEx.id);
@@ -3490,6 +3500,18 @@ export default function App() {
                       Прошлые веса: {exHist.map((h, hi) => <span key={hi} style={hi === exHist.length - 1 ? { color: "var(--tx-ccc)", fontWeight: 600 } : undefined}>{hi ? " - " : ""}{h.maxW}</span>)} {weightUnit(ex.name)}
                     </div>
                   )}
+
+                  <MvOpen open={!skipped && !editMode && !!ease && (!!ease.to || !aim)}>{ease && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", minHeight: 44, background: "var(--bg-1a1a22)", borderRadius: 10 }}>
+                      <div style={{ flex: 1, fontSize: 12, color: "var(--tx-ccc)", lineHeight: 1.5 }}>
+                        После перерыва ({ease.days} {plural(ease.days, "день", "дня", "дней")}) лучше {ease.to ? <>начать легче: <span style={{ color: "var(--tx-fff)", fontWeight: 700, whiteSpace: "nowrap" }}>{ease.to} {weightUnit(ex.name)}</span></> : "без рекордов"}
+                      </div>
+                      {ease.to && <button onClick={() => applyProgression(ex.id, getExSets(baseEx.id), ease.to)}
+                        style={{ minHeight: 44, padding: "0 14px", borderRadius: 8, border: "1px solid var(--tx-888)", background: "none", color: "var(--tx-fff)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
+                        ВЗЯТЬ
+                      </button>}
+                    </div>
+                  )}</MvOpen>
 
                   <MvOpen open={!skipped && !editMode && !!progHint}>{progHint && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", borderRadius: 10 }}>

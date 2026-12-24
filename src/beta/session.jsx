@@ -187,13 +187,14 @@ function NxSets(props) {
   const past = rxPastOf(data, x.activeDay, ex.id, today, res);
   // Советы стоят до первой отметки: исчезни они от первого нажатия на "+", подходы под пальцем уехали бы вверх
   const fresh = it.sets.every(s => !s.done) && it.sets.some(s => !s.weight);
-  const tip = fresh ? rxAdvice(past, ex.reps) : null;
-  const hint = fresh && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;
+  const ease = x.ease(ex);   // после перерыва - вес легче, а не прибавка
+  const tip = fresh && !ease ? rxAdvice(past, ex.reps) : null;
+  const hint = fresh && !ease && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;
   const plan = rxPlan(ex.reps);
   let next = -1;
   it.sets.forEach((s, i) => { if (next < 0 && !s.done) next = i; });
   const act = sel !== null && it.sets[sel] && !it.sets[sel].done ? sel : next;
-  const aim = act < 0 ? null : rxAim(past, ex.name, ex.reps, it.sets, act, it.sets[act].weight || x.suggest(ex.id, act), rxE1Base(data, x.activeDay, ex, today, res));
+  const aim = act < 0 ? null : rxAim(past, ex.name, ex.reps, it.sets, act, it.sets[act].weight || x.suggest(ex.id, act), rxE1Base(data, x.activeDay, ex, today, res), ease);
   const how = wtOf(data, ex.id, ex.name);
   const step = (to, up) => { x.updateSet(ex.id, act, "weight", to); mvBump(root.current && root.current.querySelectorAll(".nx-set input")[act], up); };
   const work = next >= 0 ? it.sets[next].weight || x.suggest(ex.id, next) : "";
@@ -204,6 +205,12 @@ function NxSets(props) {
   return (
     <div ref={root}>
       {tip && !tip.up && <div className="nx-s" style={{ padding: "0 16px 12px" }}>Прошлый раз повторов {tip.reps}. Сначала {tip.goal} в каждом подходе, потом прибавка веса.</div>}
+      {ease && fresh && (ease.to || !aim) && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 12px 12px 16px" }}>
+          <div className="nx-grow nx-s">После перерыва ({ease.days} {coachPlural(ease.days, "день", "дня", "дней")}) лучше {ease.to ? "начать легче" : "без рекордов"}.</div>
+          {ease.to && <button className="nx-chip" style={{ background: "var(--nx-2)", color: "var(--nx-t1)" }} onClick={() => x.applyProg(ex.id, it.n, ease.to)}>Взять {nxNum(ease.to)}</button>}
+        </div>
+      )}
       {hint && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 12px 12px 16px" }}>
           <div className="nx-grow nx-s">{tip ? "Прошлый раз повторов " + tip.reps + ": верх диапазона взят" : "Прошлый раз все подходы сделаны"}. Можно прибавить {nxNum(hint.step)}.</div>

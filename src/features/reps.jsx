@@ -347,12 +347,30 @@ function rxGrowText(base, name, planStr, sets, w) {
   }
   return "Для роста максимума нужен вес больше";
 }
+// ---- После перерыва ----
+// Между прошлым разом упражнения (from) и сегодня был перерыв в тренировках от RX_BREAK_DAYS дней: { days, share } - сколько
+// дней и какую долю прежнего веса советовать; null - перерыва не было. Считаются любые тренировки: пропустить одно упражнение -
+// не перерыв. Вторая тренировка после отпуска тоже осторожная: её упражнения после перерыва ещё не делали
+const RX_BREAK_DAYS = 14, RX_BREAK_LONG = 28;
+function rxEase(history, from, today) {
+  const dn = function (s) { const p = String(s).split("-"); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000); };
+  if (!from || !(from < today)) return null;
+  const days = [dn(from), dn(today)];
+  Object.keys(history || {}).forEach(function (k) {
+    (history[k] || []).forEach(function (e) { if (e && e.date > from && e.date < today) days.push(dn(e.date)); });
+  });
+  days.sort(function (a, b) { return a - b; });
+  let gap = 0;
+  for (let i = 1; i < days.length; i++) gap = Math.max(gap, days[i] - days[i - 1]);
+  return gap < RX_BREAK_DAYS ? null : { days: gap, share: gap >= RX_BREAK_LONG ? 0.8 : 0.9 };
+}
 // Всё для показа: { no, goal, was, grow } или null, если повторы прошлого раза неизвестны. i - подход, w - его вес
-function rxAim(past, name, planStr, sets, i, w, base) {
+function rxAim(past, name, planStr, sets, i, w, base, ease) {
   const plan = rxPlan(planStr);
   if (!plan || i < 0 || !past || !past.sets.some(function (s) { return s.r !== null; })) return null;
   const was = past.sets[i], adv = rxAdvice(past, planStr);
-  return { no: i + 1, goal: rxGoal(was, plan, w, !!(adv && adv.up), name), was: was ? was.w + (was.r !== null ? " x " + was.r : "") : "", grow: rxGrowText(base, name, planStr, sets, w) };
+  // после перерыва - просто диапазон программы: на повтор больше прежнего рекорда никто не ждёт
+  return { no: i + 1, goal: rxGoal(ease ? null : was, plan, w, !!(adv && adv.up), name), was: was ? was.w + (was.r !== null ? " x " + was.r : "") : "", grow: ease ? "После перерыва без рекордов" : rxGrowText(base, name, planStr, sets, w) };
 }
 
 // Конец строки "Подход 1: ..." на панели отдыха: { text, ok } - взята ли цель goal (rxAim). Не вопрос и не упрёк: недобор

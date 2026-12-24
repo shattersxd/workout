@@ -2548,7 +2548,7 @@ test('Progression hint: only after a fully completed exercise, step by equipment
 });
 
 test('Progression hint UI: stays until the first tick while there are empty sets, one tap fills them', () => {
-  assert(src.includes('const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);') && src.includes('const progHint = hintOn && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;'), 'must not vanish at the first press of "+": the buttons below would jump');
+  assert(src.includes('const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);') && src.includes('const progHint = hintOn && !ease && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;'), 'must not vanish at the first press of "+": the buttons below would jump');
   assert(src.includes('applyProgression(ex.id, getExSets(baseEx.id), progHint.to)'), 'ВЗЯТЬ must apply the hinted weight');
   const fn = src.slice(src.indexOf('function applyProgression'), src.indexOf('function getLastWeight'));
   assert(fn.includes('!sd.done && !sd.weight'), 'must never overwrite a weight the user typed or a done set');
@@ -6511,7 +6511,7 @@ const rxMark = rxFile.indexOf('// ---- Интерфейс ----');
 const rxPure = rxFile.slice(0, rxMark), rpUi = rxFile.slice(rxMark);   // rpUi - вид основной версии
 const rxBeta = betaRead('reps.jsx'), rxUi = rxBeta.slice(rxBeta.indexOf('// ---- Интерфейс ----'));
 function loadRx() {
-  const names = 'rxHit, RX_MAX, RX_ASK_H, RX_E1_MAX, rxPastOf, rxE1Past, rxE1Gain, rxGoal, rxGrowText, rxAim, rxE1Base, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekNote, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
+  const names = 'rxEase, RX_BREAK_DAYS, rxHit, RX_MAX, RX_ASK_H, RX_E1_MAX, rxPastOf, rxE1Past, rxE1Gain, rxGoal, rxGrowText, rxAim, rxE1Base, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekNote, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
   const lv = loadLv();
   return new Function('lvFind', 'lvKeyOf', pwSrc + rxPure + '; return { ' + names + ' };')(lv.lvFind, lv.lvKeyOf);
 }
@@ -6604,8 +6604,8 @@ test('Reps: advice before the exercise - add weight only after the top of the ra
   assert(rx.rxAdvice({ date: 'x', sets: [{ w: '50', r: 12 }, { w: '50', r: 11 }] }, '8-10').up === true, 'above the top counts as reached');
   // в приложении: пока верх не взят, прибавка веса не предлагается
   const ses = betaRead('session.jsx');
-  assert(ses.includes('const past = rxPastOf(data, x.activeDay, ex.id, today, res);') && rxFile.includes('.filter(function (e) { return e && (!res || e.date < res.date); });') && rxFile.includes('return rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null));') && ses.includes('const tip = fresh ? rxAdvice(past, ex.reps) : null;'), 'the advice uses the journal of this day, minus today and the resumed entry');
-  assert(ses.includes('const hint = fresh && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;'), 'the "+2.5" hint waits for the top of the range');
+  assert(ses.includes('const past = rxPastOf(data, x.activeDay, ex.id, today, res);') && rxFile.includes('.filter(function (e) { return e && (!res || e.date < res.date); });') && rxFile.includes('return rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null));') && ses.includes('const tip = fresh && !ease ? rxAdvice(past, ex.reps) : null;'), 'the advice uses the journal of this day, minus today and the resumed entry');
+  assert(ses.includes('const hint = fresh && !ease && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;'), 'the "+2.5" hint waits for the top of the range');
   assert(ses.includes('Сначала {tip.goal} в каждом подходе, потом прибавка веса') && ses.includes('верх диапазона взят') && ses.includes('Можно прибавить {nxNum(hint.step)}'), 'both messages');
   info('hold: ' + hold.reps + ' of ' + hold.goal + '; up: ' + up.reps);
 });
@@ -6766,6 +6766,26 @@ test('Summary: the estimated maximum grew - only when the comparison is honest',
   assert(s.grown.length === 1 && s.records.length === 0, 'the summary carries it');
   assert(loadUx().uxSummary(now, { push: [e('2026-09-30', [[70, 6]])] }, SCHED).grown.length === 0, 'without the reps module there is simply no block');
   info('70 x 8 after 70 x 6: 84 -> 88.7');
+});
+
+test('After a break: a lighter weight, no records, and it never sets anything by itself', () => {
+  const rx = loadRx(), h = (...ds) => rxFreeze({ push: ds.filter((d, i) => i % 2 === 0).map(d => ({ date: d })), pull: ds.filter((d, i) => i % 2).map(d => ({ date: d })) });
+  const e = (hist, from, today) => { const x = rx.rxEase(hist, from, today); return x && x.days + '|' + x.share; };
+  assert(e(h('2026-12-21'), '2026-12-21', '2027-01-04') === '14|0.9' && e(h('2026-12-21'), '2026-12-21', '2027-01-03') === null, 'two weeks, across the new year');
+  assert(e(h('2026-12-21'), '2026-12-21', '2027-01-18') === '28|0.8', 'four weeks: lighter');
+  assert(e(h('2026-12-01', '2026-12-09', '2026-12-16'), '2026-12-01', '2026-12-24') === null, 'one skipped exercise is not a break: other workouts went on');
+  assert(e(h('2026-12-21', '2027-01-11'), '2026-12-21', '2027-01-13') === '21|0.9' && e(h('2026-12-21', '2027-01-11'), '2027-01-11', '2027-01-18') === null, 'the second workout is still careful, the next round is not');
+  assert(e({}, '', '2027-01-04') === null && e(null, '2027-01-04', '2027-01-04') === null, 'nothing before - no advice');
+  const w = new Function('APP_VARIANT', 'localStorage', wtPure + '; return { wtLess: wtLess, wtNext: wtNext };')('prod', { getItem: () => null });
+  const bar = { kind: 'bar', bar: 20 }, db = { kind: 'db', row: '2' }, no = { kind: '' };
+  assert(w.wtLess(bar, 70, 0.9) === 62.5 && w.wtLess(bar, 70, 0.8) === 55 && w.wtLess(bar, 22.5, 0.8) === 20 && w.wtLess(bar, 20, 0.9) === 17.5, 'the bar: plates that exist');
+  assert(w.wtLess(db, 30, 0.9) === 26 && w.wtLess(db, 1, 0.9) === null && w.wtLess({ kind: 'db', row: '2', total: true }, 60, 0.9) === 52, 'dumbbells, one or a pair');
+  assert(w.wtLess(no, 40, 0.9) === 35 && w.wtLess(no, 2.5, 0.9) === null, 'machines by 2.5');
+  const past = { sets: [{ w: '70', r: 6 }] }, a = rx.rxAim(past, 'Жим', '4-6', [{ done: false }], 0, '70', { prior: 80, from: '2026-12-01', top: 70, blind: [] }, { days: 21, share: 0.9 });
+  assert(a.goal === '4-6' && a.grow === 'После перерыва без рекордов' && a.was === '70 x 6' && rx.rxHit(a.goal, 4) === null, JSON.stringify(a));
+  assert(src.includes('applyProgression(ex.id, getExSets(baseEx.id), ease.to)') && !/rxEase|getEase/.test(src.slice(src.indexOf('function getSuggestedWeight'), src.indexOf('// Перерыв в тренировках перед'))), 'only the button sets the weight, the grey hint stays');
+  assert(betaRead('coach.jsx').includes('const COACH_BREAK_DAYS = ' + rx.RX_BREAK_DAYS + ';'), 'the beta coach and the card agree on what a break is');
+  info('70 -> 62.5 after 2 weeks, 55 after 4');
 });
 
 test('Goal of the set: one rep more up to the top of the range, a heavier weight starts from the bottom', () => {
@@ -7567,7 +7587,7 @@ test('Motion: blocks open and close by height, only what was pressed moves, tabs
   const mv = fs.readFileSync(path.join(ROOT, 'src', 'features', 'motion.jsx'), 'utf8').replace(/\r\n/g, '\n');
   ['mvOpen', 'rowAdd', 'rowCut', 'numUp', 'numDown'].forEach(k => assert(headSrc.includes('@keyframes ' + k + '{'), '@keyframes ' + k));
   assert(mv.includes('className="app-anim"') && mv.includes('still.current ? undefined'), 'can be switched off; open from the start - no motion');
-  assert((src.match(/<MvOpen/g) || []).length === 9 && (src.match(/<\/MvOpen>/g) || []).length === 9, 'reps of last time, hint, warm-up sets, note, note field, weights, technique, warm-up, journal');
+  assert((src.match(/<MvOpen/g) || []).length === 10 && (src.match(/<\/MvOpen>/g) || []).length === 10, 'reps of last time, after a break, hint, warm-up sets, note, note field, weights, technique, warm-up, journal');
   assert(src.includes('<MvOpen rise open={noteEx === baseEx.id'), 'the field is full height at once: iOS scrolls the page to it');
   // толчок числа перезапускается каждым нажатием и помечен app-anim
   const calls = [], el = { offsetWidth: 1, classList: { remove: (...a) => calls.push('-' + a.join()), add: (...a) => calls.push('+' + a.join()) } };
