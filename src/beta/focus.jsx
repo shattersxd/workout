@@ -32,7 +32,7 @@ function FxPlates(props) {
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
           <span className="nx-s" style={{ marginRight: 2 }}>Гриф</span>
           {FX_BARS.map(b => (
-            <button key={b} className="nx-chip nx-num" onClick={() => { setBar(b); fxBarSet(props.exId, b); }} aria-pressed={bar === b} style={{ minWidth: 44, padding: 0, background: bar === b ? undefined : "var(--nx-2)" }}>{fxNum(b).replace(".", ",")}</button>
+            <button key={b} className="nx-chip nx-num" onClick={() => { setBar(b); fxBarSet(props.exId, b); if (props.onBar) props.onBar(); }} aria-pressed={bar === b} style={{ minWidth: 44, padding: 0, background: bar === b ? undefined : "var(--nx-2)" }}>{fxNum(b).replace(".", ",")}</button>
           ))}
         </div>
       </div>

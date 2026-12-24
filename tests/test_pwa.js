@@ -6767,7 +6767,7 @@ test('Workout: warm-up sets, last time, result line, removing a set', () => {
   const fin = src.slice(src.indexOf('function finishWorkout'), src.indexOf('function finishWorkout') + 1500);
   const ses = fs.readFileSync(path.join(__dirname, '..', 'src', 'beta', 'session.jsx'), 'utf8');
   assert(fin.includes('prog.exDone < prog.need') && ses.includes('const can = prog.exDone >= prog.need;') && ses.includes('const left = prog.need - prog.exDone;') && !/NX_NEED/.test(ses), 'the button takes the rule from the same place as finishWorkout');
-  assert(ses.includes('prWarm(work, ex.name, wtOf(data, ex.id, ex.name))'), 'warm-up sets come from the shared module');
+  assert(ses.includes('const how = wtOf(data, ex.id, ex.name);') && ses.includes('prWarm(work, ex.name, how)'), 'warm-up sets come from the shared module');
   info(nx.nxDoneLine(s, 2, 'кг'));
 });
 
@@ -7389,6 +7389,17 @@ test('Damaged or full storage: the old data is put aside, never overwritten with
   r = run({}); assert(r.lost === '' && r.ok && r.d.trash.length === 0, 'the first start');
   assert(src.includes('setSaveBad(!saveData(data));') && src.includes('role="alert"'), 'the owner is told');
   info('kept aside / not written / reported');
+});
+
+test('Weight buttons in the beta: one place for all sets, weights from the gym, advice stays put', () => {
+  const ses = betaRead('session.jsx');
+  assert(ses.includes('const act = sel !== null && it.sets[sel] && !it.sets[sel].done ? sel : next;') && ses.includes('onClick={() => { setSel(null); x.toggle('), 'the touched set, then the next unmarked one');
+  assert(ses.includes('{plan && act >= 0 && <NxWeight how={how}'), 'gone when everything is done; not for timed exercises');
+  assert(ses.includes('wtNext(how, props.value, -1)') && ses.includes('wtNext(how, props.value, 1)') && ses.includes('wtRow(how, props.value)'), 'the same rows as in the main version');
+  assert(ses.includes('const fresh = it.sets.every(s => !s.done) && it.sets.some(s => !s.weight);'), 'the advice does not vanish at the first press: the sets would jump');
+  assert(ses.includes('onBar={() => setBarTick(n => n + 1)}') && betaRead('focus.jsx').includes('if (props.onBar) props.onBar();'), 'another bar - another row at once');
+  assert(betaApp.includes('function NxWeight(') && !app.includes('function NxWeight('), 'beta only');
+  info('- strip + under the sets');
 });
 
 test('Weight line: round scale not from zero, gaps by date, one point and a flat weight', () => {

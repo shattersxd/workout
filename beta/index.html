@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '95f9d77d8f95';
+var APP_BUILD = 'aec0bc62502f';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -5587,7 +5587,7 @@ function FxPlates(props) {
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
           <span className="nx-s" style={{ marginRight: 2 }}>Гриф</span>
           {FX_BARS.map(b => (
-            <button key={b} className="nx-chip nx-num" onClick={() => { setBar(b); fxBarSet(props.exId, b); }} aria-pressed={bar === b} style={{ minWidth: 44, padding: 0, background: bar === b ? undefined : "var(--nx-2)" }}>{fxNum(b).replace(".", ",")}</button>
+            <button key={b} className="nx-chip nx-num" onClick={() => { setBar(b); fxBarSet(props.exId, b); if (props.onBar) props.onBar(); }} aria-pressed={bar === b} style={{ minWidth: 44, padding: 0, background: bar === b ? undefined : "var(--nx-2)" }}>{fxNum(b).replace(".", ",")}</button>
           ))}
         </div>
       </div>
@@ -7781,7 +7781,9 @@ function nxScrollTo(el, block) {
 function NxSets(props) {
   const x = props.x, it = props.it, ex = props.ex, data = x.data;
   const [panel, setPanel] = useState(null);
-  const box = useRef(null);
+  const [sel, setSel] = useState(null);    // подход, вес которого меняют кнопки; null - следующий неотмеченный
+  const [, setBarTick] = useState(0);
+  const box = useRef(null), root = useRef(null);
   // раскрытая панель не должна остаться под нижними вкладками
   useEffect(function () {
     if (!panel) return;
@@ -7791,19 +7793,23 @@ function NxSets(props) {
   const res = kpRes(data, x.sessionKey), today = todayKey();
   // при правке старой записи "было" - то, что было ДО неё
   const past = rxPast(((data.history || {})[x.activeDay] || []).filter(e => !res || e.date < res.date), ex.id, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, ex.id, today, null));
-  const fresh = it.sets.every(s => !s.weight && !s.done);
+  // Советы стоят до первой отметки: исчезни они от первого нажатия на "+", подходы под пальцем уехали бы вверх
+  const fresh = it.sets.every(s => !s.done) && it.sets.some(s => !s.weight);
   const tip = fresh ? rxAdvice(past, ex.reps) : null;
   const hint = fresh && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;
   const plan = rxPlan(ex.reps);
   let next = -1;
   it.sets.forEach((s, i) => { if (next < 0 && !s.done) next = i; });
+  const act = sel !== null && it.sets[sel] && !it.sets[sel].done ? sel : next;
+  const how = wtOf(data, ex.id, ex.name);
+  const step = (to, up) => { x.updateSet(ex.id, act, "weight", to); mvBump(root.current && root.current.querySelectorAll(".nx-set input")[act], up); };
   const work = next >= 0 ? it.sets[next].weight || x.suggest(ex.id, next) : "";
   const barbell = fxIsBarbell(ex.name);
-  const warm = props.first || barbell ? prWarm(work, ex.name, wtOf(data, ex.id, ex.name)) : [];
+  const warm = props.first || barbell ? prWarm(work, ex.name, how) : [];
   const tabs = [["how", "Техника"], ["note", "Заметка"]].concat(barbell ? [["plates", "Блины"]] : []).concat(warm.length && fxDone(it) === 0 ? [["warm", "Разминочные подходы"]] : []);
   const drop = nxCanDrop(it.sets, it.n);
   return (
-    <div>
+    <div ref={root}>
       {tip && !tip.up && <div className="nx-s" style={{ padding: "0 16px 12px" }}>Прошлый раз повторов {tip.reps}. Сначала {tip.goal} в каждом подходе, потом прибавка веса.</div>}
       {hint && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 12px 12px 16px" }}>
@@ -7824,15 +7830,20 @@ function NxSets(props) {
             <span className="nx-num" style={{ color: "var(--nx-t3)", fontWeight: 600 }}>{i + 1}</span>
             <span className="nx-num nx-cut" style={{ color: "var(--nx-t2)", fontSize: 15 }}>{nxPrev(past, i) || "-"}</span>
             <input type="number" inputMode="decimal" className="nx-cell nx-num" value={s.weight} placeholder={x.suggest(ex.id, i) || "0"} readOnly={s.done} aria-label={"Вес, подход " + (i + 1)}
+              style={plan && i === act ? { boxShadow: "inset 0 0 0 2px " + props.color } : undefined}
+              onFocus={() => { if (!s.done) setSel(i); }}
               onClick={() => { if (s.done) x.toast("Чтобы изменить вес, нужно снять отметку"); }}
               onChange={e => x.updateSet(ex.id, i, "weight", e.target.value)} />
             {plan
               ? <button className={"nx-cell nx-num" + (known ? "" : " nx-cell-s")} aria-label={known ? "Повторов " + s.reps + ". Изменить" : "Записать повторы, по плану " + ex.reps} onClick={() => x.setRxPick({ exId: ex.id, setIdx: i, name: ex.name, plan: ex.reps })}>{known ? s.reps : String(ex.reps).replace(/[^0-9-]+.*$/, "")}</button>
               : <span className="nx-xs" style={{ textAlign: "center" }}>{ex.reps}</span>}
-            <button className={"nx-tick" + (s.done ? " nx-tick-on" : i === next ? " nx-tick-next" : "")} aria-pressed={!!s.done} aria-label={"Подход " + (i + 1) + (s.done ? " сделан. Снять отметку" : ": отметить")} onClick={() => x.toggle(ex.id, i, ex.rest, ex.name, ex.reps)}><NxIcon name="check" w={3} /></button>
+            <button className={"nx-tick" + (s.done ? " nx-tick-on" : i === next ? " nx-tick-next" : "")} aria-pressed={!!s.done} aria-label={"Подход " + (i + 1) + (s.done ? " сделан. Снять отметку" : ": отметить")} onClick={() => { setSel(null); x.toggle(ex.id, i, ex.rest, ex.name, ex.reps); }}><NxIcon name="check" w={3} /></button>
           </div>
         );
       })}
+
+      {/* одно место на все подходы: после отметки кнопки остаются под пальцем и переходят к следующему */}
+      {plan && act >= 0 && <NxWeight how={how} no={act + 1} value={it.sets[act].weight || x.suggest(ex.id, act) || ""} unit={props.unit} onSet={step} />}
 
       <div style={{ display: "flex", gap: 14, padding: "4px 14px 0" }}>
         <button className="nx-link" onClick={() => x.setExSets(it.id, it.n + 1)}><NxIcon name="plus" size={18} />Подход</button>
@@ -7854,7 +7865,7 @@ function NxSets(props) {
             </>
           )}
           {panel === "note" && <FxNote cls="nx-input" value={data.notes && data.notes[ex.id]} onSave={text => x.setData(prev => fxNoteSet(prev, ex.id, text))} />}
-          {panel === "plates" && <FxPlates key={"pl-" + ex.id} exId={ex.id} name={ex.name} weight={work || x.lastWeight(ex.id)} color={props.color} />}
+          {panel === "plates" && <FxPlates key={"pl-" + ex.id + "|" + work} exId={ex.id} onBar={() => setBarTick(n => n + 1)} name={ex.name} weight={work || x.lastWeight(ex.id)} color={props.color} />}
           {panel === "warm" && (
             <>
               {warm.map((s, i) => (
@@ -7867,6 +7878,38 @@ function NxSets(props) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// Вес подхода без клавиатуры: "-" и "+" ходят по весам, которые есть в зале (src/features/weights.jsx), между ними лента этих
+// весов. У блоков и тренажёров ряда нет - там стоит само число. value - вес подхода или подсказка, onSet(вес, тяжелее ли)
+function NxWeight(props) {
+  const how = props.how, cur = fxWeight(props.value), row = wtRow(how, props.value);
+  const less = wtNext(how, props.value, -1), more = wtNext(how, props.value, 1);
+  const box = useRef(null);
+  useEffect(function () {
+    const el = box.current, on = el && (el.querySelector("[aria-pressed=true]") || el.querySelector("[data-near]"));
+    if (on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, [cur, how.bar, how.row]);
+  const near = row && row.filter(function (w) { return w >= cur; })[0];
+  const side = how.kind === "bar" ? wtSide(props.value, how.bar).replace(/\./g, ",") : "";
+  return (
+    <div role="group" aria-label={"Вес подхода " + props.no} style={{ padding: "10px 14px 6px" }}>
+      <div className="nx-xs" style={{ display: "flex", justifyContent: "space-between", gap: 10, minHeight: 18, marginBottom: 6 }}>
+        <span style={{ whiteSpace: "nowrap" }}>Подход {props.no}</span><span className="nx-cut nx-num">{side}</span>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <button className="nx-ic" style={{ background: "var(--nx-2)", color: "var(--nx-t1)", opacity: cur > 0 ? 1 : 0.4 }} disabled={!(cur > 0)} aria-label={"Подход " + props.no + ": убавить" + (less ? " до " + nxNum(less) : "")} onClick={() => props.onSet(less, false)}><NxIcon name="minus" /></button>
+        {row ? (
+          <div ref={box} className="nx-grow" aria-label="Выбор веса" role="group" style={{ position: "relative", display: "flex", gap: 6, overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            {row.map(w => <button key={w} className="nx-chip nx-num" style={w === cur ? { minWidth: 52, padding: "0 6px" } : { minWidth: 52, padding: "0 6px", background: "var(--nx-2)" }} aria-pressed={w === cur} data-near={w === near ? "1" : undefined} aria-label={nxNum(w) + " " + props.unit} onClick={() => props.onSet(String(w), w > cur)}>{nxNum(w)}</button>)}
+          </div>
+        ) : (
+          <div className="nx-grow nx-num" style={{ textAlign: "center", fontSize: 18, fontWeight: 700 }}>{cur > 0 ? nxNum(cur) : "0"} <span className="nx-xs" style={{ fontWeight: 500 }}>{props.unit}</span></div>
+        )}
+        <button className="nx-ic" style={{ background: "var(--nx-2)", color: "var(--nx-t1)" }} aria-label={"Подход " + props.no + ": прибавить до " + nxNum(more)} onClick={() => props.onSet(more, true)}><NxIcon name="plus" /></button>
+      </div>
     </div>
   );
 }
