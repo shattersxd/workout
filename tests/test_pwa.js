@@ -713,6 +713,12 @@ test('No non-ASCII (non-Cyrillic) chars in JS string literals (Babel iOS crash)'
 // Сохранность записей (src/features/keep.jsx) - нужна и старым секциям
 const kpSrc = fs.readFileSync(path.join(ROOT, 'src', 'features', 'keep.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const kpNames = [...kpSrc.matchAll(/^function (\w+)/gm)].map(m => m[1]);
+// Прошлые веса из другой тренировки (src/features/past.jsx) - нужны и подсказкам, и модулю повторов беты
+const pwSrc = fs.readFileSync(path.join(ROOT, 'src', 'features', 'past.jsx'), 'utf8').replace(/\r\n/g, '\n');
+// Настоящие веса: ряды гантелей, блины (src/features/weights.jsx); грифы - в localStorage
+const wtFile = fs.readFileSync(path.join(ROOT, 'src', 'features', 'weights.jsx'), 'utf8').replace(/\r\n/g, '\n');
+const wtPure = wtFile.slice(0, wtFile.indexOf('// ---- Интерфейс ----')), wtUi = wtFile.slice(wtFile.indexOf('// ---- Интерфейс ----'));
+const wtEnv = 'const APP_VARIANT = "prod", localStorage = { getItem: function () { return null; }, setItem: function () {} };\n';
 // в основной версии модуля повторов нет: здесь функции работают без него
 function loadKp() {
   const lv = loadLv();
@@ -2401,15 +2407,16 @@ test('Dumbbell unit is frozen per record, not applied retroactively', () => {
 });
 
 // Исполняет настоящий getPastExSets/getLastWeight/getExHistory из исходника
-function loadPastSetsFns(data, activeDay, sessionKey, today, session) {
+// lv - loadLv() для поиска по другим тренировкам; без него (выдуманные id) поиск идёт только по id
+function loadPastSetsFns(data, activeDay, sessionKey, today, session, lv) {
   const from = src.indexOf('function getPastExSets');
   const body = src.slice(from, src.indexOf('const prog = getDayProgress()', from));
   const getSetData = (exId, i) => ((session || {})[exId] && session[exId][i]) || { weight: '', done: false };
   // настоящий isDumbbell из исходника - от него зависит шаг прогрессии
   const dbFrom = src.indexOf('function isDumbbell');
   const dbSrc = src.slice(dbFrom, src.indexOf('function weightUnit', dbFrom));
-  return new Function('data', 'activeDay', 'sessionKey', 'todayKey', 'getSetData',
-    kpSrc + dbSrc + body + '; return { getPastExSets, getLastWeight, getExHistory, getSuggestedWeight, getProgressionHint };')(data, activeDay, sessionKey, () => today, getSetData);
+  return new Function('data', 'activeDay', 'sessionKey', 'todayKey', 'getSetData', 'lvFind', 'lvKeyOf',
+    kpSrc + pwSrc + wtEnv + wtPure + dbSrc + body + '; return { getPastExSets, getLastWeight, getExHistory, getSuggestedWeight, getProgressionHint };')(data, activeDay, sessionKey, () => today, getSetData, lv ? lv.lvFind : () => null, lv ? lv.lvKeyOf : String);
 }
 
 test('Weight hints and mini-chart read finished workouts from the journal', () => {
@@ -2512,20 +2519,22 @@ test('Progression hint: only after a fully completed exercise, step by equipment
   let h = hint(mk(full), 'bench', 'Жим штанги лёжа');
   assert(h && h.from === 65 && h.to === 67.5 && h.step === 2.5, 'barbell: top weight + 2.5, got ' + JSON.stringify(h));
   h = hint(mk(full), 'db', 'Жим гантелей');
-  assert(h && h.to === 67 && h.step === 2, 'dumbbell: +2 per hand, got ' + JSON.stringify(h));
-  h = hint(mk(full, { dbMode: 'total' }), 'db', 'Жим гантелей');
-  assert(h && h.to === 69 && h.step === 4, 'dumbbell pair total: +4, got ' + JSON.stringify(h));
+  assert(h && h.to === 67.5 && h.step === 2.5, 'dumbbell: the next real one (62.5 in the journal - a 2.5 rack), got ' + JSON.stringify(h));
+  h = hint(mk([{ w: '24', done: true }]), 'db', 'Жим гантелей');
+  assert(h && h.to === 26 && h.step === 2, 'a 2 kg rack: 24 -> 26, got ' + JSON.stringify(h));
+  h = hint(mk([{ w: '48', done: true }], { dbMode: 'total' }), 'db', 'Жим гантелей');
+  assert(h && h.to === 52 && h.step === 4, 'dumbbell pair total: +4, got ' + JSON.stringify(h));
   // не все подходы закрыты - не подталкиваем
   assert(hint(mk([{ w: '60', done: true }, { w: '62.5', done: false }]), 'bench', 'Жим штанги лёжа') === null, 'unfinished exercise: no hint');
   assert(hint(mk([{ w: '60', done: true }, { w: '', done: false }]), 'bench', 'Жим штанги лёжа') === null, 'set without weight: no hint');
   assert(hint(mk(full), 'squat', 'Присед') === null, 'no history: no hint');
   // дробные веса не плывут
   h = hint(mk([{ w: '12.5', done: true }]), 'bench', 'Жим штанги лёжа');
-  assert(h && h.to === 15, 'no float drift, got ' + JSON.stringify(h));
+  assert(h && h.to === 15, 'below the bar the step is still 2.5, no float drift, got ' + JSON.stringify(h));
   // сырые сессии подсказку не дают: там неизвестно, сколько подходов планировалось
   const raw = { sessions: { '2026-09-25_push': { bench: { 0: { weight: '60', done: true } } } }, history: {}, resuming: null, dbMode: 'single' };
   assert(hint(raw, 'bench', 'Жим штанги лёжа') === null, 'raw sessions are not enough evidence');
-  info('Hint only after a complete exercise; barbell 2.5, dumbbell 2 or 4');
+  info('Hint only after a complete exercise; to the next real dumbbell or plates');
 });
 
 test('Progression hint UI: shown only on an untouched exercise, one tap fills empty sets', () => {
@@ -6275,7 +6284,7 @@ const nvMark = nvFile.indexOf('// ---- Интерфейс ----');
 const nvPure = nvFile.slice(0, nvMark), nvUi = nvFile.slice(nvMark);
 const fxFile = fs.readFileSync(path.join(BETA_SRC_DIR, 'focus.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const fxMark = fxFile.indexOf('// ---- Интерфейс ----');
-const fxPure = fxFile.slice(0, fxMark), fxUi = fxFile.slice(fxMark);
+const fxPure = wtPure + fxFile.slice(0, fxMark), fxUi = fxFile.slice(fxMark);
 
 function loadNv() {
   return new Function(nvPure + '; return { NV_H, nvLabel, nvLine };')();
@@ -6440,7 +6449,7 @@ test('Navigation and focus seams: guarded by typeof, the production page is unch
   });
   ['NvBar', 'NV_H', 'fxCurrent', 'FxTimer'].forEach(n => assert(used[n], n + ' is not wired into the app'));
   assert(!/function (nv|Nv|fx|Fx)[A-Z]|const (NV|FX)_/.test(src), 'the main source defines none of them');
-  ['function NvBar', 'function FxTimer', 'function fxPlates', 'const NV_H', 'sila_bar'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
+  ['function NvBar', 'function FxTimer', 'function FxPlates', 'const NV_H'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   assert(betaFiles.includes('nav.jsx') && betaFiles.includes('focus.jsx'), 'both are beta modules');
   // без модулей: вкладки в шапке, шапка прилипает, ничего не поднято, клавиатура прежняя
   assert(src.includes('          <div style={{ display: "flex", borderBottom: "1px solid var(--bd-1a1a22)" }}>\n            {mainTabs.map(([id, label]) => (') && src.indexOf('{!nx && (') < src.indexOf('{mainTabs.map(([id, label]) => ('), 'the tab row stays in the header, and the whole header is absent only in the redesigned beta');
@@ -6488,7 +6497,7 @@ const rxMark = rxFile.indexOf('// ---- Интерфейс ----');
 const rxPure = rxFile.slice(0, rxMark), rxUi = rxFile.slice(rxMark);
 function loadRx() {
   const names = 'RX_MAX, RX_ASK_H, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxPast, rxAdvice';
-  return new Function(rxPure + '; return { ' + names + ' };')();
+  return new Function(pwSrc + rxPure + '; return { ' + names + ' };')();
 }
 const rxFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.keys(o).forEach(k => rxFreeze(o[k])); } return o; };
 
@@ -6656,7 +6665,7 @@ function loadNx() {
   // функции liveedit собраны через loadLv: у них свои данные программы
   const lv = loadLv();
   const lvNames = Object.keys(lv);
-  return new Function('lv', 'const APP_VARIANT = "beta"; const { ' + lvNames.join(', ') + ' } = lv;\n' + fxPure + '\n' + rxPure + '\n' + kpSrc + '\n' + pure + '; return { ' + kpNames.join(', ') + ', ' + names.join(', ') + ' };')(lv);
+  return new Function('lv', 'const APP_VARIANT = "beta"; const { ' + lvNames.join(', ') + ' } = lv;\n' + fxPure + '\n' + pwSrc + '\n' + rxPure + '\n' + kpSrc + '\n' + pure + '; return { ' + kpNames.join(', ') + ', ' + names.join(', ') + ' };')(lv);
 }
 // запись журнала: sets - [[вес, повторы], ...]
 const nxRec = (date, workout, exs, more) => Object.assign({
@@ -6950,12 +6959,35 @@ test('Weights: an exercise new to this day takes last weights from another day, 
   const nx = loadNx(), lv = loadLv();
   const b = lv.PROGRAM.push.exercises[0];
   const h = { push: [nxRec('2026-12-07', 'push', { [b.id]: { name: b.name, sets: [[80, 6]] } }), nxRec('2026-12-14', 'push', { [b.id]: { name: b.name, sets: [[82.5, 6]] } })], fullbody_a: [nxRec('2026-12-10', 'fullbody_a', { other_id: { name: b.name, sets: [[70, 8]] } })] };
-  const past = new Function('lvFind', 'lvKeyOf', rxPure + '; return rxPastOther;')(lv.lvFind, lv.lvKeyOf);
+  const past = new Function('lvFind', 'lvKeyOf', pwSrc + rxPure + '; return rxPastOther;')(lv.lvFind, lv.lvKeyOf);
   const p = past(h, b.id, KP_T, null);
   assert(p.date === '2026-12-14' && p.workout === 'push' && p.sets[0].w === '82.5', JSON.stringify(p));
   assert(past({ fullbody_a: h.fullbody_a }, b.id, KP_T, null).sets[0].w === '70', 'the same exercise under another id is found by name');
   assert(past(h, 'zzz', KP_T, null) === null && past(undefined, b.id, KP_T, null) === null, 'nothing found');
   info(b.name + ': 82.5 from push');
+});
+
+test('Weights from another workout reach the main version: suggestion, label, no progression advice', () => {
+  const lv = loadLv(), b = lv.PROGRAM.push.exercises[0];
+  const rec = (date, day, ws, id) => ({ date, ts: Date.parse(date), workout: day, detail: [{ id: id || b.id, name: b.name, sets: ws.map(w => ({ w: String(w), done: true })) }] });
+  const data = { sessions: {}, resuming: null, history: { push: [rec('2026-12-14', 'push', [80, 82.5]), rec('2026-12-07', 'push', [77.5])] } };
+  const fns = day => loadPastSetsFns(data, day, '2026-12-24_' + day, '2026-12-24', null, lv);
+  let f = fns('custom_1');
+  assert(f.getSuggestedWeight(b.id, 0) === '80' && f.getSuggestedWeight(b.id, 1) === '82.5' && f.getSuggestedWeight(b.id, 3) === '82.5', 'every set gets a weight, so it can be ticked without typing');
+  assert(f.getExHistory(b.id).length === 1 && f.getExHistory(b.id)[0].from === 'push', 'the card knows where the weight is from');
+  assert(f.getProgressionHint(b.id, b.name) === null, 'no "add weight" from another workout');
+  assert(fns('push').getExHistory(b.id).every(h => h.from === undefined), 'own workout has no such label');
+  // своя прошлая тренировка важнее, даже если в другой упражнение делали позже
+  data.history.custom_1 = [rec('2026-12-01', 'custom_1', [60])];
+  f = fns('custom_1');
+  assert(f.getLastWeight(b.id) === '60' && f.getExHistory(b.id)[0].from === undefined, 'the same workout wins over a fresher one elsewhere');
+  assert(src.includes('"Из другой тренировки"') && !src.includes('rxPastOther') && app.includes('function pwOther('), 'both builds use the shared module');
+  // ответ помнится, пока журнал тот же; новый журнал - новый ответ
+  const pw = new Function('lvFind', 'lvKeyOf', pwSrc + '; return pwOther;')(lv.lvFind, lv.lvKeyOf);
+  const h1 = { push: [rec('2026-12-14', 'push', [80])] }, h2 = { push: [rec('2026-12-21', 'push', [85])].concat(h1.push) };
+  assert(pw(h1, b.id, 'x', null) === pw(h1, b.id, 'x', null) && pw(h2, b.id, 'x', null).sets[0].w === '85' && pw(h2, b.id, '2026-12-21', null).sets[0].w === '80', 'remembered per journal, date and entry');
+  assert(src.includes('getExHistory(ex.id, 8).filter(h => !h.from)'), 'the progress chart keeps to its own workout');
+  info('custom_1 takes 80 / 82.5 from push');
 });
 
 test('Plan and builder: day of the week, volume, rest steps, search, notification state', () => {
@@ -7161,16 +7193,62 @@ test('Day change in App: yesterday is saved first, the journal in memory gets au
   info('no phantom records, nothing lost');
 });
 
-test('Workout card: weight steps, the one-line result, weekdays on the day buttons', () => {
-  const { stepWeight, setsResult, weekdaysOf } = new Function(src.slice(src.indexOf('function plural('), src.indexOf('// "1 упражнение"')) + src.slice(src.indexOf('function stepWeight('), src.indexOf('const stepBtn')) + '; return { stepWeight, setsResult, weekdaysOf };')();
-  assert(stepWeight('60', 2.5) === '62.5' && stepWeight('62,5', -2.5) === '60' && stepWeight('17.3', 2.5) === '19.8', 'from the typed weight, no float tails');
-  assert(stepWeight('', 2.5) === '2.5' && stepWeight('2', -2) === '' && stepWeight('', -2.5) === '', 'never zero or below: the field goes back to empty');
+test('Workout card: the one-line result, weekdays on the day buttons', () => {
+  const { setsResult, weekdaysOf } = new Function(src.slice(src.indexOf('function plural('), src.indexOf('// "1 упражнение"')) + src.slice(src.indexOf('function setsResult('), src.indexOf('const stepBtn')) + '; return { setsResult, weekdaysOf };')();
   assert(setsResult(['60', '60', '60'], 'кг') === '3 x 60 кг' && setsResult(['60', '62.5'], 'кг') === '60, 62.5 кг', 'equal weights collapse');
   assert(setsResult(['', '', ''], 'кг') === '3 подхода' && setsResult(['10', ''], 'кг') === '10, - кг', 'no weight: the number of sets');
   const sched = ['push', null, 'pull', 'push', null, null, 'legs'];
   assert(weekdaysOf(sched, 'push', '2026-12-23').text === 'ПН, ЧТ' && weekdaysOf(sched, 'pull', '2026-12-23').today === true && weekdaysOf(sched, 'legs', '2026-12-27').text === 'СЕГОДНЯ', 'weekdays and today');
   assert(weekdaysOf(sched, 'custom_1', '2026-12-23').text === '' && src.includes('{when.text || day.label}'), 'a workout outside the plan keeps its label');
-  info('60 + 2.5 = 62.5; 3 x 60 кг; ПН, ЧТ');
+  info('3 x 60 кг; ПН, ЧТ');
+});
+
+function loadWt(store) {
+  const ls = { getItem: k => (store || {})[k] || null, setItem: () => {} };
+  const names = [...wtPure.matchAll(/^function (\w+)/gm)].map(m => m[1]);
+  return new Function('localStorage', 'APP_VARIANT', wtPure + '; return { ' + names.join(', ') + ' };')(ls, 'prod');
+}
+
+test('Real weights: - and + walk the dumbbell rack and the plates', () => {
+  const wt = loadWt();
+  const walk = (o, from, dir, n) => { const r = []; let w = from; for (let i = 0; i < n; i++) { w = wt.wtNext(o, w, dir); r.push(w); } return r.join(' '); };
+  const db = (row, total) => ({ kind: 'db', row, total: !!total, bar: 0 });
+  assert(walk(db('2'), '8', 1, 5) === '9 10 12 14 16' && walk(db('2.5'), '9', 1, 4) === '10 12.5 15 17.5', 'by 1 up to ten, then the rack of the gym');
+  assert(walk(db('2'), '12', -1, 3) === '10 9 8' && walk(db('2'), '1', -1, 2) === ' ' && walk(db('2'), '', 1, 1) === '1', 'down to an empty field');
+  assert(walk(db('2'), '13', 1, 1) === '14' && walk(db('2'), '12,5', -1, 1) === '12', 'a weight that is not on the rack goes to the neighbour');
+  assert(walk(db('2', true), '20', 1, 3) === '24 28 32', 'the pair: twice the dumbbell');
+  assert(walk(db('2'), '98', 1, 3) === '100 102 104', 'no end of the row');
+  const bar = { kind: 'bar', row: '2', total: false, bar: 20 };
+  assert(walk(bar, '', 1, 3) === '20 22.5 25' && walk(bar, '22.5', -1, 2) === '20 ' && walk(bar, '61', 1, 1) === '62.5', 'starts with the empty bar, 1.25 on each side');
+  assert(walk(bar, '10', 1, 2) === '12.5 15', 'logged without the bar: no jump to 20');
+  assert(walk({ kind: 'free', row: '2', total: false, bar: 0 }, '10', 1, 6) === '12 12.5 14 15 16 17.5', 'dumbbells or a bar - both rows');
+  assert(walk({ kind: '', row: '2', total: false, bar: 0 }, '17.3', 1, 1) === '19.8' && walk({ kind: '' }, '2', -1, 1) === '', 'machines: 2.5 as before, no float tails');
+  assert(wt.wtUp({ kind: 'free', row: '2', bar: 0 }, 12) === 14.5 && wt.wtUp(db('2'), 9) === 10, 'the advice does not offer half a kilo');
+  info('8 9 10 12 14 16; 20 22.5 25');
+});
+
+test('Real weights: equipment by name, the rack by the journal, plates in words', () => {
+  const wt = loadWt(), kind = n => wt.wtKind(n);
+  const all = { db: ['Жим гантелей лёжа', 'Молотковые сгибания', 'Жим Арнольда', 'Французский жим с гантелями', 'Румынская тяга с гантелями'],
+    bar: ['Жим штанги лёжа', 'Становая тяга', 'Румынская тяга (RDL)', 'Французский жим лёжа (EZ)', 'Приседания фронтальные со штангой', 'Жим узким хватом', 'Тяга с плинтов (Rack Pull)'],
+    free: ['Выпады в ходьбе', 'Болгарский сплит-присед', 'Французский жим лёжа (Skull Crusher)', 'Румынская тяга на одной ноге', 'Сгибания на скамье Скотта'],
+    '': ['Тяга верхнего блока', 'Жим в тренажёре Смита', 'Подтягивания', 'Отжимания на брусьях (+вес)', 'Тяга Т-грифа', 'Жим ногами', 'Обратные махи в кроссовере', undefined] };
+  Object.keys(all).forEach(k => all[k].forEach(n => assert(kind(n) === k, n + ': ' + kind(n) + ' instead of ' + k)));
+  const h = (ws, mode) => ({ push: [{ date: '2026-12-01', dbMode: mode, detail: [{ id: 'x', name: 'Жим гантелей', sets: ws.map(w => ({ w: String(w), done: true })) }, { id: 'y', name: 'Жим штанги', sets: [{ w: '12.5', done: true }] }] }] });
+  assert(wt.wtGuess(h([17.5, 22.5, 20])) === '2.5' && wt.wtGuess(h([14, 16, 20])) === '2' && wt.wtGuess(h([35, 45], 'total')) === '2.5' && wt.wtGuess(h([20, 30])) === '2' && wt.wtGuess(undefined) === '2', 'the rack is seen from the records, a pair is halved');
+  assert(wt.wtDbRow({ dbRow: '2', history: h([17.5]) }) === '2' && wt.wtDbRow({ dbRow: 'x', history: h([17.5]) }) === '2.5', 'the choice in Settings wins, garbage does not');
+  assert(wt.wtSide('65', 20) === 'На сторону: 20 + 2.5' && wt.wtSide('20', 20) === 'Пустой гриф' && wt.wtSide('15', 20) === 'Легче грифа' && wt.wtSide('', 20) === '' && wt.wtSide('61', 20) === 'На сторону: 20, не хватает 1 кг', wt.wtSide('61', 20));
+  assert(loadWt({ sila_bar: '{"bench":15}' }).wtOf({}, 'bench', 'Жим штанги лёжа').bar === 15, 'the chosen bar is remembered');
+  info('65 kg: 20 + 2.5 per side');
+});
+
+test('Real weights: wiring - buttons say where they lead, the strip, the setting, the backup', () => {
+  assert(src.includes('": прибавить до " + more') && src.includes('onClick={() => nudge(less)}') && !src.includes('stepWeight'), 'buttons use the row');
+  assert(/\{wtOpen === mark && !sd\.done && wtHow\.kind && \(\s*<WtStrip /.test(src) && src.includes('onFocus={() => { if (!sd.done) setWtOpen(mark); }}'), 'the strip opens at the touched set only and leaves with the tick');
+  assert(/minWidth: 52, height: 44/.test(wtUi) && wtUi.includes('width: 44, height: 44') && wtUi.includes('overflowX: "auto"'), '44pt chips in a scrolling row');
+  assert(src.includes('dbRow: m[0]') && src.includes('if (inc.dbRow) out.dbRow = inc.dbRow;'), 'the rack is a setting and goes to the backup');
+  assert(app.includes('function WtStrip(') && betaApp.includes('function WtStrip(') && betaApp.split('function fxPlates(').length === 2, 'one copy in each build');
+  info('strip + setting + backup');
 });
 
 test('Workout card: a finished exercise folds after the tick is seen, an unmarked one stays open', () => {

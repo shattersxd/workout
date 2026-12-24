@@ -1379,7 +1379,8 @@ function parseBackup(text) {
   const out = {
     history: hist,
     schedule: Array.isArray(d.schedule) && d.schedule.length === 7 ? d.schedule : null,
-    dbMode: d.dbMode === "total" ? "total" : "single"
+    dbMode: d.dbMode === "total" ? "total" : "single",
+    dbRow: d.dbRow === "2" || d.dbRow === "2.5" ? d.dbRow : undefined
   };
   BACKUP_BUCKETS.forEach(function (b) {
     out[b] = d[b] && typeof d[b] === "object" && !Array.isArray(d[b]) ? d[b] : {};
@@ -1411,6 +1412,7 @@ function mergeBackup(cur, inc) {
   if (!hadHistory) {
     if (inc.schedule) out.schedule = inc.schedule;
     out.dbMode = inc.dbMode;
+    if (inc.dbRow) out.dbRow = inc.dbRow;
   }
   return { data: out, added: added };
 }
@@ -1481,13 +1483,6 @@ function exNeedText(need) {
 // Упражнение на время ("30-60 сек"): повторов у него нет, вес не обязателен
 function repsTimed(reps) { return /сек|мин/i.test(String(reps || "")); }
 function repsText(reps) { return repsTimed(reps) ? String(reps) : reps + " повт."; }
-
-// Кнопки "-" и "+" у веса: шаг от введённого веса или от серой подсказки; меньше нуля не бывает
-function stepWeight(cur, delta) {
-  const from = parseFloat(String(cur || "").replace(",", ".")) || 0;
-  const to = Math.round((from + delta) * 100) / 100;
-  return to > 0 ? String(to) : "";
-}
 
 // Итог упражнения одной строкой: "4 x 60 кг" или "60, 62.5, 65 кг"; без веса - число подходов
 function setsResult(weights, unit) {
@@ -1725,6 +1720,7 @@ export default function App() {
   const [expandedEx, setExpandedEx] = useState(null);
   const [foldEx, setFoldEx] = useState({});        // свёрнутость карточек: "сессия|упражнение" -> true/false; нет ключа - свёрнуто, если выполнено
   const [justSet, setJustSet] = useState(null);    // подход, на который только что нажали: анимация только у него
+  const [wtOpen, setWtOpen] = useState(null);      // у какого подхода открыта лента весов: "сессия|упражнение|номер"
   const [againKey, setAgainKey] = useState(null);  // сделанную сегодня тренировку решили записать ещё раз: ключ сессии
   const foldTimers = useRef({});
   const foldDone = useRef({});                     // выполнено ли упражнение на последнем рендере: таймер ниже видит свежее
@@ -2908,24 +2904,24 @@ export default function App() {
       if (ws.length) byDate[date] = ws;
     });
     const past = Object.keys(byDate).sort().reverse().map(date => ({ date: date, ws: byDate[date], all: !!allDone[date] }));
-    // в этом дне упражнения ещё не было, а в другом было (замена, фулбади): src/beta/reps.jsx, только в тестовой сборке
-    if (!past.length && typeof rxPastOther === "function") {
-      const other = rxPastOther(data.history, exId, today, res ? res.ts : null);
-      if (other) return [{ date: other.date, ws: other.sets.map(s => s.w), all: false }];
+    // в этом дне упражнения ещё не было, а в другом было (замена, своя тренировка, фулбади): src/features/past.jsx
+    if (!past.length) {
+      const other = pwOther(data.history, exId, today, res ? res.ts : null);
+      if (other) return [{ date: other.date, ws: other.sets.map(s => s.w), all: false, from: other.workout }];
     }
     return past;
   }
 
   // Подсказка прогрессии: если в прошлый раз упражнение выполнено целиком (все подходы
   // отмечены с весом), предлагаем прибавить к рабочему весу. Повторы мы не храним, поэтому
-  // это именно подсказка. Шаг: гантели 2 кг (при "общем" весе пары - 4), остальное 2.5.
+  // это именно подсказка. Прибавка - до следующих настоящих гантелей или блинов (src/features/weights.jsx).
   function getProgressionHint(exId, name) {
     const past = getPastExSets(exId);
     if (!past.length || !past[0].all) return null;
     const top = Math.max.apply(null, past[0].ws.map(x => parseFloat(x) || 0));
     if (!(top > 0)) return null;
-    const step = isDumbbell(name) ? ((data.dbMode || "single") === "total" ? 4 : 2) : 2.5;
-    return { from: top, step: step, to: Math.round((top + step) * 100) / 100 };
+    const to = Math.round(wtUp(wtOf(data, exId, name), top) * 100) / 100;
+    return { from: top, step: Math.round((to - top) * 100) / 100, to: to };
   }
 
   // Проставляет вес во все ещё пустые и не отмеченные подходы упражнения
@@ -2965,7 +2961,7 @@ export default function App() {
       const weights = p.ws.map(x => parseFloat(x) || 0);
       const maxW = Math.max(...weights);
       const avgW = Math.round(weights.reduce((a,b)=>a+b,0) / weights.length * 10) / 10;
-      return { date: p.date, weights, maxW, avgW };
+      return { date: p.date, weights, maxW, avgW, from: p.from };
     }).reverse(); // oldest first for chart
   }
 
@@ -2995,6 +2991,18 @@ export default function App() {
                         <div style={{ fontSize: 11, color: on ? "var(--tx-f7a844)" : "var(--tx-999)", letterSpacing: 1, fontWeight: on ? 700 : 400, marginBottom: 3 }}>{m[1]}</div>
                         <div style={{ fontSize: 11, color: on ? "var(--tx-a89060)" : "var(--tx-888)" }}>{m[2]}</div>
                       </button>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--tx-888)", lineHeight: 1.6, margin: "16px 0 12px" }}>
+                  Какие гантели в зале после 10 кг. По этому ряду ходят кнопки - и + у веса.
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  {[["2","12, 14, 16"],["2.5","12.5, 15, 17.5"]].map(m => {
+                    const on = wtDbRow(data) === m[0];
+                    return (
+                      <button key={m[0]} onClick={() => setData(prev => ({ ...prev, dbRow: m[0] }))} aria-pressed={on}
+                        style={{ flex: 1, padding: "12px 8px", borderRadius: 9, border: `1px solid ${on ? "#f7a84460" : "var(--bd-2a2a2a)"}`, background: on ? "#f7a84412" : "var(--bg-0c0c0f)", cursor: "pointer", fontFamily: "inherit", minHeight: 48, fontSize: 13, color: on ? "var(--tx-f7a844)" : "var(--tx-999)", fontWeight: on ? 700 : 400 }}>{m[1]}</button>
                     );
                   })}
                 </div>
@@ -3277,6 +3285,7 @@ export default function App() {
               const bodyOff = folded || skipped || editMode;
               const flip = () => { setFoldEx(prev => ({ ...prev, [foldKey]: !folded })); if (!folded) setExpandedEx(null); };
               const lastMax = exHist.length ? exHist[exHist.length - 1].maxW : 0;
+              const wtHow = wtOf(data, ex.id, ex.name);
               const setsLine = getExSets(baseEx.id) + " x " + repsText(ex.reps);
 
               // In edit mode show skipped cards dimmed with toggle
@@ -3337,7 +3346,7 @@ export default function App() {
                   {/* Прошлые тренировки: наибольший вес каждой. Не менялся - одно число */}
                   {!skipped && !editMode && lastMax > 0 && !exHist.some(h => h.maxW !== exHist[0].maxW) && (
                     <div style={{ padding: "0 14px 10px", fontSize: 12, color: "var(--tx-888)" }}>
-                      В прошлый раз: <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{lastMax}</span> {weightUnit(ex.name)}
+                      {exHist[0].from ? "Из другой тренировки" + (getWorkout(exHist[0].from) ? " (" + getWorkout(exHist[0].from).name + ")" : "") + ": " : "В прошлый раз: "}<span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{lastMax}</span> {weightUnit(ex.name)}
                     </div>
                   )}
                   {!skipped && !editMode && exHist.some(h => h.maxW !== exHist[0].maxW) && (
@@ -3366,27 +3375,33 @@ export default function App() {
                       const mark = foldKey + "|" + i;
                       const fresh = sd.done && justSet === mark;
                       const sug = getSuggestedWeight(ex.id, i);
-                      const step = isDumbbell(ex.name) ? ((data.dbMode || "single") === "total" ? 4 : 2) : 2.5;
-                      const nudge = dir => updateSet(ex.id, i, "weight", stepWeight(sd.weight || sug, dir * step));
+                      const less = wtNext(wtHow, sd.weight || sug, -1), more = wtNext(wtHow, sd.weight || sug, 1);
+                      const nudge = to => { setWtOpen(mark); updateSet(ex.id, i, "weight", to); };
                       return (
-                        <div key={i} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <div key={i}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <div style={{ fontSize: 13, color: "var(--tx-888)", width: 18, textAlign: "center", flexShrink: 0, fontWeight: 600 }}>{i + 1}</div>
                           <div style={{ flex: 1, display: "flex", alignItems: "center", background: sd.done ? `${w.color}12` : "var(--bg-0c0c0f)", borderRadius: 12, minHeight: 48, minWidth: 0, border: `1px solid ${sd.done ? w.color + "50" : "var(--bd-1e1e28)"}`, transition: "border-color 0.2s, background 0.2s" }}>
-                            {!sd.done && <button onClick={() => nudge(-1)} aria-label={"Подход " + (i + 1) + ": убавить " + step} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
+                            {!sd.done && <button onClick={() => nudge(less)} aria-label={"Подход " + (i + 1) + ": убавить" + (less ? " до " + less : "")} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
                             <label style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
                               <input type="number" inputMode="decimal" className="wt" aria-label={"Вес, подход " + (i + 1)} placeholder={getSuggestedWeight(ex.id, i) || " - "} value={sd.weight}
                                 readOnly={sd.done}
+                                onFocus={() => { if (!sd.done) setWtOpen(mark); }}
                                 onClick={() => { if (sd.done) showToast("Сними отметку, чтобы изменить вес"); }}
                                 onChange={e => updateSet(ex.id, i, "weight", e.target.value)}
                                 style={{ width: 58, height: 46, padding: 0, textAlign: "right", background: "none", border: "none", outline: "none", color: "var(--tx-fff)", fontSize: 18, fontFamily: "inherit", fontWeight: 700 }} />
                               <span style={{ fontSize: 13, width: isDumbbell(ex.name) ? "auto" : 40, color: isDumbbell(ex.name) ? "var(--tx-a89060)" : "var(--tx-888)", whiteSpace: "nowrap" }}>{weightUnit(ex.name)}</span>
                             </label>
-                            {!sd.done && <button onClick={() => nudge(1)} aria-label={"Подход " + (i + 1) + ": прибавить " + step} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
+                            {!sd.done && <button onClick={() => nudge(more)} aria-label={"Подход " + (i + 1) + ": прибавить до " + more} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
                           </div>
                           <button onClick={() => { holdFold(foldKey, mark); toggleDone(ex.id, i, ex.rest, ex.name, ex.reps); }} aria-pressed={!!sd.done} aria-label={"Подход " + (i + 1) + (sd.done ? " сделан. Снять отметку" : ": отметить")}
                             className="app-anim" style={{ width: 48, height: 48, borderRadius: 12, border: `2px solid ${sd.done ? w.color : "var(--bd-333)"}`, background: sd.done ? w.color : "var(--bg-0c0c0f)", cursor: "pointer", color: sd.done ? "#000" : "var(--tick)", display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.15s, border-color 0.15s", flexShrink: 0, padding: 0, animation: fresh ? "setPop 0.32s ease-out" : "none" }}>
                             <LineIcon name="check" draw={fresh} />
                           </button>
+                        </div>
+                        {wtOpen === mark && !sd.done && wtHow.kind && (
+                          <WtStrip of={wtHow} exId={ex.id} value={sd.weight || sug} unit={weightUnit(ex.name)} color={w.color} onPick={to => updateSet(ex.id, i, "weight", to)} onBar={() => setDayTick(n => n + 1)} />
+                        )}
                         </div>
                       );
                     })}
@@ -4036,7 +4051,7 @@ export default function App() {
 
             {getSessionExercises().map(baseEx => {
               const ex = getExercise(baseEx.id);
-              const hist = getExHistory(ex.id, 8);
+              const hist = getExHistory(ex.id, 8).filter(h => !h.from);   // график - только этой тренировки
               if (hist.length === 0) return (
                 <div key={baseEx.id} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "14px 16px", marginBottom: 8 }}>
                   <div style={{ fontSize: 13, color: "var(--tx-aaa)", fontWeight: 600, marginBottom: 4 }}>{ex.name}</div>

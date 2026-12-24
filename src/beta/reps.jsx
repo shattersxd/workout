@@ -94,40 +94,13 @@ function rxList(sets, n) {
   return any ? out.join(", ") : "";
 }
 
-// Прошлое выполнение упражнения по журналу дня: { date, sets: [{ w, r }] } (только отмеченные подходы).
-// skipDate - сегодняшняя дата, skipTs - запись, которую сейчас дополняют: их не считаем "прошлым разом".
-function rxPast(entries, exId, skipDate, skipTs) {
-  let best = null;
-  (entries || []).forEach(function (e) {
-    if (!e || e.date === skipDate || (skipTs && e.ts === skipTs)) return;
-    let d = null;
-    (e.detail || []).forEach(function (x) { if (x && x.id === exId) d = x; });
-    if (!d) return;
-    const sets = (d.sets || []).filter(function (s) { return s && s.done && s.w; }).map(function (s) { return { w: String(s.w), r: rxValid(s.r) ? s.r : null }; });
-    if (!sets.length) return;
-    if (!best || String(e.date) > String(best.date)) best = { date: e.date, sets: sets };
-  });
-  return best;
+// Прошлое выполнение упражнения по записям и по журналу всех дней: поиск общий (src/features/past.jsx), здесь
+// повторы проверяются (мусор из файла копии - "неизвестно")
+function rxClean(p) {
+  return p ? Object.assign({}, p, { sets: p.sets.map(function (s) { return { w: s.w, r: rxValid(s.r) ? s.r : null }; }) }) : null;
 }
-
-// То же упражнение по журналу ВСЕХ дней: { date, sets, workout } или null. Нужно, когда в этом дне его ещё не было, а в
-// другом было (поставили заменой, добавили на лету, фулбади). Сравнивается id, а затем название (lvKeyOf,
-// src/features/liveedit.jsx): у фулбади свои id тех же упражнений.
-function rxPastOther(history, exId, skipDate, skipTs) {
-  const rec = lvFind(exId);
-  const name = rec ? lvKeyOf(rec.name) : "";
-  let best = null;
-  Object.keys(history || {}).forEach(function (day) {
-    (history[day] || []).forEach(function (e) {
-      (e && e.detail || []).forEach(function (d) {
-        if (!d || (d.id !== exId && !(name && lvKeyOf(d.name) === name))) return;
-        const p = rxPast([e], d.id, skipDate, skipTs);
-        if (p && (!best || String(p.date) > String(best.date))) best = { date: p.date, sets: p.sets, workout: day };
-      });
-    });
-  });
-  return best;
-}
+function rxPast(entries, exId, skipDate, skipTs) { return rxClean(pwLast(entries, exId, skipDate, skipTs)); }
+function rxPastOther(history, exId, skipDate, skipTs) { return rxClean(pwOther(history, exId, skipDate, skipTs)); }
 
 // Совет по двойной прогрессии. Нужны повторы ВСЕХ подходов прошлого раза, иначе совета нет.
 // { up: true } - верх диапазона взят во всех подходах, можно прибавлять вес; { up: false } - сначала добрать повторы.

@@ -8,16 +8,7 @@
 // написано обычным JS.
 
 const FX_NOTE_MAX = 240;
-const FX_BARS = [20, 15, 10];                          // грифы, кг
-const FX_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];      // блины, кг
-// Вес грифа - настройка устройства, как тема и звук: отдельный ключ, не в data (иначе уедет в файл копии)
-const FX_BAR_KEY = APP_VARIANT === "beta" ? "sila_bar_beta" : "sila_bar";
-
-function fxWeight(x) {
-  const v = parseFloat(String(x === undefined || x === null ? "" : x).replace(",", "."));
-  return isFinite(v) ? v : 0;
-}
-function fxNum(x) { return String(Math.round(x * 100) / 100); }
+// Блины, грифы и числа веса (FX_BARS, fxPlates, fxWeight...) - общие для обеих версий: src/features/weights.jsx
 
 // ---- Текущее упражнение ----
 // items - видимые упражнения по порядку: [{ id (слот), exId (что делается), name, n, sets: [{ done, weight }] }]
@@ -75,44 +66,6 @@ function fxNoteSet(data, exId, text) {
   const notes = Object.assign({}, data.notes || {});
   if (clean) notes[exId] = clean; else delete notes[exId];
   return Object.assign({}, data, { notes: notes });
-}
-
-// ---- Блины ----
-// Упражнение со штангой: по названию. Ошибка не страшна - блок блинов свёрнут и открывается по нажатию.
-function fxIsBarbell(name) {
-  const s = String(name || "").toLowerCase();
-  if (/гантел|тренаж|смит|блок|кроссовер|резин|хаммер/.test(s)) return false;
-  return /штанг|гриф|становая|румынск|жим узким|гуд морнинг|шраги|пендлея|\(ez\)|ohp/.test(s);
-}
-function fxBarDefault(name) {
-  return /\(ez\)|ez-|ez /i.test(String(name || "")) ? 10 : 20;
-}
-function fxBarGet(exId, name) {
-  try {
-    const map = JSON.parse(localStorage.getItem(FX_BAR_KEY) || "{}");
-    if (map && FX_BARS.indexOf(map[exId]) >= 0) return map[exId];
-  } catch (e) {}
-  return fxBarDefault(name);
-}
-function fxBarSet(exId, kg) {
-  try {
-    const map = JSON.parse(localStorage.getItem(FX_BAR_KEY) || "{}") || {};
-    map[exId] = kg;
-    localStorage.setItem(FX_BAR_KEY, JSON.stringify(map));
-  } catch (e) {}
-}
-// Раскладка: total - вес штанги целиком, bar - гриф. Возвращает { side: [блины на ОДНУ сторону], rest: сколько
-// не набралось (на всю штангу), under: вес меньше грифа }
-function fxPlates(total, bar, plates) {
-  const t = fxWeight(total), b = fxWeight(bar);
-  if (!(t > 0)) return { side: [], rest: 0, under: false, empty: true };
-  if (t < b) return { side: [], rest: 0, under: true, empty: false };
-  let left = Math.round((t - b) / 2 * 1000) / 1000;
-  const side = [];
-  (plates || FX_PLATES).forEach(function (p) {
-    while (left >= p - 0.0005) { side.push(p); left = Math.round((left - p) * 1000) / 1000; }
-  });
-  return { side: side, rest: Math.round(left * 2 * 100) / 100, under: false, empty: false };
 }
 
 // ---- Интерфейс ----

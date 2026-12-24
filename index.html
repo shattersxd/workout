@@ -203,7 +203,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '234e9a4f6594';
+var APP_BUILD = '1a298d5ca109';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -1691,7 +1691,8 @@ function parseBackup(text) {
   const out = {
     history: hist,
     schedule: Array.isArray(d.schedule) && d.schedule.length === 7 ? d.schedule : null,
-    dbMode: d.dbMode === "total" ? "total" : "single"
+    dbMode: d.dbMode === "total" ? "total" : "single",
+    dbRow: d.dbRow === "2" || d.dbRow === "2.5" ? d.dbRow : undefined
   };
   BACKUP_BUCKETS.forEach(function (b) {
     out[b] = d[b] && typeof d[b] === "object" && !Array.isArray(d[b]) ? d[b] : {};
@@ -1723,6 +1724,7 @@ function mergeBackup(cur, inc) {
   if (!hadHistory) {
     if (inc.schedule) out.schedule = inc.schedule;
     out.dbMode = inc.dbMode;
+    if (inc.dbRow) out.dbRow = inc.dbRow;
   }
   return { data: out, added: added };
 }
@@ -1793,13 +1795,6 @@ function exNeedText(need) {
 // Упражнение на время ("30-60 сек"): повторов у него нет, вес не обязателен
 function repsTimed(reps) { return /сек|мин/i.test(String(reps || "")); }
 function repsText(reps) { return repsTimed(reps) ? String(reps) : reps + " повт."; }
-
-// Кнопки "-" и "+" у веса: шаг от введённого веса или от серой подсказки; меньше нуля не бывает
-function stepWeight(cur, delta) {
-  const from = parseFloat(String(cur || "").replace(",", ".")) || 0;
-  const to = Math.round((from + delta) * 100) / 100;
-  return to > 0 ? String(to) : "";
-}
 
 // Итог упражнения одной строкой: "4 x 60 кг" или "60, 62.5, 65 кг"; без веса - число подходов
 function setsResult(weights, unit) {
@@ -3517,6 +3512,57 @@ function ExerciseMedia(props) {
 }
 
 
+// ---- src/features/past.jsx ----
+// ==== ПРОШЛЫЕ ВЕСА ИЗ ДРУГОЙ ТРЕНИРОВКИ (обе версии) ====
+// Упражнение поставили заменой, добавили на лету или собрали из него свою тренировку: в этом дне его ещё не было,
+// а в другом было. Раньше в таком случае вес приходилось вписывать заново. Теперь он берётся из последней записи
+// журнала, где это упражнение есть. Вызывает getPastExSets (App), в бете ещё и reps.jsx.
+// Прошлый раз в ЭТОМ дне всегда важнее, даже если в другом дне упражнение делали позже.
+// Интерфейса здесь нет; lvFind и lvKeyOf - src/features/liveedit.jsx.
+
+// Последнее по дате выполнение упражнения среди записей: { date, sets: [{ w, r }] } (только отмеченные подходы с весом;
+// r - как в записи, есть не всегда) или null. skipDate - сегодня, skipTs - запись, которую сейчас дополняют
+function pwLast(entries, exId, skipDate, skipTs) {
+  let best = null;
+  (entries || []).forEach(function (e) {
+    if (!e || e.date === skipDate || (skipTs && e.ts === skipTs)) return;
+    let d = null;
+    (e.detail || []).forEach(function (x) { if (x && x.id === exId) d = x; });
+    if (!d) return;
+    const sets = (d.sets || []).filter(function (s) { return s && s.done && s.w; }).map(function (s) { return { w: String(s.w), r: s.r }; });
+    if (!sets.length) return;
+    if (!best || String(e.date) > String(best.date)) best = { date: e.date, sets: sets };
+  });
+  return best;
+}
+
+// То же по журналу ВСЕХ тренировок: { date, sets, workout } или null. Сравнивается id, а затем название: у фулбади
+// свои id тех же упражнений. Ответ помнится, пока журнал тот же объект (App меняет его только копией): экран спрашивает
+// вес на каждый подход при каждом нажатии, а журнал - это сотни записей
+let pwMemo = { history: null, found: {} };
+function pwOther(history, exId, skipDate, skipTs) {
+  if (pwMemo.history !== history) pwMemo = { history: history, found: {} };
+  const key = exId + "|" + skipDate + "|" + (skipTs || "");
+  if (pwMemo.found[key] === undefined) pwMemo.found[key] = pwSearch(history, exId, skipDate, skipTs);
+  return pwMemo.found[key];
+}
+function pwSearch(history, exId, skipDate, skipTs) {
+  const rec = lvFind(exId);
+  const name = rec ? lvKeyOf(rec.name) : "";
+  let best = null;
+  Object.keys(history || {}).forEach(function (day) {
+    (history[day] || []).forEach(function (e) {
+      (e && e.detail || []).forEach(function (d) {
+        if (!d || (d.id !== exId && !(name && lvKeyOf(d.name) === name))) return;
+        const p = pwLast([e], d.id, skipDate, skipTs);
+        if (p && (!best || String(p.date) > String(best.date))) best = { date: p.date, sets: p.sets, workout: day };
+      });
+    });
+  });
+  return best;
+}
+
+
 // ---- src/features/split.jsx ----
 // ==== ПЕРЕСМОТР СПЛИТА (push, pull, legs) ====
 // Разбор программы ПН/СР/ПТ: каждая мышца раз в неделю, поэтому объём и выбор упражнений должны быть без лишнего.
@@ -4206,6 +4252,187 @@ function UxCalendar(props) {
 }
 
 
+// ---- src/features/weights.jsx ----
+// ==== НАСТОЯЩИЕ ВЕСА (обе версии) ====
+// Кнопки "-" и "+" ходят по весам, которые в зале есть на самом деле:
+//   гантели - 1, 2 ... 10, дальше через 2 кг (12, 14, 16) или через 2.5 (12.5, 15, 17.5). Какой ряд в зале, видно по
+//             журналу (wtGuess), в "Настройках" можно выбрать самому (data.dbRow);
+//   штанга  - от пустого грифа по 2.5 кг: самый маленький блин 1.25 вешают с двух сторон;
+//   можно и так и так (выпады, болгарский присед, французский жим) - оба ряда сразу, выбор больше;
+//   блоки и тренажёры - как раньше, по 2.5.
+// Коснулись веса - под подходом открывается лента этих весов (WtStrip, основная версия), у штанги с блинами на сторону.
+// Введённое руками не исправляется. Блины и грифы (fx*) раньше жили в src/beta/focus.jsx.
+// Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" и написано обычным JS.
+
+const FX_BARS = [20, 15, 10];                          // грифы, кг
+const FX_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];      // блины, кг
+// Вес грифа - настройка устройства, как тема и звук: отдельный ключ, не в data (иначе уедет в файл копии)
+const FX_BAR_KEY = APP_VARIANT === "beta" ? "sila_bar_beta" : "sila_bar";
+
+function fxWeight(x) {
+  const v = parseFloat(String(x === undefined || x === null ? "" : x).replace(",", "."));
+  return isFinite(v) ? v : 0;
+}
+function fxNum(x) { return String(Math.round(x * 100) / 100); }
+
+// ---- Блины ----
+// Упражнение со штангой: по названию. Ошибка не страшна - блок блинов свёрнут и открывается по нажатию.
+function fxIsBarbell(name) {
+  const s = String(name || "").toLowerCase();
+  if (/гантел|тренаж|смит|блок|кроссовер|резин|хаммер/.test(s)) return false;
+  return /штанг|гриф|становая|румынск|жим узким|гуд морнинг|шраги|пендлея|\(ez\)|ohp/.test(s);
+}
+function fxBarDefault(name) {
+  return /\(ez\)|ez-|ez /i.test(String(name || "")) ? 10 : 20;
+}
+function fxBarGet(exId, name) {
+  try {
+    const map = JSON.parse(localStorage.getItem(FX_BAR_KEY) || "{}");
+    if (map && FX_BARS.indexOf(map[exId]) >= 0) return map[exId];
+  } catch (e) {}
+  return fxBarDefault(name);
+}
+function fxBarSet(exId, kg) {
+  try {
+    const map = JSON.parse(localStorage.getItem(FX_BAR_KEY) || "{}") || {};
+    map[exId] = kg;
+    localStorage.setItem(FX_BAR_KEY, JSON.stringify(map));
+  } catch (e) {}
+}
+// Раскладка: total - вес штанги целиком, bar - гриф. Возвращает { side: [блины на ОДНУ сторону], rest: сколько
+// не набралось (на всю штангу), under: вес меньше грифа }
+function fxPlates(total, bar, plates) {
+  const t = fxWeight(total), b = fxWeight(bar);
+  if (!(t > 0)) return { side: [], rest: 0, under: false, empty: true };
+  if (t < b) return { side: [], rest: 0, under: true, empty: false };
+  let left = Math.round((t - b) / 2 * 1000) / 1000;
+  const side = [];
+  (plates || FX_PLATES).forEach(function (p) {
+    while (left >= p - 0.0005) { side.push(p); left = Math.round((left - p) * 1000) / 1000; }
+  });
+  return { side: side, rest: Math.round(left * 2 * 100) / 100, under: false, empty: false };
+}
+
+// ---- Ряды весов ----
+// Чем делают упражнение, по названию: "db" гантели, "bar" штанга, "free" и то и другое, "" блок, тренажёр, свой вес.
+// У Т-грифа и трэп-грифа вес считают по-разному (с грифом и без), поэтому пустой гриф им не навязываем
+function wtKind(name) {
+  const s = String(name || "").toLowerCase();
+  if (/тренаж|смит|блок|кроссовер|резин|хаммер|канат|т-гриф|трэп/.test(s)) return "";
+  if (/гантел|молотков|арнольда|концентрирован|паучьи|зоттман|kickback|фермерск/.test(s)) return "db";
+  if (/штанг|гриф|\(ez\)|плинтов/.test(s)) return "bar";
+  if (/выпад|сплит-присед|зашагивани|на одной ноге|фронтальн|французск|скотта|волочением|обратные сгибания|запяст|медоуза|seal row|перекатной|сгибания на наклонной/.test(s)) return "free";
+  return fxIsBarbell(name) ? "bar" : "";
+}
+
+// Ряд гантелей в зале по записям журнала: "2.5", если там чаще 12.5 / 17.5 / 22.5, иначе "2". Помнится, пока журнал тот же
+let wtSeen = { history: null, row: "2" };
+function wtGuess(history) {
+  if (wtSeen.history === history && history) return wtSeen.row;
+  let two = 0, half = 0;
+  Object.keys(history || {}).forEach(function (day) {
+    (history[day] || []).forEach(function (e) {
+      (e && e.detail || []).forEach(function (d) {
+        if (!d || !/гантел/i.test(d.name || "")) return;
+        (d.sets || []).forEach(function (s) {
+          const w = fxWeight(s && s.w) / (e.dbMode === "total" ? 2 : 1);
+          if (!s || !s.done || !(w > 10)) return;
+          if (w % 2 === 0 && w % 5 !== 0) two++;            // 12, 14, 16: в ряду через 2.5 таких нет
+          else if (w % 2.5 === 0 && w % 2 !== 0) half++;    // 12.5, 15, 17.5; 20 и 30 есть в обоих рядах
+        });
+      });
+    });
+  });
+  wtSeen = { history: history, row: half > two ? "2.5" : "2" };
+  return wtSeen.row;
+}
+function wtDbRow(data) { return data.dbRow === "2" || data.dbRow === "2.5" ? data.dbRow : wtGuess(data.history); }
+
+// Как упражнение берёт вес: { kind, row, total (вес пары гантелей), bar }
+function wtOf(data, exId, name) {
+  const kind = wtKind(name);
+  return { kind: kind, row: kind === "db" || kind === "free" ? wtDbRow(data) : "2", total: data.dbMode === "total" && /гантел/i.test(name || ""), bar: kind === "bar" ? fxBarGet(exId, name) : 0 };
+}
+
+function wtDumbbells(row, max) {
+  const out = [];
+  for (let w = 1; w <= 10; w++) out.push(w);
+  const step = row === "2.5" ? 2.5 : 2;
+  for (let w = 10 + step; w <= max; w += step) out.push(w);
+  return out;
+}
+// Все веса по возрастанию; ряд продолжается и за тяжёлым весом cur. Для "" - null: ряда нет
+function wtRow(o, cur) {
+  const top = fxWeight(cur) + 40;
+  if (o.kind === "db") {
+    const k = o.total ? 2 : 1;
+    return wtDumbbells(o.row, Math.max(60, top / k)).map(function (w) { return w * k; });
+  }
+  if (o.kind !== "bar" && o.kind !== "free") return null;
+  const out = o.kind === "free" ? wtDumbbells(o.row, Math.max(100, top)) : [];
+  for (let w = o.kind === "bar" ? o.bar : 2.5; w <= Math.max(o.kind === "bar" ? 200 : 100, top); w += 2.5) if (out.indexOf(w) < 0) out.push(w);
+  return out.sort(function (a, b) { return a - b; });
+}
+// Соседний настоящий вес: dir 1 - тяжелее, -1 - легче; "" - поле снова пустое.
+// Легче пустого грифа (пишут вес без грифа) - обычный шаг 2.5, а не прыжок на 20
+function wtNext(o, cur, dir) {
+  const w = fxWeight(cur), row = wtRow(o, cur);
+  if (!row || (o.kind === "bar" && w > 0 && w < o.bar)) {
+    const to = Math.round((w + dir * 2.5) * 100) / 100;
+    return to > 0 ? String(to) : "";
+  }
+  if (dir > 0) return String(row.filter(function (x) { return x > w; })[0]);
+  const less = row.filter(function (x) { return x < w; });
+  return less.length ? String(less[less.length - 1]) : "";
+}
+// Прибавка для совета "можно попробовать": ближайшие гантели или блины. Где есть и то и другое - 2.5: полкило не прибавка
+function wtUp(o, top) { return fxWeight(o.kind === "free" ? top + 2.5 : wtNext(o, top, 1)); }
+
+// Блины на сторону словами: "20 + 2.5"
+function wtSide(weight, bar) {
+  const r = fxPlates(weight, bar);
+  if (r.empty) return "";
+  if (r.under) return "Легче грифа";
+  const side = r.side.length ? "На сторону: " + r.side.map(fxNum).join(" + ") : "Пустой гриф";
+  return r.rest > 0 ? side + ", не хватает " + fxNum(r.rest) + " кг" : side;
+}
+
+// ---- Интерфейс ----
+// Лента весов под подходом. value - что в поле (или серая подсказка), onPick(вес); onBar - гриф сменили, перерисовать карточку
+function WtStrip(props) {
+  const o = props.of, bar = o.bar, cur = fxWeight(props.value);
+  const box = useRef(null);
+  const row = wtRow(o, props.value);
+  useEffect(function () {
+    const el = box.current, on = el && (el.querySelector("[aria-pressed=true]") || el.querySelector("[data-near]"));
+    if (on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, [cur, bar]);
+  const near = row.filter(function (w) { return w >= cur; })[0];
+  const chip = function (on) {
+    return { minWidth: 52, height: 44, padding: "0 6px", borderRadius: 10, border: "1px solid " + (on ? props.color : "var(--bd-2a2a2a)"), background: on ? props.color : "var(--bg-0c0c0f)", color: on ? "#000" : "var(--tx-ccc)", fontSize: 14, fontWeight: on ? 700 : 500, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 };
+  };
+  return (
+    <div className="app-anim" style={{ margin: "8px 0 2px", animation: "achIn 0.2s ease-out" }}>
+      <div ref={box} role="group" aria-label="Выбор веса" style={{ position: "relative", display: "flex", gap: 6, overflowX: "auto", WebkitOverflowScrolling: "touch", paddingBottom: 4 }}>
+        {row.map(w => (
+          <button key={w} onClick={() => props.onPick(String(w))} aria-pressed={w === cur} data-near={w === near ? "1" : undefined} aria-label={fxNum(w) + " " + props.unit} style={chip(w === cur)}>{fxNum(w)}</button>
+        ))}
+      </div>
+      {o.kind === "bar" && (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--tx-ccc)", lineHeight: 1.4 }}>{wtSide(props.value, bar)}</div>
+          <span style={{ fontSize: 12, color: "var(--tx-888)" }}>Гриф</span>
+          {FX_BARS.map(b => (
+            <button key={b} onClick={() => { fxBarSet(props.exId, b); props.onBar(); }} aria-pressed={bar === b} aria-label={"Гриф " + b + " кг"}
+              style={{ width: 44, height: 44, padding: 0, borderRadius: 10, border: "1px solid " + (bar === b ? props.color : "var(--bd-2a2a2a)"), background: "none", color: bar === b ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 13, fontWeight: bar === b ? 700 : 500, cursor: "pointer", fontFamily: "inherit" }}>{b}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 function App() {
   if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()));   // раньше всего, что спрашивает todayKey()
   const [data, setData] = useState(() => kpDrop(loadData(), todayKey()));   // kp* - сохранность записей, src/features/keep.jsx
@@ -4220,6 +4447,7 @@ function App() {
   const [expandedEx, setExpandedEx] = useState(null);
   const [foldEx, setFoldEx] = useState({});        // свёрнутость карточек: "сессия|упражнение" -> true/false; нет ключа - свёрнуто, если выполнено
   const [justSet, setJustSet] = useState(null);    // подход, на который только что нажали: анимация только у него
+  const [wtOpen, setWtOpen] = useState(null);      // у какого подхода открыта лента весов: "сессия|упражнение|номер"
   const [againKey, setAgainKey] = useState(null);  // сделанную сегодня тренировку решили записать ещё раз: ключ сессии
   const foldTimers = useRef({});
   const foldDone = useRef({});                     // выполнено ли упражнение на последнем рендере: таймер ниже видит свежее
@@ -5403,24 +5631,24 @@ function App() {
       if (ws.length) byDate[date] = ws;
     });
     const past = Object.keys(byDate).sort().reverse().map(date => ({ date: date, ws: byDate[date], all: !!allDone[date] }));
-    // в этом дне упражнения ещё не было, а в другом было (замена, фулбади): src/beta/reps.jsx, только в тестовой сборке
-    if (!past.length && typeof rxPastOther === "function") {
-      const other = rxPastOther(data.history, exId, today, res ? res.ts : null);
-      if (other) return [{ date: other.date, ws: other.sets.map(s => s.w), all: false }];
+    // в этом дне упражнения ещё не было, а в другом было (замена, своя тренировка, фулбади): src/features/past.jsx
+    if (!past.length) {
+      const other = pwOther(data.history, exId, today, res ? res.ts : null);
+      if (other) return [{ date: other.date, ws: other.sets.map(s => s.w), all: false, from: other.workout }];
     }
     return past;
   }
 
   // Подсказка прогрессии: если в прошлый раз упражнение выполнено целиком (все подходы
   // отмечены с весом), предлагаем прибавить к рабочему весу. Повторы мы не храним, поэтому
-  // это именно подсказка. Шаг: гантели 2 кг (при "общем" весе пары - 4), остальное 2.5.
+  // это именно подсказка. Прибавка - до следующих настоящих гантелей или блинов (src/features/weights.jsx).
   function getProgressionHint(exId, name) {
     const past = getPastExSets(exId);
     if (!past.length || !past[0].all) return null;
     const top = Math.max.apply(null, past[0].ws.map(x => parseFloat(x) || 0));
     if (!(top > 0)) return null;
-    const step = isDumbbell(name) ? ((data.dbMode || "single") === "total" ? 4 : 2) : 2.5;
-    return { from: top, step: step, to: Math.round((top + step) * 100) / 100 };
+    const to = Math.round(wtUp(wtOf(data, exId, name), top) * 100) / 100;
+    return { from: top, step: Math.round((to - top) * 100) / 100, to: to };
   }
 
   // Проставляет вес во все ещё пустые и не отмеченные подходы упражнения
@@ -5460,7 +5688,7 @@ function App() {
       const weights = p.ws.map(x => parseFloat(x) || 0);
       const maxW = Math.max(...weights);
       const avgW = Math.round(weights.reduce((a,b)=>a+b,0) / weights.length * 10) / 10;
-      return { date: p.date, weights, maxW, avgW };
+      return { date: p.date, weights, maxW, avgW, from: p.from };
     }).reverse(); // oldest first for chart
   }
 
@@ -5490,6 +5718,18 @@ function App() {
                         <div style={{ fontSize: 11, color: on ? "var(--tx-f7a844)" : "var(--tx-999)", letterSpacing: 1, fontWeight: on ? 700 : 400, marginBottom: 3 }}>{m[1]}</div>
                         <div style={{ fontSize: 11, color: on ? "var(--tx-a89060)" : "var(--tx-888)" }}>{m[2]}</div>
                       </button>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--tx-888)", lineHeight: 1.6, margin: "16px 0 12px" }}>
+                  Какие гантели в зале после 10 кг. По этому ряду ходят кнопки - и + у веса.
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  {[["2","12, 14, 16"],["2.5","12.5, 15, 17.5"]].map(m => {
+                    const on = wtDbRow(data) === m[0];
+                    return (
+                      <button key={m[0]} onClick={() => setData(prev => ({ ...prev, dbRow: m[0] }))} aria-pressed={on}
+                        style={{ flex: 1, padding: "12px 8px", borderRadius: 9, border: `1px solid ${on ? "#f7a84460" : "var(--bd-2a2a2a)"}`, background: on ? "#f7a84412" : "var(--bg-0c0c0f)", cursor: "pointer", fontFamily: "inherit", minHeight: 48, fontSize: 13, color: on ? "var(--tx-f7a844)" : "var(--tx-999)", fontWeight: on ? 700 : 400 }}>{m[1]}</button>
                     );
                   })}
                 </div>
@@ -5772,6 +6012,7 @@ function App() {
               const bodyOff = folded || skipped || editMode;
               const flip = () => { setFoldEx(prev => ({ ...prev, [foldKey]: !folded })); if (!folded) setExpandedEx(null); };
               const lastMax = exHist.length ? exHist[exHist.length - 1].maxW : 0;
+              const wtHow = wtOf(data, ex.id, ex.name);
               const setsLine = getExSets(baseEx.id) + " x " + repsText(ex.reps);
 
               // In edit mode show skipped cards dimmed with toggle
@@ -5832,7 +6073,7 @@ function App() {
                   {/* Прошлые тренировки: наибольший вес каждой. Не менялся - одно число */}
                   {!skipped && !editMode && lastMax > 0 && !exHist.some(h => h.maxW !== exHist[0].maxW) && (
                     <div style={{ padding: "0 14px 10px", fontSize: 12, color: "var(--tx-888)" }}>
-                      В прошлый раз: <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{lastMax}</span> {weightUnit(ex.name)}
+                      {exHist[0].from ? "Из другой тренировки" + (getWorkout(exHist[0].from) ? " (" + getWorkout(exHist[0].from).name + ")" : "") + ": " : "В прошлый раз: "}<span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{lastMax}</span> {weightUnit(ex.name)}
                     </div>
                   )}
                   {!skipped && !editMode && exHist.some(h => h.maxW !== exHist[0].maxW) && (
@@ -5861,27 +6102,33 @@ function App() {
                       const mark = foldKey + "|" + i;
                       const fresh = sd.done && justSet === mark;
                       const sug = getSuggestedWeight(ex.id, i);
-                      const step = isDumbbell(ex.name) ? ((data.dbMode || "single") === "total" ? 4 : 2) : 2.5;
-                      const nudge = dir => updateSet(ex.id, i, "weight", stepWeight(sd.weight || sug, dir * step));
+                      const less = wtNext(wtHow, sd.weight || sug, -1), more = wtNext(wtHow, sd.weight || sug, 1);
+                      const nudge = to => { setWtOpen(mark); updateSet(ex.id, i, "weight", to); };
                       return (
-                        <div key={i} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <div key={i}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <div style={{ fontSize: 13, color: "var(--tx-888)", width: 18, textAlign: "center", flexShrink: 0, fontWeight: 600 }}>{i + 1}</div>
                           <div style={{ flex: 1, display: "flex", alignItems: "center", background: sd.done ? `${w.color}12` : "var(--bg-0c0c0f)", borderRadius: 12, minHeight: 48, minWidth: 0, border: `1px solid ${sd.done ? w.color + "50" : "var(--bd-1e1e28)"}`, transition: "border-color 0.2s, background 0.2s" }}>
-                            {!sd.done && <button onClick={() => nudge(-1)} aria-label={"Подход " + (i + 1) + ": убавить " + step} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
+                            {!sd.done && <button onClick={() => nudge(less)} aria-label={"Подход " + (i + 1) + ": убавить" + (less ? " до " + less : "")} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
                             <label style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
                               <input type="number" inputMode="decimal" className="wt" aria-label={"Вес, подход " + (i + 1)} placeholder={getSuggestedWeight(ex.id, i) || " - "} value={sd.weight}
                                 readOnly={sd.done}
+                                onFocus={() => { if (!sd.done) setWtOpen(mark); }}
                                 onClick={() => { if (sd.done) showToast("Сними отметку, чтобы изменить вес"); }}
                                 onChange={e => updateSet(ex.id, i, "weight", e.target.value)}
                                 style={{ width: 58, height: 46, padding: 0, textAlign: "right", background: "none", border: "none", outline: "none", color: "var(--tx-fff)", fontSize: 18, fontFamily: "inherit", fontWeight: 700 }} />
                               <span style={{ fontSize: 13, width: isDumbbell(ex.name) ? "auto" : 40, color: isDumbbell(ex.name) ? "var(--tx-a89060)" : "var(--tx-888)", whiteSpace: "nowrap" }}>{weightUnit(ex.name)}</span>
                             </label>
-                            {!sd.done && <button onClick={() => nudge(1)} aria-label={"Подход " + (i + 1) + ": прибавить " + step} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
+                            {!sd.done && <button onClick={() => nudge(more)} aria-label={"Подход " + (i + 1) + ": прибавить до " + more} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
                           </div>
                           <button onClick={() => { holdFold(foldKey, mark); toggleDone(ex.id, i, ex.rest, ex.name, ex.reps); }} aria-pressed={!!sd.done} aria-label={"Подход " + (i + 1) + (sd.done ? " сделан. Снять отметку" : ": отметить")}
                             className="app-anim" style={{ width: 48, height: 48, borderRadius: 12, border: `2px solid ${sd.done ? w.color : "var(--bd-333)"}`, background: sd.done ? w.color : "var(--bg-0c0c0f)", cursor: "pointer", color: sd.done ? "#000" : "var(--tick)", display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.15s, border-color 0.15s", flexShrink: 0, padding: 0, animation: fresh ? "setPop 0.32s ease-out" : "none" }}>
                             <LineIcon name="check" draw={fresh} />
                           </button>
+                        </div>
+                        {wtOpen === mark && !sd.done && wtHow.kind && (
+                          <WtStrip of={wtHow} exId={ex.id} value={sd.weight || sug} unit={weightUnit(ex.name)} color={w.color} onPick={to => updateSet(ex.id, i, "weight", to)} onBar={() => setDayTick(n => n + 1)} />
+                        )}
                         </div>
                       );
                     })}
@@ -6531,7 +6778,7 @@ function App() {
 
             {getSessionExercises().map(baseEx => {
               const ex = getExercise(baseEx.id);
-              const hist = getExHistory(ex.id, 8);
+              const hist = getExHistory(ex.id, 8).filter(h => !h.from);   // график - только этой тренировки
               if (hist.length === 0) return (
                 <div key={baseEx.id} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "14px 16px", marginBottom: 8 }}>
                   <div style={{ fontSize: 13, color: "var(--tx-aaa)", fontWeight: 600, marginBottom: 4 }}>{ex.name}</div>

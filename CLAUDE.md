@@ -54,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 458/458
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 462/462
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -62,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **458/458 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **462/462 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -146,7 +146,7 @@ python3 scripts/build.py --check                     # index.html не отст�
   тренировки, список на это время - упражнения записи, а не плана (`dayBase`). Завершённая запись не заменяется никогда,
   вторая тренировка за день встаёт рядом. Всё это в `src/features/keep.jsx` (обе версии), мимо него журнал не писать.
 - Прошлые веса читаются из журнала (`getPastExSets`), а не только из `sessions`:
-  `finishWorkout` удаляет сессию после сохранения.
+  `finishWorkout` удаляет сессию после сохранения. Нет в этой тренировке - берутся из другой (`src/features/past.jsx`, обе версии).
 - Прогрессия сортируется по строке ISO-даты, не по `ts`.
 - Даты — по местному времени: `todayKey()` без `toISOString()`. «Сегодня» закреплено (`dayPin`) и меняется только в `roll()`:
   iOS держит приложение в памяти сутками. Для данных тренировки не брать `new Date()` в обход `todayKey()`.
@@ -198,7 +198,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 32 секции, 458 тестов. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 32 секции, 462 теста. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 
@@ -224,5 +224,6 @@ python3 scripts/build.py --check                     # index.html не отст�
 | `src/features/liveedit.jsx`, заменой, пропуском и порядком упражнений в тренировке | `docs/claude/liveedit.md` |
 | `src/beta/nav.jsx`, `src/beta/focus.jsx`: вкладками внизу, шапкой, таймером отдыха, заметками, блинами | `docs/claude/beta-nav-focus.md` |
 | `src/beta/look.jsx`, `home.jsx`, `session.jsx`, `log.jsx`, `stats.jsx`, `more.jsx`, `plan.jsx`: экранами беты и её оформлением | `docs/claude/beta-redesign.md` |
+| `src/features/weights.jsx` (ряды гантелей, блины, кнопки - и +, лента весов), `src/features/past.jsx` | `docs/claude/workout-logic.md` |
 | `src/beta/reps.jsx`, записью повторов, полем `r` в журнале, советом по прогрессии | `docs/claude/beta-reps.md` |
 | `src/features/exercises.jsx`, `src/features/media.jsx`, `src/features/split.jsx`, `src/beta/fullbody.jsx`, гифками, составом push/pull/legs, фулбади | `docs/claude/exercises-media.md` |
