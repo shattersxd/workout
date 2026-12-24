@@ -6511,7 +6511,7 @@ const rxMark = rxFile.indexOf('// ---- Интерфейс ----');
 const rxPure = rxFile.slice(0, rxMark), rpUi = rxFile.slice(rxMark);   // rpUi - вид основной версии
 const rxBeta = betaRead('reps.jsx'), rxUi = rxBeta.slice(rxBeta.indexOf('// ---- Интерфейс ----'));
 function loadRx() {
-  const names = 'RX_MAX, RX_ASK_H, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
+  const names = 'RX_MAX, RX_ASK_H, RX_E1_MAX, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
   const lv = loadLv();
   return new Function('lvFind', 'lvKeyOf', pwSrc + rxPure + '; return { ' + names + ' };')(lv.lvFind, lv.lvKeyOf);
 }
@@ -6731,6 +6731,22 @@ test('Reps in a saved entry: only the number changes, the next empty set follows
   info('70x6, 70x? -> 70x5, then row');
 });
 
+test('Estimated maximum: one formula for both versions, no number without reps, over 12 reps or for own body weight', () => {
+  const rx = loadRx();
+  assert(rx.rxE1(100, 1) === 100 && rx.rxE1(100, 6) === 120 && rx.rxE1(100, 12) === 140 && rx.rxE1(100, 13) === null && rx.rxE1(100, null) === null && rx.rxE1(0, 5) === null, 'Epley, up to 12 reps');
+  const b = (name, plan, sets) => JSON.stringify(rx.rxBest(name, plan, rxFreeze(sets)));
+  assert(b('Жим штанги лёжа', '6-8', [{ w: 90, r: 6 }, { w: '92,5', r: 4 }, { w: 60, r: 20 }, { w: 200 }]) === '{"e1":108,"w":90,"r":6}', 'the best set, not the heaviest; sets without reps are skipped');
+  assert(b('Жим', '6-8', [{ w: 90 }]) === 'null' && b('Жим', '6-8', []) === 'null' && b('Выпады', '30 сек', [{ w: 20, r: 5 }]) === 'null', 'nothing to estimate from');
+  ['Подтягивания широким хватом', 'Подтягивания в тренажёре (с помощью)', 'Отжимания на брусьях (+вес)', 'Гиперэкстензия (Back Extension)', 'Подъёмы ног в висе (Hanging Leg Raise)'].forEach(n => assert(b(n, '8-10', [{ w: 10, r: 8 }]) === 'null', 'own body weight: ' + n));
+  ['Отжимания в тренажёре', 'Тяга верхнего блока', 'Приседания со штангой', 'Скручивания на блоке (Cable Crunch)'].forEach(n => assert(b(n, '8-12', [{ w: 30, r: 10 }]) !== 'null', 'the load is known: ' + n));
+  const line = rx.rxE1Line([{ date: '2026-12-01', maxW: 90, best: { e1: 108, w: 90, r: 6 } }, { date: '2026-12-08', maxW: 95, best: null }]);
+  assert(JSON.stringify(line) === '[{"date":"2026-12-01","maxW":108,"from":"90 кг x 6"}]', 'a workout without an estimate is not a point: ' + JSON.stringify(line));
+  assert(betaRead('stats.jsx').includes('rxBest(d.name, d.reps, sets)') && !/1 \+ r \/ 30/.test(betaRead('stats.jsx')), 'beta takes the same formula');
+  assert(src.includes('byE1 = chartE1 && e1.length > 1') && src.includes('{e1.length > 1 && ('), 'the switch needs two points; without them the weight is shown');
+  assert(src.includes('Это не проверенный максимум.'), 'the chart says it is an estimate');
+  info('90 x 6 = 108');
+});
+
 test('Lifted weight: weight x reps, only when every weighted set has reps; timed sets and one dumbbell', () => {
   const rx = loadRx();
   const d = (name, sets, reps) => ({ id: name, name: name, reps: reps, sets: sets.map(x => { const o = { w: String(x[0]), done: x[2] !== false }; if (x[1]) o.r = x[1]; return o; }) });
@@ -6906,7 +6922,6 @@ test('Progress: weeks, muscle groups, estimated maximum, trend and the chart lin
   const block = src.slice(src.indexOf('const MUSCLE_GROUPS = {'), src.indexOf('};', src.indexOf('const MUSCLE_GROUPS = {')));
   const groups = [...new Set([...block.matchAll(/^\s*"[^"]+":\s*"([^"]+)"/gm)].map(x => x[1]))];
   assert(groups.length >= 8 && groups.every(g => known.includes(g)), 'groups without a line on the screen: ' + groups.filter(g => !known.includes(g)).join());
-  assert(nx.nxE1(100, 1) === 100 && nx.nxE1(100, 6) === 120 && nx.nxE1(100, 13) === null && nx.nxE1(100, null) === null && nx.nxE1(0, 5) === null, 'Epley, up to 12 reps');
   const ex = nx.nxExercises({ push: [nxRec('2026-12-14', 'push', { bench: { sets: [[90, 6], [85, 10]] } }), nxRec('2026-12-21', 'push', { bench: { sets: [['92,5', 6]] }, dips: { sets: [[0, 10]] } })] });
   assert(ex.length === 1 && ex[0].runs.map(r => r.date + ' ' + r.top + ' ' + r.e1).join('|') === '2026-12-14 90 113.3|2026-12-21 92.5 111', 'old first, best estimate of the day: ' + JSON.stringify(ex[0].runs));
   assert(JSON.stringify(nx.nxTrend(ex[0].runs)) === '{"delta":2.5,"weeks":1}' && nx.nxTrend(ex[0].runs.slice(1)) === null, 'trend needs at least two different weeks');

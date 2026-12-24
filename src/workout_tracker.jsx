@@ -1801,6 +1801,7 @@ export default function App() {
   const [addExModal, setAddExModal] = useState(false);
   const [journalMode, setJournalMode] = useState("log");
   const [journalEx, setJournalEx] = useState(null);
+  const [chartE1, setChartE1] = useState(false);   // график упражнения: false - вес, true - расчётный максимум
   const [journalDay, setJournalDay] = useState(null);   // фильтр журнала по тренировке
   const [journalQ, setJournalQ] = useState("");         // поиск по упражнению
   const [logMore, setLogMore] = useState(LOG_PAGE);     // сколько записей журнала нарисовано
@@ -2811,6 +2812,7 @@ export default function App() {
       const rec = { date: date, ts: ts, id: exId, name: name, workout: workout || "", reps: typeof rxJoin === "function" ? rxJoin(reps || []) : "", maxW: Math.max.apply(null, w), volume: w.reduce((a, b) => a + b, 0), sets: w.length };
       const lifted = rxExTons(name, plan, weights.map((x, i) => ({ w: x, r: reps[i] })), mode);
       rec.tons = lifted.n === lifted.of ? lifted.kg : null;   // поднято с повторами; null - известны не у всех подходов
+      rec.best = rxBest(name, plan, weights.map((x, i) => ({ w: x, r: reps[i] })));   // лучший подход по расчётному максимуму
       // Сортируем по дате тренировки: ts у записей журнала - момент сохранения,
       // у сессий - полночь даты. Разные основы дали бы неверный порядок.
       // detail точнее сессии - если уже есть, не перетираем
@@ -4013,6 +4015,7 @@ export default function App() {
                   const first = prog.length ? prog[0].maxW : 0;
                   const last = prog.length ? prog[prog.length - 1].maxW : 0;
                   const delta = last - first;
+                  const e1 = rxE1Line(prog), byE1 = chartE1 && e1.length > 1, points = byE1 ? e1 : prog;
                   return (
                     <div>
                       <button onClick={() => setJournalEx(null)}
@@ -4044,8 +4047,20 @@ export default function App() {
                         );
                       })()}
 
-                      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 12 }}>ДИНАМИКА ВЕСА{prog.length > EX_CHART ? ", ПОСЛЕДНИЕ " + EX_CHART : ""}</div>
-                      <WeightLine key={journalEx.id} list={prog.slice(-EX_CHART)} record={maxAll} unit={weightUnit(journalEx.name)} color={ink(w.color)} />
+                      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 12 }}>{e1.length > 1 ? "ДИНАМИКА" : "ДИНАМИКА ВЕСА"}{points.length > EX_CHART ? ", ПОСЛЕДНИЕ " + EX_CHART : ""}</div>
+                      {e1.length > 1 && (
+                        <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                          {[[false, "ВЕС"], [true, "РАСЧЁТНЫЙ МАКСИМУМ"]].map(m => (
+                            <button key={m[1]} onClick={() => setChartE1(m[0])} aria-pressed={byE1 === m[0]}
+                              style={{ flex: m[0] ? "2 1 auto" : "1 1 auto", minHeight: 44, padding: "0 8px", borderRadius: 10, border: `1px solid ${byE1 === m[0] ? w.color : "var(--bd-1a1a22)"}`, background: byE1 === m[0] ? `${w.color}18` : "var(--bg-0c0c0f)", color: byE1 === m[0] ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 12, letterSpacing: 1, whiteSpace: "nowrap", cursor: "pointer", fontFamily: "inherit", fontWeight: byE1 === m[0] ? 700 : 400 }}>
+                              {m[1]}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {byE1
+                        ? <WeightLine key={journalEx.id + "|e1"} e1 list={e1.slice(-EX_CHART)} record={Math.max.apply(null, e1.map(p => p.maxW))} unit={weightUnit(journalEx.name)} color={ink(w.color)} />
+                        : <WeightLine key={journalEx.id} list={prog.slice(-EX_CHART)} record={maxAll} unit={weightUnit(journalEx.name)} color={ink(w.color)} />}
 
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>ПО ТРЕНИРОВКАМ</div>
                       {prog.slice().reverse().slice(0, logMore).map((p, pi) => (
@@ -4053,6 +4068,7 @@ export default function App() {
                           <div style={{ fontSize: 12, color: "var(--tx-999)", flex: 1 }}>
                             {new Date(p.date).toLocaleDateString("ru", { day: "numeric", month: "short" })}
                             {p.reps && <div style={{ color: "var(--tx-888)", marginTop: 2 }}>повторы {p.reps}</div>}
+                            {byE1 && p.best && <div style={{ color: "var(--tx-888)", marginTop: 2 }}>расчётный максимум {p.best.e1} {weightUnit(journalEx.name)}</div>}
                             {p.tons > 0 && <div style={{ color: "var(--tx-888)", marginTop: 2 }}>поднято {rxTonText(p.tons)}</div>}
                           </div>
                           <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{p.sets} подх</div>
@@ -4889,7 +4905,8 @@ function DropButton(props) {
   );
 }
 
-// Вес упражнения линией. Палец на графике выбирает ближайшую тренировку, строка сверху говорит дату и вес; сначала - последняя
+// Вес упражнения линией. Палец на графике выбирает ближайшую тренировку, строка сверху говорит дату и вес; сначала - последняя.
+// e1 - вместо веса расчётный максимум: под числом подход, из которого он получен, под графиком - что это оценка
 function WeightLine(props) {
   const list = props.list, last = list.length - 1;
   const [at, setAt] = useState(null);
@@ -4905,12 +4922,13 @@ function WeightLine(props) {
   const say = d => new Date(d).toLocaleDateString("ru", { day: "numeric", month: "long" });
   return (
     <div style={{ background: "var(--bg-0a0a0c)", border: "1px solid var(--bd-161620)", borderRadius: 12, padding: "12px 14px 10px", marginBottom: 24 }}>
-      <div aria-live="polite" style={{ display: "flex", alignItems: "baseline", gap: 8, minHeight: 24, marginBottom: 14 }}>
+      <div aria-live="polite" style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "0 8px", minHeight: 24, marginBottom: 14 }}>
         <span style={{ fontSize: 17, fontWeight: 700, color: "var(--tx-fff)", whiteSpace: "nowrap" }}>{p.maxW} {props.unit}</span>
-        <span style={{ fontSize: 13, color: "var(--tx-999)" }}>{say(p.date)}{p.maxW === props.record ? ", рекорд" : ""}</span>
+        <span style={{ fontSize: 13, color: "var(--tx-999)" }}>{say(p.date)}{p.maxW === props.record ? (props.e1 ? ", лучший" : ", рекорд") : ""}</span>
+        {props.e1 && <span style={{ flexBasis: "100%", fontSize: 13, color: "var(--tx-999)", marginTop: 2 }}>по подходу {p.from}</span>}
       </div>
       <div style={{ display: "flex", gap: 10 }}>
-        <div role="img" aria-label={"Вес с " + say(list[0].date) + " по " + say(list[last].date) + ": от " + list[0].maxW + " до " + list[last].maxW + " " + props.unit}
+        <div role="img" aria-label={(props.e1 ? "Расчётный максимум с " : "Вес с ") + say(list[0].date) + " по " + say(list[last].date) + ": от " + list[0].maxW + " до " + list[last].maxW + " " + props.unit}
           onPointerDown={pick} onPointerMove={pick} style={{ position: "relative", flex: 1, height: 140, margin: "0 6px", touchAction: "pan-y", cursor: "pointer" }}>
           {sc.ticks.map(v => <div key={v} style={{ position: "absolute", left: -6, right: -6, top: (sc.hi - v) / (sc.hi - sc.lo) * 100 + "%", height: 1, background: "var(--bd-1a1a22)" }} />)}
           <div style={{ position: "absolute", top: 0, bottom: 0, left: pts[sel].x + "%", width: 1, background: "var(--bd-333)" }} />
@@ -4931,6 +4949,7 @@ function WeightLine(props) {
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 12, marginRight: 44, fontSize: 11, color: "var(--tx-888)" }}>
         <span>{dayMonth(list[0].date)}</span>{last > 0 && <span>{dayMonth(list[last].date)}</span>}
       </div>
+      {props.e1 && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", marginTop: 10 }}>Оценка по весу и повторам лучшего подхода, до {RX_E1_MAX} повторов. Это не проверенный максимум.</div>}
     </div>
   );
 }

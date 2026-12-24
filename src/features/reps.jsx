@@ -241,6 +241,37 @@ function rxWeekBars(weeks) {
   return { byTons: byTons, list: weeks.map(function (w) { return { week: w.week, v: !byTons ? w.volume : typeof w.tons === "number" ? w.tons : null }; }) };
 }
 
+// ---- Расчётный максимум ----
+// Оценка веса на один повтор по формуле Эпли: вес x (1 + повторы / 30). Больше RX_E1_MAX повторов - формула сильно
+// врёт, поэтому null; неизвестные повторы - тоже null.
+const RX_E1_MAX = 12;
+function rxE1(w, r) {
+  if (!(w > 0) || !rxValid(r) || r > RX_E1_MAX) return null;
+  return r === 1 ? w : Math.round(w * (1 + r / 30) * 10) / 10;
+}
+// Работает собственный вес, а записан только добавочный (или противовес тренажёра): оценка по нему бессмысленна.
+// "Отжимания в тренажёре" - обычный тренажёр, там вес на стеке и есть нагрузка
+function rxOwnWeight(name) {
+  const s = String(name || "");
+  return /подтягиван|отжиман|гиперэкстенз|скандинавск|в висе|ролик/i.test(s) && !/отжимания в тренаж/i.test(s);
+}
+// Лучший подход тренировки по оценке: { e1, w, r }; sets - только сделанные [{ w, r }]. null - оценить не по чему
+function rxBest(name, planStr, sets) {
+  if (rxOwnWeight(name) || (planStr && !rxPlan(planStr))) return null;
+  let best = null;
+  sets.forEach(function (s) {
+    const w = parseFloat(String(s.w).replace(",", ".")) || 0, v = rxE1(w, s.r);
+    if (v !== null && (!best || v > best.e1)) best = { e1: v, w: w, r: s.r };
+  });
+  return best;
+}
+// Точки графика оценки из collectExerciseData(): тот же вид, что у точек веса
+function rxE1Line(prog) {
+  return prog.filter(function (p) { return p.best; }).map(function (p) {
+    return { date: p.date, maxW: p.best.e1, from: p.best.w + " кг x " + p.best.r };
+  });
+}
+
 // ---- Интерфейс ----
 // Основная версия; в бете вид свой - RxAsk и RxSheet в src/beta/reps.jsx.
 // Ряд чисел в панели отдыха: сколько повторов было в только что отмеченном подходе

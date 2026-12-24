@@ -5,7 +5,6 @@
 // Тексты без "ты" и "вы". Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже).
 
 const NX_SETS_LO = 10, NX_SETS_HI = 20;    // ориентир: столько рабочих подходов на мышцу в неделю
-const NX_E1_MAX_REPS = 12;                 // при большем числе повторов формула максимума сильно врёт
 // группы из getAllExercises (App) -> короткие названия на экране; порядок - порядок строк
 const NX_MUSCLES = [["Грудь", ["Грудь"]], ["Спина", ["Спина", "Широчайшие"]], ["Плечи", ["Плечи", "Осанка"]], ["Бицепс", ["Бицепс"]], ["Трицепс", ["Трицепс"]],
   ["Квадрицепс", ["Квадрицепс"]], ["Бёдра сзади", ["ЗПБ"]], ["Икры", ["Икры"]], ["Бёдра", ["Бёдра"]], ["Пресс", ["Пресс и кор"]], ["Предплечья", ["Предплечья и хват"]]];
@@ -60,13 +59,8 @@ function nxWeeks(history, today, count) {
   return out.map(function (w) { return { from: w.from, sets: w.sets, days: w.days }; });
 }
 
-// Расчётный максимум на один повтор (формула Эпли); без повторов или при большом их числе - null
-function nxE1(w, r) {
-  if (!(w > 0) || !rxValid(r) || r > NX_E1_MAX_REPS) return null;
-  return r === 1 ? w : Math.round(w * (1 + r / 30) * 10) / 10;
-}
-
-// Все упражнения журнала: [{ id, name, mode, runs: [{ date, top, e1, sets: [{ w, r }] }] }], runs - старые первыми
+// Все упражнения журнала: [{ id, name, mode, runs: [{ date, top, e1, sets: [{ w, r }] }] }], runs - старые первыми.
+// e1 - расчётный максимум лучшего подхода (rxBest, src/features/reps.jsx) или null
 function nxExercises(history) {
   const by = {};
   nxEntries(history).reverse().forEach(function (e) {
@@ -74,12 +68,11 @@ function nxExercises(history) {
       if (!d) return;
       const sets = (d.sets || []).filter(function (s) { return s && s.done && parseFloat(s.w) > 0; });
       if (!sets.length) return;
-      const run = { date: e.date, top: 0, e1: null, sets: sets };
+      const best = rxBest(d.name, d.reps, sets);
+      const run = { date: e.date, top: 0, e1: best && best.e1, sets: sets };
       sets.forEach(function (s) {
         const w = parseFloat(String(s.w).replace(",", ".")) || 0;
-        const v = nxE1(w, s.r);
         if (w > run.top) run.top = w;
-        if (v !== null && (run.e1 === null || v > run.e1)) run.e1 = v;
       });
       if (!by[d.id]) by[d.id] = { id: d.id, name: d.name, runs: [] };
       by[d.id].name = d.name; by[d.id].mode = e.dbMode;
