@@ -48,6 +48,8 @@ Node.js прощает часть таких ошибок, Babel на iOS — н
   `input, button, select { font-size: 16px }`.
 - Минимальная цель нажатия — **44pt** (Apple HIG). Секция 17 это проверяет.
 - `env(safe-area-inset-*)` работает только с `viewport-fit=cover` в `<meta viewport>`.
+- Отступ сверху - `var(--sat)` (`head.html`): полоса с часами + 10px, без полосы - 0. iOS 26 размывает содержимое
+  чуть ниже часов, вплотную к полосе шапка выглядит уехавшей вверх. Напрямую `env(safe-area-inset-top)` не писать (тест).
 - `apple-touch-icon` обязан быть **PNG в base64**. SVG data URI на iOS не
   работает — из-за этого приложение не ставилось на домашний экран на
   iPhone XR. Манифест — URL-encoded data URI с массивом `icons` 76/120/152/180.

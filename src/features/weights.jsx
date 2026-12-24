@@ -9,7 +9,7 @@
 // Введённое руками не исправляется. Блины и грифы (fx*) раньше жили в src/beta/focus.jsx.
 // Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" и написано обычным JS.
 
-const FX_BARS = [20, 15, 10];                          // грифы, кг
+const FX_BARS = [20, 15, 12.5, 10];                          // грифы, кг
 const FX_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];      // блины, кг
 // Вес грифа - настройка устройства, как тема и звук: отдельный ключ, не в data (иначе уедет в файл копии)
 const FX_BAR_KEY = APP_VARIANT === "beta" ? "sila_bar_beta" : "sila_bar";
@@ -164,14 +164,16 @@ function WtStrip(props) {
         ))}
       </div>
       {o.kind === "bar" && (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
-          <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--tx-ccc)", lineHeight: 1.4 }}>{wtSide(props.value, bar)}</div>
-          <span style={{ fontSize: 12, color: "var(--tx-888)" }}>Гриф</span>
+        <>
+        <div style={{ fontSize: 13, color: "var(--tx-ccc)", lineHeight: 1.4, minHeight: 18, marginTop: 6 }}>{wtSide(props.value, bar)}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
+          <span style={{ fontSize: 12, color: "var(--tx-888)", marginRight: 4 }}>Гриф</span>
           {FX_BARS.map(b => (
             <button key={b} onClick={() => { fxBarSet(props.exId, b); props.onBar(); }} aria-pressed={bar === b} aria-label={"Гриф " + b + " кг"}
               style={{ width: 44, height: 44, padding: 0, borderRadius: 10, border: "1px solid " + (bar === b ? props.color : "var(--bd-2a2a2a)"), background: "none", color: bar === b ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 13, fontWeight: bar === b ? 700 : 500, cursor: "pointer", fontFamily: "inherit" }}>{b}</button>
           ))}
         </div>
+        </>
       )}
     </div>
   );

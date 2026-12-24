@@ -1677,7 +1677,10 @@ test('viewport-fit=cover set (safe-area works on notched iPhones)', () => {
 });
 
 test('Safe-area insets applied to body (notch + home indicator)', () => {
-  assert(html.includes('env(safe-area-inset-top)'), 'body missing safe-area-inset-top');
+  assert(html.includes('padding-top:var(--sat)'), 'body missing the top inset');
+  // отступ сверху - из одного места (--sat в head.html): полоса с часами + 10px, без полосы - 0
+  assert(html.includes(':root{--sat:calc(env(safe-area-inset-top) + min(10px, env(safe-area-inset-top)))}'), '--sat: the status bar and 10px more');
+  [['index.html', html], ['beta/index.html', fs.readFileSync(path.join(ROOT, 'beta', 'index.html'), 'utf8')]].forEach(([n, h]) => assert((h.match(/env\(safe-area-inset-top\)/g) || []).length === 2, n + ': a top edge that bypasses --sat would slide under the blur of iOS 26'));
   assert(html.includes('env(safe-area-inset-bottom)'), 'body missing safe-area-inset-bottom');
   info('Safe-area padding applied to body');
 });
@@ -1705,10 +1708,10 @@ test('Interactive buttons meet 44pt minimum tap target (Apple HIG)', () => {
 
 test('Header is sticky (navigation stays reachable while scrolling)', () => {
   // в основной версии шапка с вкладками прилипает; в тестовой шапки нет совсем: вкладки внизу (src/beta/nav.jsx)
-  assert(/\{!nx && \(\s*<div style=\{\{ background: "var\(--bg-0c0c0f\)", borderBottom: "1px solid var\(--bd-1a1a22\)", padding: "10px 20px 0", position: "sticky", top: "calc\(env\(safe-area-inset-top\) - 58px\)", zIndex: 100/.test(src), 'Header not sticky — tabs scroll out of view on long exercise lists');
+  assert(/\{!nx && \(\s*<div style=\{\{ background: "var\(--bg-0c0c0f\)", borderBottom: "1px solid var\(--bd-1a1a22\)", padding: "10px 20px 0", position: "sticky", top: "calc\(var\(--sat\) - 58px\)", zIndex: 100/.test(src), 'Header not sticky — tabs scroll out of view on long exercise lists');
   assert(src.includes('zIndex: 50'), 'Sticky header missing z-index');
   // уезжает ровно первая строка: 10 + 44 + 4 = 58, вкладки остаются под часами
-  assert(src.includes('gap: 12, height: 44, marginBottom: 4 }}>') && /not\(\[data-theme="light"\]\) body::before\{[^}]*height:env\(safe-area-inset-top\)/.test(html), 'the title row is 58px, and the strip under the clock is opaque in both themes');
+  assert(src.includes('gap: 12, height: 44, marginBottom: 4 }}>') && /not\(\[data-theme="light"\]\) body::before\{[^}]*height:var\(--sat\)/.test(html), 'the title row is 58px, and the strip under the clock is opaque in both themes');
   info('Header sticky with z-index');
 });
 
@@ -4348,7 +4351,7 @@ test('Theme: every var(--token) is defined, and no token is left unused', () => 
   const tail = headSrc.replace(/:root\{[\s\S]*?\}\s*:root\[data-theme="light"\]\{[\s\S]*?\}/, '');
   const used = new Set();
   for (const text of [src, tail]) for (const m of text.matchAll(/var\(--([a-z0-9-]+)\)/g)) used.add(m[1]);
-  const LOCAL = ['dx', 'rot'];   // переменные конфетти: задаются на каждой частице и читаются в @keyframes achConf, к палитре не относятся
+  const LOCAL = ['dx', 'rot', 'sat'];   // sat - отступ сверху, не цвет; переменные конфетти: задаются на каждой частице и читаются в @keyframes achConf, к палитре не относятся
   const undef = [...used].filter(k => !(k in DARK) && !LOCAL.includes(k));
   const dead = Object.keys(DARK).filter(k => !used.has(k));
   assert(undef.length === 0, 'used but not defined: ' + undef.join(', '));
@@ -4556,7 +4559,7 @@ test('Theme: settings offer Auto / Light / Dark, and "Auto" tracks the system wi
 });
 
 test('Theme: in the light theme the iPhone status-bar strip stays dark (the bar text is always white)', () => {
-  assert(/data-theme="light"\] body::before\{[^}]*position:fixed[^}]*height:env\(safe-area-inset-top\)[^}]*background:#0c0c0f/.test(headSrc), 'strip rule missing');
+  assert(/data-theme="light"\] body::before\{[^}]*position:fixed[^}]*height:var\(--sat\)[^}]*background:#0c0c0f/.test(headSrc), 'strip rule missing');
   assert(headSrc.includes('apple-mobile-web-app-status-bar-style" content="black-translucent"'), 'the strip exists because of black-translucent');
   assert(/html\{[^}]*background:var\(--bg-0c0c0f\)\}/.test(headSrc) && /#loader\{[^}]*background:var\(--bg-0c0c0f\)/.test(headSrc), 'html and loader follow the theme (no dark flash)');
   info('Dark strip under the status bar, no flash of the wrong theme');
@@ -4639,7 +4642,7 @@ test('Menu: tap targets are at least 44pt, safe areas are respected, layers are 
   assert(/width: 44, height: 44, padding: 0/.test(drawer), 'menu button is 44x44');
   assert(/width: 44, height: 44, padding: 0, /.test(drawer), 'close button is 44x44');
   assert(/minHeight: 60/.test(drawer), 'menu rows are tall enough');
-  assert(drawer.includes('env(safe-area-inset-top)') && drawer.includes('env(safe-area-inset-bottom)'), 'panel keeps clear of the status bar and the home indicator');
+  assert(drawer.includes('var(--sat)') && drawer.includes('env(safe-area-inset-bottom)'), 'panel keeps clear of the status bar and the home indicator');
   assert(drawer.includes('zIndex: 600'), 'panel must sit above the rest timer (500) and the other windows (200)');
   assert(drawer.includes('role="dialog"') && drawer.includes('aria-label="Меню"'), 'screen readers see a dialog');
   info('44pt targets, safe areas, z-index 600');
@@ -5290,7 +5293,7 @@ test('Visuals: layers sit in the right order, respect the safe areas, and button
   const z = [...uxUi.matchAll(/zIndex: (\d+)/g)].map(m => +m[1]);
   assert(z.length >= 3 && z.every(n => n === 650), 'record pop-up, summary and day sheet share one layer: ' + z.join());
   assert(src.includes('zIndex: 500') && src.includes('zIndex: 700'), 'timer 500 below, celebration 700 above');
-  assert(uxUi.includes('env(safe-area-inset-top)') && (uxUi.match(/env\(safe-area-inset-bottom\)/g) || []).length >= 2, 'pop-up clears the status bar; sheets clear the home indicator');
+  assert(uxUi.includes('var(--sat)') && (uxUi.match(/env\(safe-area-inset-bottom\)/g) || []).length >= 2, 'pop-up clears the status bar; sheets clear the home indicator');
   assert(!/inset: 0/.test(uxUi), 'explicit edges instead of the inset shorthand (fixed windows on iPhone sometimes stop short of the bottom edge)');
   assert((uxUi.match(/role="dialog" aria-modal="true"/g) || []).length === 2 && uxUi.includes('role="status"'), 'dialogs and the status message are announced');
   // каждая кнопка: высота 44+ либо общий стиль с такой высотой
@@ -6463,7 +6466,7 @@ test('Navigation and focus visuals: 44pt targets, layers, safe areas, theme colo
   // панель: под окнами (200+), под экранами плана (100), над содержимым; полоса под часами выше панели
   const z = [...nvUi.matchAll(/zIndex: (\d+)/g)].map(m => +m[1]).sort();
   assert(z.join() === '90,95', 'bar 90, status strip 95: ' + z.join());
-  assert(nvUi.includes('paddingBottom: "env(safe-area-inset-bottom)"') && nvUi.includes('height: "env(safe-area-inset-top)"') && !/inset: 0/.test(nvUi + fxUi), 'the bar clears the home indicator, the strip covers the status bar');
+  assert(nvUi.includes('paddingBottom: "env(safe-area-inset-bottom)"') && nvUi.includes('height: "var(--sat)"') && !/inset: 0/.test(nvUi + fxUi), 'the bar clears the home indicator, the strip covers the status bar');
   assert(/height: NV_H, minHeight: 44/.test(nvUi) && nvUi.includes('aria-current={on ? "page" : undefined}') && nvUi.includes('<nav aria-label="Разделы"'), 'tab buttons are full height and announced');
   assert(nvUi.includes('if (same && !calm && window.scrollTo) window.scrollTo({ top: 0, behavior: "smooth" });') && nvUi.includes('else window.scrollTo(0, 0);') && nvUi.includes('prefers-reduced-motion: reduce'), 'a new tab opens from the top; the same tab scrolls up (calmly when motion is reduced)');
   ['home', 'workout', 'journal', 'stats', 'more'].forEach(id => assert(new RegExp('\\n  ' + id + ': \\[').test(nvUi), 'icon for the tab ' + id));
@@ -7238,7 +7241,9 @@ test('Real weights: equipment by name, the rack by the journal, plates in words'
   assert(wt.wtGuess(h([17.5, 22.5, 20])) === '2.5' && wt.wtGuess(h([14, 16, 20])) === '2' && wt.wtGuess(h([35, 45], 'total')) === '2.5' && wt.wtGuess(h([20, 30])) === '2' && wt.wtGuess(undefined) === '2', 'the rack is seen from the records, a pair is halved');
   assert(wt.wtDbRow({ dbRow: '2', history: h([17.5]) }) === '2' && wt.wtDbRow({ dbRow: 'x', history: h([17.5]) }) === '2.5', 'the choice in Settings wins, garbage does not');
   assert(wt.wtSide('65', 20) === 'На сторону: 20 + 2.5' && wt.wtSide('20', 20) === 'Пустой гриф' && wt.wtSide('15', 20) === 'Легче грифа' && wt.wtSide('', 20) === '' && wt.wtSide('61', 20) === 'На сторону: 20, не хватает 1 кг', wt.wtSide('61', 20));
-  assert(loadWt({ sila_bar: '{"bench":15}' }).wtOf({}, 'bench', 'Жим штанги лёжа').bar === 15, 'the chosen bar is remembered');
+  const b12 = loadWt({ sila_bar: '{"bench":12.5}' }).wtOf({}, 'bench', 'Жим штанги лёжа');
+  assert(loadWt({ sila_bar: '{"bench":15}' }).wtOf({}, 'bench', 'Жим штанги лёжа').bar === 15 && b12.bar === 12.5, 'the chosen bar is remembered, 12.5 too');
+  assert(wt.wtNext(b12, '', 1) === '12.5' && wt.wtNext(b12, '12.5', 1) === '15' && wt.wtSide('32.5', 12.5) === 'На сторону: 10', 'a 12.5 bar: the row starts with it');
   info('65 kg: 20 + 2.5 per side');
 });
 

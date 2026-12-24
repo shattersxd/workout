@@ -162,9 +162,9 @@ const NX_CSS = [
   ".nx-day:first-child .nx-day-slot:before{border-radius:2px 0 0 2px}.nx-day:last-child .nx-day-slot:before{border-radius:0 2px 2px 0}",
   ".nx-day-p{position:relative;width:20px;height:46px;border-radius:6px;box-sizing:border-box}",
   // тренировка
-  ".nx-top{position:sticky;top:env(safe-area-inset-top);z-index:80;margin:0 -20px;padding:8px 20px 12px;background:var(--nx-bg)}",
-  ".nx-panel{scroll-margin-top:calc(180px + env(safe-area-inset-top));scroll-margin-bottom:calc(76px + env(safe-area-inset-bottom))}",
-  ".nx-ex{scroll-margin-top:calc(122px + env(safe-area-inset-top));background:var(--nx-1);border-radius:16px;margin-bottom:8px;overflow:hidden}",
+  ".nx-top{position:sticky;top:var(--sat);z-index:80;margin:0 -20px;padding:8px 20px 12px;background:var(--nx-bg)}",
+  ".nx-panel{scroll-margin-top:calc(180px + var(--sat));scroll-margin-bottom:calc(76px + env(safe-area-inset-bottom))}",
+  ".nx-ex{scroll-margin-top:calc(122px + var(--sat));background:var(--nx-1);border-radius:16px;margin-bottom:8px;overflow:hidden}",
   ".nx-no{width:30px;height:30px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--nx-2);color:var(--nx-t2);font-size:14px;font-weight:700}",
   ".nx-no-done{background:var(--c);color:#000}",
   ".nx-grid{display:grid;grid-template-columns:22px minmax(0,1fr) 78px 58px 48px;column-gap:8px;align-items:center}",
@@ -189,7 +189,7 @@ const NX_CSS = [
   "[aria-checked=true]>.nx-sw{background:var(--nx-good)}[aria-checked=true]>.nx-sw:after{transform:translateX(20px)}",
   "@media (prefers-reduced-motion:reduce){.nx-sw,.nx-sw:after{transition:none}}",
   // экран поверх вкладок (конструктор, выбор упражнений)
-  ".nx-full{position:fixed;top:0;left:0;right:0;bottom:0;z-index:200;background:var(--nx-bg);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-top:env(safe-area-inset-top)}",
+  ".nx-full{position:fixed;top:0;left:0;right:0;bottom:0;z-index:200;background:var(--nx-bg);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-top:var(--sat)}",
   ".nx-full-in{max-width:560px;margin:0 auto;padding:0 20px calc(110px + env(safe-area-inset-bottom))}",
   ".nx-full-top{position:sticky;top:0;z-index:5;background:var(--nx-bg);margin:0 -20px;padding:8px 20px 10px}",
   ".nx-foot{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--nx-bg);border-top:1px solid var(--nx-line);padding:10px 20px calc(10px + env(safe-area-inset-bottom))}",

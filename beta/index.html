@@ -69,9 +69,9 @@
     /* Статус-бар iPhone при black-translucent всегда с БЕЛЫМ текстом: на светлой странице часы
        пропали бы. Поэтому в светлой теме полоса под статус-баром остаётся тёмной (в Safari
        без установки на экран высота полосы 0). */
-    :root[data-theme="light"] body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#0c0c0f;z-index:3000;pointer-events:none}
+    :root[data-theme="light"] body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);background:#0c0c0f;z-index:3000;pointer-events:none}
     /* В тёмной теме та же полоса, но ниже окон: под часами не проступает уехавший вверх текст */
-    :root:not([data-theme="light"]) body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg-0c0c0f);z-index:101;pointer-events:none}
+    :root:not([data-theme="light"]) body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);background:var(--bg-0c0c0f);z-index:101;pointer-events:none}
     /* Анимации приложения. Всё, что движется, помечено классом app-anim: у людей с включённым "уменьшить
        движение" в iOS анимаций нет (тест проверяет правило). */
     @keyframes menuFade{from{opacity:0}to{opacity:1}}
@@ -90,6 +90,10 @@
     @keyframes barGrow{from{transform:scaleY(0)}to{transform:none}}
     @media (prefers-reduced-motion: reduce){.app-anim,.app-anim *{animation:none!important}}
     @media (prefers-reduced-motion: reduce){.mainui *{transition:none!important}}
+    /* Отступ от верхнего края экрана: высота полосы с часами и ещё 10px. iOS 26 размывает содержимое чуть ниже часов, и шапка,
+       стоявшая вплотную к полосе, выглядела уехавшей вверх. Где полосы нет (компьютер, Safari), отступ 0. Всё, что стоит у
+       верхнего края, берёт отступ отсюда, а не из env() */
+    :root{--sat:calc(env(safe-area-inset-top) + min(10px, env(safe-area-inset-top)))}
     *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
     html{height:100%;background:var(--bg-0c0c0f)}
     body{min-height:100%;background:var(--bg-0c0c0f);max-width:100vw}
@@ -97,7 +101,7 @@
       overscroll-behavior-y:contain;
       -webkit-user-select:none;user-select:none;
       -webkit-touch-callout:none;
-      padding-top:env(safe-area-inset-top);
+      padding-top:var(--sat);
       padding-bottom:env(safe-area-inset-bottom);
       padding-left:env(safe-area-inset-left);
       padding-right:env(safe-area-inset-right);
@@ -203,7 +207,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '17ad6bbd12cf';
+var APP_BUILD = '7b82e5e6a710';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -3989,7 +3993,7 @@ function UxRecordPop(props) {
   }, [pop ? pop.id : 0]);
   if (!pop) return null;
   return (
-    <div role="status" aria-live="polite" style={{ position: "fixed", top: "calc(env(safe-area-inset-top) + 10px)", left: 0, right: 0, zIndex: 650, display: "flex", justifyContent: "center", padding: "0 14px", pointerEvents: "none" }}>
+    <div role="status" aria-live="polite" style={{ position: "fixed", top: "calc(var(--sat) + 10px)", left: 0, right: 0, zIndex: 650, display: "flex", justifyContent: "center", padding: "0 14px", pointerEvents: "none" }}>
       <div className="app-anim ux-drop" onClick={close}
         style={{ pointerEvents: "auto", position: "relative", overflow: "hidden", width: "100%", maxWidth: 420, display: "flex", alignItems: "center", gap: 14, padding: "12px 16px 12px 12px", borderRadius: 20, background: "var(--bg-1a1206)", border: "1px solid #f7a84470", boxShadow: "var(--shadow-pop), 0 0 28px #f7a84430", cursor: "pointer" }}>
         <div style={{ position: "relative", width: 56, height: 56, flexShrink: 0 }}>
@@ -4264,7 +4268,7 @@ function UxCalendar(props) {
 // Введённое руками не исправляется. Блины и грифы (fx*) раньше жили в src/beta/focus.jsx.
 // Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" и написано обычным JS.
 
-const FX_BARS = [20, 15, 10];                          // грифы, кг
+const FX_BARS = [20, 15, 12.5, 10];                          // грифы, кг
 const FX_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];      // блины, кг
 // Вес грифа - настройка устройства, как тема и звук: отдельный ключ, не в data (иначе уедет в файл копии)
 const FX_BAR_KEY = APP_VARIANT === "beta" ? "sila_bar_beta" : "sila_bar";
@@ -4419,14 +4423,16 @@ function WtStrip(props) {
         ))}
       </div>
       {o.kind === "bar" && (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
-          <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--tx-ccc)", lineHeight: 1.4 }}>{wtSide(props.value, bar)}</div>
-          <span style={{ fontSize: 12, color: "var(--tx-888)" }}>Гриф</span>
+        <>
+        <div style={{ fontSize: 13, color: "var(--tx-ccc)", lineHeight: 1.4, minHeight: 18, marginTop: 6 }}>{wtSide(props.value, bar)}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
+          <span style={{ fontSize: 12, color: "var(--tx-888)", marginRight: 4 }}>Гриф</span>
           {FX_BARS.map(b => (
             <button key={b} onClick={() => { fxBarSet(props.exId, b); props.onBar(); }} aria-pressed={bar === b} aria-label={"Гриф " + b + " кг"}
               style={{ width: 44, height: 44, padding: 0, borderRadius: 10, border: "1px solid " + (bar === b ? props.color : "var(--bd-2a2a2a)"), background: "none", color: bar === b ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 13, fontWeight: bar === b ? 700 : 500, cursor: "pointer", fontFamily: "inherit" }}>{b}</button>
           ))}
         </div>
+        </>
       )}
     </div>
   );
@@ -5404,12 +5410,14 @@ function FxPlates(props) {
   const r = fxPlates(weight, bar);
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 12 }}>
         <input className="nx-cell nx-num" type="number" inputMode="decimal" value={weight} placeholder="вес" aria-label="Вес штанги" onChange={e => setWeight(e.target.value)} style={{ width: 84, minHeight: 44, fontSize: 18 }} />
-        <span className="nx-s" style={{ flex: 1, textAlign: "right" }}>Гриф</span>
-        {FX_BARS.map(b => (
-          <button key={b} className="nx-chip nx-num" onClick={() => { setBar(b); fxBarSet(props.exId, b); }} aria-pressed={bar === b} style={{ minWidth: 48, padding: 0, background: bar === b ? undefined : "var(--nx-2)" }}>{b}</button>
-        ))}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
+          <span className="nx-s" style={{ marginRight: 2 }}>Гриф</span>
+          {FX_BARS.map(b => (
+            <button key={b} className="nx-chip nx-num" onClick={() => { setBar(b); fxBarSet(props.exId, b); }} aria-pressed={bar === b} style={{ minWidth: 44, padding: 0, background: bar === b ? undefined : "var(--nx-2)" }}>{fxNum(b).replace(".", ",")}</button>
+          ))}
+        </div>
       </div>
       {r.empty && <div className="nx-s">Нужен вес штанги целиком</div>}
       {r.under && <div className="nx-s">Это меньше веса грифа ({bar} кг)</div>}
@@ -6157,9 +6165,9 @@ const NX_CSS = [
   ".nx-day:first-child .nx-day-slot:before{border-radius:2px 0 0 2px}.nx-day:last-child .nx-day-slot:before{border-radius:0 2px 2px 0}",
   ".nx-day-p{position:relative;width:20px;height:46px;border-radius:6px;box-sizing:border-box}",
   // тренировка
-  ".nx-top{position:sticky;top:env(safe-area-inset-top);z-index:80;margin:0 -20px;padding:8px 20px 12px;background:var(--nx-bg)}",
-  ".nx-panel{scroll-margin-top:calc(180px + env(safe-area-inset-top));scroll-margin-bottom:calc(76px + env(safe-area-inset-bottom))}",
-  ".nx-ex{scroll-margin-top:calc(122px + env(safe-area-inset-top));background:var(--nx-1);border-radius:16px;margin-bottom:8px;overflow:hidden}",
+  ".nx-top{position:sticky;top:var(--sat);z-index:80;margin:0 -20px;padding:8px 20px 12px;background:var(--nx-bg)}",
+  ".nx-panel{scroll-margin-top:calc(180px + var(--sat));scroll-margin-bottom:calc(76px + env(safe-area-inset-bottom))}",
+  ".nx-ex{scroll-margin-top:calc(122px + var(--sat));background:var(--nx-1);border-radius:16px;margin-bottom:8px;overflow:hidden}",
   ".nx-no{width:30px;height:30px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--nx-2);color:var(--nx-t2);font-size:14px;font-weight:700}",
   ".nx-no-done{background:var(--c);color:#000}",
   ".nx-grid{display:grid;grid-template-columns:22px minmax(0,1fr) 78px 58px 48px;column-gap:8px;align-items:center}",
@@ -6184,7 +6192,7 @@ const NX_CSS = [
   "[aria-checked=true]>.nx-sw{background:var(--nx-good)}[aria-checked=true]>.nx-sw:after{transform:translateX(20px)}",
   "@media (prefers-reduced-motion:reduce){.nx-sw,.nx-sw:after{transition:none}}",
   // экран поверх вкладок (конструктор, выбор упражнений)
-  ".nx-full{position:fixed;top:0;left:0;right:0;bottom:0;z-index:200;background:var(--nx-bg);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-top:env(safe-area-inset-top)}",
+  ".nx-full{position:fixed;top:0;left:0;right:0;bottom:0;z-index:200;background:var(--nx-bg);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-top:var(--sat)}",
   ".nx-full-in{max-width:560px;margin:0 auto;padding:0 20px calc(110px + env(safe-area-inset-bottom))}",
   ".nx-full-top{position:sticky;top:0;z-index:5;background:var(--nx-bg);margin:0 -20px;padding:8px 20px 10px}",
   ".nx-foot{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--nx-bg);border-top:1px solid var(--nx-line);padding:10px 20px calc(10px + env(safe-area-inset-bottom))}",
@@ -6408,7 +6416,7 @@ function NvBar(props) {
   return (
     <>
       {/* полоса под часами и зарядом: шапка больше не висит наверху, без полосы текст просвечивал бы под ними */}
-      <div aria-hidden="true" style={{ position: "fixed", top: 0, left: 0, right: 0, height: "env(safe-area-inset-top)", background: "var(--bg-0c0c0f)", zIndex: 95, pointerEvents: "none" }} />
+      <div aria-hidden="true" style={{ position: "fixed", top: 0, left: 0, right: 0, height: "var(--sat)", background: "var(--bg-0c0c0f)", zIndex: 95, pointerEvents: "none" }} />
       <nav aria-label="Разделы" className="nx-num" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 90, background: "var(--bg-0c0c0f)", borderTop: "1px solid var(--bd-1a1a22)", paddingBottom: "env(safe-area-inset-bottom)" }}>
         {line > 0 && <div aria-hidden="true" style={{ position: "absolute", top: -2, left: 0, height: 3, width: line + "%", background: props.color, borderRadius: "0 3px 3px 0", transition: "width 0.5s" }} />}
         <div style={{ display: "flex", maxWidth: 560, margin: "0 auto" }}>
@@ -6581,7 +6589,7 @@ function NxBuilder(props) {
   const plus = e => b.update(e.id, "sets", Math.min(10, (parseInt(e.sets, 10) || 1) + 1));
   const step = { width: 48, height: 44, border: 0, borderRadius: 10, background: "var(--nx-2)", color: "var(--nx-t1)", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 };
   return (
-    <div className="nx nx-full" role="dialog" aria-modal="true" aria-label={b.id ? "Изменить тренировку" : "Новая тренировка"} style={{ "--c": b.color, paddingTop: "env(safe-area-inset-top)" }}>
+    <div className="nx nx-full" role="dialog" aria-modal="true" aria-label={b.id ? "Изменить тренировку" : "Новая тренировка"} style={{ "--c": b.color, paddingTop: "var(--sat)" }}>
       <div className="nx-full-in">
         <div className="nx-full-top"><NxBack title={b.id ? "Изменить тренировку" : "Новая тренировка"} onBack={back} /></div>
         <input className="nx-input" value={b.name} maxLength={40} onChange={e => b.setName(e.target.value)} placeholder="Название" aria-label="Название тренировки" />
@@ -6661,7 +6669,7 @@ function NxPicker(props) {
   const res = nxPickRows(pool, q, group);
   const rows = all ? res.rows : res.rows.slice(0, NX_PICK_MAX);
   return (
-    <div className="nx nx-full" role="dialog" aria-modal="true" aria-label={props.title} style={{ zIndex: 220, paddingTop: "env(safe-area-inset-top)" }}>
+    <div className="nx nx-full" role="dialog" aria-modal="true" aria-label={props.title} style={{ zIndex: 220, paddingTop: "var(--sat)" }}>
       <div className="nx-full-in">
         <div className="nx-full-top">
           <NxBack title={props.title} onBack={props.onClose} />
@@ -7112,7 +7120,7 @@ function BetaOverlay(props) {
     setDone(null);
   }
 
-  const wrap = { position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 300, background: "var(--bg-0c0c0f)", overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: "calc(40px + env(safe-area-inset-bottom))" };
+  const wrap = { position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 300, background: "var(--bg-0c0c0f)", overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: "calc(40px + env(safe-area-inset-bottom))" };
   return ReactDOM.createPortal(
     <div style={wrap}>
       <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 20px 0" }}>
@@ -10387,7 +10395,7 @@ function App() {
       {/* HEADER: в тестовой сборке шапки нет, её заменяют новые экраны */}
       {typeof NxStyle === "function" && <NxStyle />}
       {!nx && (
-      <div style={{ background: "var(--bg-0c0c0f)", borderBottom: "1px solid var(--bd-1a1a22)", padding: "10px 20px 0", position: "sticky", top: "calc(env(safe-area-inset-top) - 58px)", zIndex: 100, isolation: "isolate" }}>
+      <div style={{ background: "var(--bg-0c0c0f)", borderBottom: "1px solid var(--bd-1a1a22)", padding: "10px 20px 0", position: "sticky", top: "calc(var(--sat) - 58px)", zIndex: 100, isolation: "isolate" }}>
         <div style={{ maxWidth: 560, margin: "0 auto" }}>
           {/* 10 + 44 + 4 = 58: на столько шапка уезжает вверх при прокрутке. Вкладки остаются под часами iPhone, а не за ними */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, height: 44, marginBottom: 4 }}>
@@ -11483,7 +11491,7 @@ function App() {
           filtered.forEach(e => { const g = e._group || "OTHER"; if (!groups[g]) groups[g] = []; groups[g].push(e); });
 
           return (
-            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: `calc(${timer ? 84 : 0}px + env(safe-area-inset-bottom))` }}>
+            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 84 : 0}px + env(safe-area-inset-bottom))` }}>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
                 {/* Header */}
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
@@ -11587,7 +11595,7 @@ function App() {
         // Экран "Настройки": открывается из меню
         if (planScreen === "settings") {
           return (
-            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
+            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
                   <button onClick={() => setPlanScreen(null)} aria-label="Назад" style={{ width: 44, height: 44, marginLeft: -12, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: "var(--tx-ccc)", cursor: "pointer", padding: 0 }}><LineIcon name="left" size={24} /></button>
@@ -11601,7 +11609,7 @@ function App() {
 
         // List screen: choose template or create custom
         return (
-          <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
+          <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
             <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
                 <button onClick={() => setPlanScreen(null)} aria-label="Назад" style={{ width: 44, height: 44, marginLeft: -12, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: "var(--tx-ccc)", cursor: "pointer", padding: 0 }}><LineIcon name="left" size={24} /></button>
@@ -11993,7 +12001,7 @@ function MenuDrawer(props) {
     <div role="dialog" aria-modal="true" aria-label="Меню" onClick={props.onClose} className="app-anim"
       style={{ position: "fixed", inset: 0, background: "var(--scrim-lite)", zIndex: 600, display: "flex", justifyContent: "flex-end", animation: "menuFade 0.18s ease-out" }}>
       <div className="app-anim" onClick={e => e.stopPropagation()}
-        style={{ width: "min(84vw, 340px)", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", background: "var(--bg-0c0c0f)", borderLeft: "1px solid var(--bd-2a2a2a)", padding: "calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))", overflowY: "auto", WebkitOverflowScrolling: "touch", animation: "menuSlide 0.22s ease-out" }}>
+        style={{ width: "min(84vw, 340px)", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", background: "var(--bg-0c0c0f)", borderLeft: "1px solid var(--bd-2a2a2a)", padding: "calc(16px + var(--sat)) 16px calc(20px + env(safe-area-inset-bottom))", overflowY: "auto", WebkitOverflowScrolling: "touch", animation: "menuSlide 0.22s ease-out" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
           <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-999)" }}>МЕНЮ</div>
           <button onClick={props.onClose} aria-label="Закрыть меню"

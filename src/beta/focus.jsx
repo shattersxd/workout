@@ -90,12 +90,14 @@ function FxPlates(props) {
   const r = fxPlates(weight, bar);
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 12 }}>
         <input className="nx-cell nx-num" type="number" inputMode="decimal" value={weight} placeholder="вес" aria-label="Вес штанги" onChange={e => setWeight(e.target.value)} style={{ width: 84, minHeight: 44, fontSize: 18 }} />
-        <span className="nx-s" style={{ flex: 1, textAlign: "right" }}>Гриф</span>
-        {FX_BARS.map(b => (
-          <button key={b} className="nx-chip nx-num" onClick={() => { setBar(b); fxBarSet(props.exId, b); }} aria-pressed={bar === b} style={{ minWidth: 48, padding: 0, background: bar === b ? undefined : "var(--nx-2)" }}>{b}</button>
-        ))}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
+          <span className="nx-s" style={{ marginRight: 2 }}>Гриф</span>
+          {FX_BARS.map(b => (
+            <button key={b} className="nx-chip nx-num" onClick={() => { setBar(b); fxBarSet(props.exId, b); }} aria-pressed={bar === b} style={{ minWidth: 44, padding: 0, background: bar === b ? undefined : "var(--nx-2)" }}>{fxNum(b).replace(".", ",")}</button>
+          ))}
+        </div>
       </div>
       {r.empty && <div className="nx-s">Нужен вес штанги целиком</div>}
       {r.under && <div className="nx-s">Это меньше веса грифа ({bar} кг)</div>}

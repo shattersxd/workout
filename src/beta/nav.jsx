@@ -53,7 +53,7 @@ function NvBar(props) {
   return (
     <>
       {/* полоса под часами и зарядом: шапка больше не висит наверху, без полосы текст просвечивал бы под ними */}
-      <div aria-hidden="true" style={{ position: "fixed", top: 0, left: 0, right: 0, height: "env(safe-area-inset-top)", background: "var(--bg-0c0c0f)", zIndex: 95, pointerEvents: "none" }} />
+      <div aria-hidden="true" style={{ position: "fixed", top: 0, left: 0, right: 0, height: "var(--sat)", background: "var(--bg-0c0c0f)", zIndex: 95, pointerEvents: "none" }} />
       <nav aria-label="Разделы" className="nx-num" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 90, background: "var(--bg-0c0c0f)", borderTop: "1px solid var(--bd-1a1a22)", paddingBottom: "env(safe-area-inset-bottom)" }}>
         {line > 0 && <div aria-hidden="true" style={{ position: "absolute", top: -2, left: 0, height: 3, width: line + "%", background: props.color, borderRadius: "0 3px 3px 0", transition: "width 0.5s" }} />}
         <div style={{ display: "flex", maxWidth: 560, margin: "0 auto" }}>

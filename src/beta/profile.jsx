@@ -312,7 +312,7 @@ function BetaOverlay(props) {
     setDone(null);
   }
 
-  const wrap = { position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 300, background: "var(--bg-0c0c0f)", overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: "calc(40px + env(safe-area-inset-bottom))" };
+  const wrap = { position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 300, background: "var(--bg-0c0c0f)", overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: "calc(40px + env(safe-area-inset-bottom))" };
   return ReactDOM.createPortal(
     <div style={wrap}>
       <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 20px 0" }}>

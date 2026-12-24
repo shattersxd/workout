@@ -322,7 +322,7 @@ function UxRecordPop(props) {
   }, [pop ? pop.id : 0]);
   if (!pop) return null;
   return (
-    <div role="status" aria-live="polite" style={{ position: "fixed", top: "calc(env(safe-area-inset-top) + 10px)", left: 0, right: 0, zIndex: 650, display: "flex", justifyContent: "center", padding: "0 14px", pointerEvents: "none" }}>
+    <div role="status" aria-live="polite" style={{ position: "fixed", top: "calc(var(--sat) + 10px)", left: 0, right: 0, zIndex: 650, display: "flex", justifyContent: "center", padding: "0 14px", pointerEvents: "none" }}>
       <div className="app-anim ux-drop" onClick={close}
         style={{ pointerEvents: "auto", position: "relative", overflow: "hidden", width: "100%", maxWidth: 420, display: "flex", alignItems: "center", gap: 14, padding: "12px 16px 12px 12px", borderRadius: 20, background: "var(--bg-1a1206)", border: "1px solid #f7a84470", boxShadow: "var(--shadow-pop), 0 0 28px #f7a84430", cursor: "pointer" }}>
         <div style={{ position: "relative", width: 56, height: 56, flexShrink: 0 }}>

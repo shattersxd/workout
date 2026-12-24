@@ -149,7 +149,7 @@ function NxBuilder(props) {
   const plus = e => b.update(e.id, "sets", Math.min(10, (parseInt(e.sets, 10) || 1) + 1));
   const step = { width: 48, height: 44, border: 0, borderRadius: 10, background: "var(--nx-2)", color: "var(--nx-t1)", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 };
   return (
-    <div className="nx nx-full" role="dialog" aria-modal="true" aria-label={b.id ? "Изменить тренировку" : "Новая тренировка"} style={{ "--c": b.color, paddingTop: "env(safe-area-inset-top)" }}>
+    <div className="nx nx-full" role="dialog" aria-modal="true" aria-label={b.id ? "Изменить тренировку" : "Новая тренировка"} style={{ "--c": b.color, paddingTop: "var(--sat)" }}>
       <div className="nx-full-in">
         <div className="nx-full-top"><NxBack title={b.id ? "Изменить тренировку" : "Новая тренировка"} onBack={back} /></div>
         <input className="nx-input" value={b.name} maxLength={40} onChange={e => b.setName(e.target.value)} placeholder="Название" aria-label="Название тренировки" />
@@ -229,7 +229,7 @@ function NxPicker(props) {
   const res = nxPickRows(pool, q, group);
   const rows = all ? res.rows : res.rows.slice(0, NX_PICK_MAX);
   return (
-    <div className="nx nx-full" role="dialog" aria-modal="true" aria-label={props.title} style={{ zIndex: 220, paddingTop: "env(safe-area-inset-top)" }}>
+    <div className="nx nx-full" role="dialog" aria-modal="true" aria-label={props.title} style={{ zIndex: 220, paddingTop: "var(--sat)" }}>
       <div className="nx-full-in">
         <div className="nx-full-top">
           <NxBack title={props.title} onBack={props.onClose} />

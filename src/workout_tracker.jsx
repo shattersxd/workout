@@ -3128,7 +3128,7 @@ export default function App() {
       {/* HEADER: в тестовой сборке шапки нет, её заменяют новые экраны */}
       {typeof NxStyle === "function" && <NxStyle />}
       {!nx && (
-      <div style={{ background: "var(--bg-0c0c0f)", borderBottom: "1px solid var(--bd-1a1a22)", padding: "10px 20px 0", position: "sticky", top: "calc(env(safe-area-inset-top) - 58px)", zIndex: 100, isolation: "isolate" }}>
+      <div style={{ background: "var(--bg-0c0c0f)", borderBottom: "1px solid var(--bd-1a1a22)", padding: "10px 20px 0", position: "sticky", top: "calc(var(--sat) - 58px)", zIndex: 100, isolation: "isolate" }}>
         <div style={{ maxWidth: 560, margin: "0 auto" }}>
           {/* 10 + 44 + 4 = 58: на столько шапка уезжает вверх при прокрутке. Вкладки остаются под часами iPhone, а не за ними */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, height: 44, marginBottom: 4 }}>
@@ -4224,7 +4224,7 @@ export default function App() {
           filtered.forEach(e => { const g = e._group || "OTHER"; if (!groups[g]) groups[g] = []; groups[g].push(e); });
 
           return (
-            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: `calc(${timer ? 84 : 0}px + env(safe-area-inset-bottom))` }}>
+            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 84 : 0}px + env(safe-area-inset-bottom))` }}>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
                 {/* Header */}
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
@@ -4328,7 +4328,7 @@ export default function App() {
         // Экран "Настройки": открывается из меню
         if (planScreen === "settings") {
           return (
-            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
+            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
                   <button onClick={() => setPlanScreen(null)} aria-label="Назад" style={{ width: 44, height: 44, marginLeft: -12, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: "var(--tx-ccc)", cursor: "pointer", padding: 0 }}><LineIcon name="left" size={24} /></button>
@@ -4342,7 +4342,7 @@ export default function App() {
 
         // List screen: choose template or create custom
         return (
-          <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "env(safe-area-inset-top)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
+          <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
             <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
                 <button onClick={() => setPlanScreen(null)} aria-label="Назад" style={{ width: 44, height: 44, marginLeft: -12, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: "var(--tx-ccc)", cursor: "pointer", padding: 0 }}><LineIcon name="left" size={24} /></button>
@@ -4734,7 +4734,7 @@ function MenuDrawer(props) {
     <div role="dialog" aria-modal="true" aria-label="Меню" onClick={props.onClose} className="app-anim"
       style={{ position: "fixed", inset: 0, background: "var(--scrim-lite)", zIndex: 600, display: "flex", justifyContent: "flex-end", animation: "menuFade 0.18s ease-out" }}>
       <div className="app-anim" onClick={e => e.stopPropagation()}
-        style={{ width: "min(84vw, 340px)", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", background: "var(--bg-0c0c0f)", borderLeft: "1px solid var(--bd-2a2a2a)", padding: "calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))", overflowY: "auto", WebkitOverflowScrolling: "touch", animation: "menuSlide 0.22s ease-out" }}>
+        style={{ width: "min(84vw, 340px)", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", background: "var(--bg-0c0c0f)", borderLeft: "1px solid var(--bd-2a2a2a)", padding: "calc(16px + var(--sat)) 16px calc(20px + env(safe-area-inset-bottom))", overflowY: "auto", WebkitOverflowScrolling: "touch", animation: "menuSlide 0.22s ease-out" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
           <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-999)" }}>МЕНЮ</div>
           <button onClick={props.onClose} aria-label="Закрыть меню"
