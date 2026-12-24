@@ -106,6 +106,7 @@ function NxEntry(props) {
   const mark = nxEntryMark(e, x.resuming);
   const mine = mark === "Дополняется";
   const kg = props.open ? rxTonnage(e) : null;
+  const blanks = props.open && !mine && rxCanFix(x.data, e, todayKey()) ? rxBlanks(e) : [];   // сделанные подходы без повторов
   const hits = props.needle ? detail.filter(d => exMatches(d, props.needle)) : [];
   return (
     <div id={"jr-" + e.ts} className="nx-group" style={{ scrollMarginBottom: 90 }}>
@@ -132,7 +133,8 @@ function NxEntry(props) {
             );
           })}
           {kg !== null && <div className="nx-s" style={{ padding: "6px 0 2px" }}>Поднято за тренировку {rxTonText(kg)}</div>}
-          <div style={{ display: "flex", gap: 20, marginTop: 4 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20, marginTop: 4 }}>
+            {blanks.length > 0 && <button className="nx-link" style={{ color: "var(--nx-t1)" }} onClick={() => x.setRxFix({ workout: e.workout, ts: e.ts, di: blanks[0].di, si: blanks[0].si })}>Вписать повторы: {blanks.length}</button>}
             {mine && <button className="nx-link" style={{ color: "var(--nx-t1)" }} onClick={() => x.startDay(e.workout)}>Продолжить</button>}
             {mine && <button className="nx-link" onClick={x.cancelResume}>Отменить правку</button>}
             {!mine && detail.length > 0 && <button className="nx-link" style={{ color: "var(--nx-t1)" }} onClick={() => x.resume(e)}>{e.done < e.total ? "Дополнить" : "Изменить"}</button>}

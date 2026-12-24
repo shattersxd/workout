@@ -1793,6 +1793,7 @@ export default function App() {
   // отдыха ({ exId, setIdx, name, plan }), rxPick - подход, для которого открыто окно выбора
   const [rxAsk, setRxAsk] = useState(null);
   const [rxPick, setRxPick] = useState(null);
+  const [rxFix, setRxFix] = useState(null);   // подход записи журнала, которому вписывают повторы: { workout, ts, di, si, at }
   const [savePrompt, setSavePrompt] = useState(false);
   // Удобства тренировки (src/features/ux.jsx): всплывашка рекорда и итог после сохранения
   const [recordPop, setRecordPop] = useState(null);
@@ -2041,7 +2042,7 @@ export default function App() {
       var d = kpDrop(loadData(), next);
       setData(d);
       if (typeof betaInitialTab === "function") setActiveTab(betaInitialTab());
-      setActiveDay(scheduledDay(d.schedule)); setExpandedEx(null); setSavePrompt(false); setLiveEdit(null); setAddExModal(false); setRxPick(null);
+      setActiveDay(scheduledDay(d.schedule)); setExpandedEx(null); setSavePrompt(false); setLiveEdit(null); setAddExModal(false); setRxPick(null); setRxFix(null);
       lastPromptedExDone.current = 0;
       setDayTick(function(n) { return n + 1; });
     }
@@ -3201,7 +3202,7 @@ export default function App() {
     colorOf: getPlanColor, nameOf: key => nxName((getWorkout(key) || ((data.history || {})[key] || [])[0] || {}).name || "Тренировка"),
     baseOf: dayBase, pool: getAllExercises, unit: weightUnit,
     getExercise: getExercise, setExSets: setExSets, updateSet: updateSet, toggle: toggleDone, suggest: getSuggestedWeight, lastWeight: getLastWeight,
-    progHint: getProgressionHint, applyProg: applyProgression, setRxPick: setRxPick, setLiveEdit: setLiveEdit, toast: showToast,
+    progHint: getProgressionHint, applyProg: applyProgression, setRxPick: setRxPick, setRxFix: setRxFix, setLiveEdit: setLiveEdit, toast: showToast,
     openAdd: () => { setAddExModal(true); setAddExSearch(""); }, finish: finishWorkout, resume: resumeSession, cancelResume: cancelResume,
     exportBackup: exportBackup, remove: deleteHistoryEntry, restore: restoreHistoryEntry, purge: purgeTrash,
     journalMode: journalMode, setJournalMode: setJournalMode, journalDay: journalDay, setJournalDay: setJournalDay, journalQ: journalQ, setJournalQ: setJournalQ,
@@ -3856,7 +3857,7 @@ export default function App() {
                     const otherResuming = !!(data.resuming && data.resuming.ts !== entry.ts);
                     const totalVol = detail.reduce((sum, ex) =>
                       sum + (ex.sets || []).filter(s => s.done && s.w).reduce((a, s) => a + (parseFloat(s.w) || 0), 0), 0);
-                    const lifted = rxTonnage(entry), known = rxTonsOf(entry);   // с повторами (src/features/reps.jsx)
+                    const lifted = rxTonnage(entry), known = rxTonsOf(entry), canFix = rxCanFix(data, entry, todayKey());   // с повторами (src/features/reps.jsx)
                     // Кнопки записи: "Удалить" открывается вместе с составом, остальное видно всегда
                     const footStays = isResuming || partial || detail.length === 0;
                     const foot = (
@@ -3925,6 +3926,9 @@ export default function App() {
 
                         <MvOpen open={isOpen && detail.length > 0}>
                           <div style={{ padding: "0 16px 16px" }}>
+                            {canFix && detail.some(x => rxCanReps(x.reps) && (x.sets || []).some(s => s && s.done)) && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", padding: "0 2px 10px" }}>
+                              {known.n > 0 && known.n < known.of ? "Повторы записаны у " + known.n + " из " + known.of + " подходов, поэтому поднятый вес не посчитан. " : ""}Нажми на подход, чтобы вписать или исправить повторы.
+                            </div>}
                             {detail.map((ex, ei) => {
                               const doneSets = (ex.sets || []).filter(s => s.done);   // и без веса: упражнения на время
                               const maxW = doneSets.length ? Math.max.apply(null, doneSets.map(s => parseFloat(s.w) || 0)) : 0;
@@ -3936,19 +3940,21 @@ export default function App() {
                                     {maxW > 0 && <span style={{ fontSize: 13, color: ink(day.color), fontWeight: 700, whiteSpace: "nowrap" }}>{maxW} {weightUnit(ex.name, entry.dbMode)}</span>}
                                   </div>
                                   {doneSets.length > 0 && (
-                                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                                      {(ex.sets || []).map((s, si) => (
-                                        <div key={si} style={{ fontSize: 12, padding: "4px 9px", borderRadius: 6, background: s.done ? `${day.color}18` : "var(--bg-111)", border: `1px solid ${s.done ? day.color + "40" : "var(--bd-1a1a22)"}`, color: s.done ? "var(--tx-ddd)" : "var(--tx-888)" }}>
-                                          {typeof rxLabel === "function" ? rxLabel(s) : (s.w ? s.w : s.done ? "OK" : "-")}
-                                        </div>
-                                      ))}
+                                    <div style={{ display: "flex", columnGap: 6, flexWrap: "wrap", margin: canFix && rxCanReps(ex.reps) ? "-8px 0" : 0 }}>
+                                      {(ex.sets || []).map((s, si) => {
+                                        const can = canFix && s.done && rxCanReps(ex.reps), known1 = rxValid(s.r);
+                                        const chip = <span style={{ display: "block", fontSize: 12, padding: "4px 9px", borderRadius: 6, background: s.done ? `${day.color}18` : "var(--bg-111)", border: `1px solid ${s.done ? day.color + "40" : "var(--bd-1a1a22)"}`, color: s.done ? "var(--tx-ddd)" : "var(--tx-888)" }}>{rxLabel(s)}{can && !known1 && known.n > 0 ? "x?" : ""}</span>;
+                                        if (!can) return <div key={si} style={{ alignSelf: "center" }}>{chip}</div>;
+                                        // видно маленькую метку, а нажимается 44pt вокруг неё
+                                        return <button key={si} onClick={() => setRxFix({ workout: entry.workout, ts: entry.ts, di: ei, si: si })} aria-label={ex.name + ", подход " + (si + 1) + (known1 ? ": повторов " + s.r + ". Изменить" : ": записать повторы")}
+                                          style={{ minWidth: 44, minHeight: 44, padding: 0, border: "none", background: "none", cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center" }}>{chip}</button>;
+                                      })}
                                       <div style={{ fontSize: 11, color: "var(--tx-888)", alignSelf: "center", marginLeft: 4 }}>{repsText(ex.reps)}</div>
                                     </div>
                                   )}
                                 </div>
                               );
                             })}
-                            {known.n > 0 && known.n < known.of && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", padding: "4px 2px 0" }}>Повторы записаны у {known.n} из {known.of} подходов, поэтому поднятый вес не посчитан</div>}
                           </div>
                           {!footStays && foot}
                         </MvOpen>
@@ -4801,6 +4807,17 @@ export default function App() {
       {/* Окно выбора числа повторов: в тестовой сборке свой вид (RxSheet, src/beta/reps.jsx) */}
       {rxPick && typeof RxSheet !== "function" && typeof RpSheet === "function" && <RpSheet pick={rxPick} reps={getSetData(rxPick.exId, rxPick.setIdx).reps} color={w.color} onClose={() => setRxPick(null)}
         onPick={n => { setData(prev => rxSetReps(prev, sessionKey, rxPick.exId, rxPick.setIdx, n)); setRxPick(null); }} />}
+      {/* То же окно для подхода из журнала: после выбора само переходит к следующему подходу без повторов */}
+      {rxFix && (() => {
+        const pick = rxFixPick(data, rxFix, weightUnit), Sheet = typeof RxSheet === "function" ? RxSheet : RpSheet;
+        if (!pick) return null;
+        const save = n => {
+          if (Date.now() - (rxFix.at || 0) < RX_FIX_GAP) return;
+          setData(prev => rxFixReps(prev, rxFix, n));
+          setRxFix(rxFixNext(data, rxFix, n, Date.now()));
+        };
+        return <Sheet pick={pick} reps={pick.reps} color={getPlanColor(rxFix.workout)} ink={ink} onClose={() => setRxFix(null)} onPick={save} />;
+      })()}
       {rxPick && typeof RxSheet === "function" && <RxSheet pick={rxPick} reps={getSetData(rxPick.exId, rxPick.setIdx).reps} color={w.color} ink={ink} onClose={() => setRxPick(null)}
         onPick={n => { setData(prev => rxSetReps(prev, sessionKey, rxPick.exId, rxPick.setIdx, n)); setRxPick(null); }} />}
 

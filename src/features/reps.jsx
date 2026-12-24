@@ -125,6 +125,61 @@ function rxTip(data, day, exId, planStr, today, res) {
   return rxAdvice(rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null)), planStr);
 }
 
+// ---- Правка повторов в записи журнала ----
+// Забытые повторы вписываются в сохранённую запись; вес, отметки и состав не меняются, для них есть "Дополнить".
+// fix - место подхода: { workout, ts, di - номер упражнения в записи, si - номер подхода }.
+
+// Можно ли записать повторы упражнению с таким планом: нельзя только упражнению на время
+function rxCanReps(planStr) { return !planStr || !!rxPlan(planStr); }
+// Можно ли править запись здесь. Нельзя, пока она открыта через "Дополнить" или это автосохранение тренировки,
+// которая ещё идёт: сохранение тренировки записало бы своё поверх
+function rxCanFix(data, entry, today) {
+  if (data.resuming && data.resuming.ts === entry.ts) return false;
+  return !(entry.src === "auto" && entry.date === today && kpHasDone((data.sessions || {})[entry.date + "_" + entry.workout]));
+}
+function rxEntryAt(data, fix) {
+  return (((data.history || {})[fix.workout]) || []).filter(function (e) { return e && e.ts === fix.ts; })[0] || null;
+}
+// Сделанные подходы записи без повторов, по порядку: [{ di, si }]
+function rxBlanks(entry) {
+  const out = [];
+  ((entry && entry.detail) || []).forEach(function (d, di) {
+    if (!d || !rxCanReps(d.reps)) return;
+    (d.sets || []).forEach(function (s, si) { if (s && s.done && !rxValid(s.r)) out.push({ di: di, si: si }); });
+  });
+  return out;
+}
+function rxBlanksAfter(entry, fix) {
+  return rxBlanks(entry).filter(function (b) { return b.di > fix.di || (b.di === fix.di && b.si > fix.si); });
+}
+// Подход для окна выбора или null, если записи или подхода уже нет
+function rxFixPick(data, fix, unit) {
+  const e = fix && rxEntryAt(data, fix), d = e && (e.detail || [])[fix.di], s = d && (d.sets || [])[fix.si];
+  if (!s || !s.done) return null;
+  return { setIdx: fix.si, name: d.name, plan: d.reps || "", w: s.w ? s.w + " " + unit(d.name, e.dbMode) : "", at: fix.at || 0,
+    left: rxValid(s.r) ? 0 : rxBlanksAfter(e, fix).length, reps: rxValid(s.r) ? s.r : null };
+}
+// Новая копия data с повторами в записи журнала (null - убрать); без изменений - тот же объект
+function rxFixReps(data, fix, reps) {
+  const e = rxEntryAt(data, fix), d = e && (e.detail || [])[fix.di], s = d && (d.sets || [])[fix.si];
+  if (!s || !s.done || (reps !== null && !rxValid(reps)) || (rxValid(s.r) ? s.r : null) === reps) return data;
+  const set = Object.assign({}, s);
+  if (reps === null) delete set.r; else set.r = reps;
+  const put = function (list, i, v) { const a = list.slice(); a[i] = v; return a; };
+  const entry = Object.assign({}, e, { detail: put(e.detail, fix.di, Object.assign({}, d, { sets: put(d.sets, fix.si, set) })) });
+  const hist = Object.assign({}, data.history);
+  hist[fix.workout] = hist[fix.workout].map(function (x) { return x === e ? entry : x; });
+  return Object.assign({}, data, { history: hist });
+}
+// Куда перейти после выбора: вписали пустой подход - к следующему пустому; исправили или убрали - окно закрывается
+function rxFixNext(data, fix, reps, now) {
+  const p = rxFixPick(data, fix, function () { return ""; });
+  if (!p || p.reps !== null || reps === null) return null;
+  const b = rxBlanksAfter(rxEntryAt(data, fix), fix)[0];
+  return b ? { workout: fix.workout, ts: fix.ts, di: b.di, si: b.si, at: now } : null;
+}
+const RX_FIX_GAP = 300;    // мс: окно только что перешло к другому подходу, второе касание - случайное
+
 // ---- Поднятый вес: вес x повторы ----
 // Считается, только когда повторы известны у ВСЕХ подходов с весом: иначе число было бы меньше настоящего, а выглядело
 // бы как факт. Упражнения на время в счёт не идут. Сумма весов без повторов - другое число, вместе их не складывают
@@ -221,7 +276,7 @@ function RpSheet(props) {
       <div className="app-anim" role="dialog" aria-modal="true" aria-label={"Повторы, подход " + (p.setIdx + 1)} onClick={e => e.stopPropagation()}
         style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", borderRadius: "16px 16px 0 0", padding: "20px 20px calc(20px + env(safe-area-inset-bottom))", width: "100%", maxWidth: 560, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch", boxSizing: "border-box" }}>
         <div style={{ fontSize: 16, fontWeight: 700, color: "var(--tx-fff)" }}>Повторы, подход {p.setIdx + 1}</div>
-        <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)", margin: "4px 0 14px" }}>{p.name}. По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span></div>
+        <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)", margin: "4px 0 14px" }}><span key={p.at || 0} className="app-anim" style={{ animation: p.at ? "menuFade 0.25s ease-out" : undefined }}>{p.name}{p.w ? ", " + p.w : ""}.{p.plan ? <> По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span>.</> : null}{p.left > 0 ? " Дальше ещё без повторов: " + p.left + "." : ""}</span></div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
           {nums.map(n => {
             const sel = props.reps === n, inPlan = plan && n >= plan.lo && n <= plan.hi;

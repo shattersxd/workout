@@ -6632,7 +6632,7 @@ test('Reps seams: guarded by typeof, both versions record reps, each has its own
     if (l.trim().startsWith('//') || l.trim().startsWith('{/*')) return;
     for (const m of l.matchAll(/\b(rx[A-Z]\w*|Rx[A-Z]\w*|RX_[A-Z]\w*)\b/g)) {
       const name = m[1];
-      if (['rxAsk', 'rxPick', 'rxLift'].includes(name)) continue;   // переменные основного кода
+      if (['rxAsk', 'rxPick', 'rxLift', 'rxFix'].includes(name)) continue;   // переменные основного кода
       if (new RegExp('^(function|const) ' + name + '\\b', 'm').test(rxFile)) { used[name] = (used[name] || 0) + 1; continue; }   // общий модуль: есть в обеих версиях
       if (new RegExp('typeof ' + name + '\\b').test(l)) { used[name] = (used[name] || 0) + 1; continue; }
       const near = lines.slice(Math.max(0, i - 3), i + 1).join('\n');
@@ -6650,7 +6650,7 @@ test('Reps seams: guarded by typeof, both versions record reps, each has its own
   // без модуля: прежняя подпись в строке подхода, прежние записи журнала и восстановление
   assert(src.includes('" x " + repsText(ex.reps)'), 'without the module the card shows the planned range as plain text');
   assert((src.match(/sets\.push\(typeof rxDetail === "function" \? rxDetail\(sd\) : \{ w: sd\.weight \|\| "", done: !!sd\.done \}\);/g) || []).length === 2, 'both the manual save and the autosave build the set through the module, or as before');
-  assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{typeof rxLabel === "function" ? rxLabel(s) : (s.w ? s.w : s.done ? "OK" : "-")}'), 'resume and the journal label fall back to the old form');
+  assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{rxLabel(s)}'), 'resume brings the reps back, the journal label shows them');
   // после отметки подхода карточка отдыха спрашивает о повторах; закрылась карточка - вопрос снят
   assert(src.includes('function toggleDone(exId, setIdx, restStr, exName, repsStr) {') && src.includes('toggleDone(ex.id, i, ex.rest, ex.name, ex.reps)'), 'the planned reps reach toggleDone');
   assert(src.includes('if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);'), 'only exercises with reps are asked about');
@@ -6689,6 +6689,46 @@ test('Reps visuals: one tap during the rest, 44pt cells, the chip fills the set 
   const hits = texts.filter(t => /(?<![А-Яа-яЁё])(Вы|вы|Вам|вам|Ваш|ваш|ты|Ты|тебе|твой|твоя)(?![А-Яа-яЁё])/.test(t) || /(?<![А-Яа-яЁё])(Выбери|Выберите|Нажми|Нажмите|Сделай|Сделайте|Впиши|Впишите|Запиши|Запишите)(?![А-Яа-яЁё])/.test(t));
   assert(texts.length >= 8 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
   info(buttons.length + ' buttons 44pt+, ' + texts.length + ' texts');
+});
+
+test('Reps in a saved entry: only the number changes, the next empty set follows, nothing else is touched', () => {
+  const lv = loadLv();
+  const rx = new Function('lvFind', 'lvKeyOf', 'kpHasDone', pwSrc + rxPure + '; return { rxCanReps, rxCanFix, rxBlanks, rxFixPick, rxFixReps, rxFixNext, rxTonnage, RX_FIX_GAP };')(lv.lvFind, lv.lvKeyOf, loadKp().kpHasDone);
+  const e = { ts: 5, date: '2026-12-21', workout: 'push', src: 'manual', done: 4, total: 5, dbMode: 'single', detail: [
+    { id: 'bench', name: 'Жим', reps: '4-6', sets: [{ w: '70', done: true, r: 6 }, { w: '70', done: true }, { w: '', done: false }] },
+    { id: 'plank', name: 'Планка', reps: '30-45 сек', sets: [{ w: '', done: true }] },
+    { id: 'row', name: 'Тяга', reps: '8-10', sets: [{ w: '50', done: true }] }] };
+  const data = rxFreeze({ history: { push: [{ ts: 9, detail: [] }, e], pull: [{ ts: 5 }] }, sessions: {}, notes: {} });
+  const at = (di, si, more) => Object.assign({ workout: 'push', ts: 5, di: di, si: si }, more || {});
+  assert(JSON.stringify(rx.rxBlanks(e)) === '[{"di":0,"si":1},{"di":2,"si":0}]', 'done sets without reps; not timed, not skipped: ' + JSON.stringify(rx.rxBlanks(e)));
+  const p = rx.rxFixPick(data, at(0, 1), () => 'кг');
+  assert(p.setIdx === 1 && p.name === 'Жим' && p.plan === '4-6' && p.w === '70 кг' && p.reps === null && p.left === 1, JSON.stringify(p));
+  const d1 = rx.rxFixReps(data, at(0, 1), 5);
+  assert(JSON.stringify(d1.history.push[1].detail[0].sets) === '[{"w":"70","done":true,"r":6},{"w":"70","done":true,"r":5},{"w":"","done":false}]', 'the number is written');
+  const back = JSON.parse(JSON.stringify(d1)); delete back.history.push[1].detail[0].sets[1].r;
+  assert(JSON.stringify(back) === JSON.stringify(data) && d1.history.pull === data.history.pull && d1.sessions === data.sessions, 'nothing else changed, the source is intact');
+  const n1 = rx.rxFixNext(data, at(0, 1), 5, 777);
+  assert(n1.di === 2 && n1.si === 0 && n1.at === 777 && n1.ts === 5 && n1.workout === 'push', 'an empty set is filled: on to the next empty one');
+  assert(rx.rxFixNext(data, at(0, 0), 4, 1) === null && rx.rxFixNext(data, at(0, 1), null, 1) === null && rx.rxFixNext(d1, at(2, 0), 9, 1) === null, 'a correction, a removal and the last one close the sheet');
+  const d2 = rx.rxFixReps(d1, at(2, 0), 9);
+  assert(rx.rxTonnage(d1.history.push[1]) === null && rx.rxTonnage(d2.history.push[1]) === 70 * 11 + 450, 'the lifted weight appears with the last number');
+  assert(!('r' in rx.rxFixReps(d2, at(0, 0), null).history.push[1].detail[0].sets[0]), 'the number can be removed');
+  [at(0, 2), at(7, 0), at(0, 9), at(0, 0, { ts: 6 }), at(0, 0, { workout: 'x' })].forEach(f => assert(rx.rxFixReps(data, f, 5) === data && rx.rxFixPick(data, f, () => '') === null, 'no such done set - nothing happens: ' + JSON.stringify(f)));
+  [0, 201, 2.5, '8', NaN].forEach(v => assert(rx.rxFixReps(data, at(0, 1), v) === data, 'refused: ' + v));
+  assert(rx.rxFixReps(data, at(0, 0), 6) === data, 'the same number - no save');
+  // запись, поверх которой ещё ляжет сохранение тренировки, здесь не правится
+  assert(rx.rxCanFix(data, e, '2026-12-21') && !rx.rxCanFix(Object.assign({}, data, { resuming: { ts: 5 } }), e, '2026-12-24'), 'not while it is open for editing');
+  const auto = Object.assign({}, e, { src: 'auto' }), live = Object.assign({}, data, { sessions: { '2026-12-21_push': { bench: { 0: { weight: '70', done: true } } } } });
+  assert(!rx.rxCanFix(live, auto, '2026-12-21') && rx.rxCanFix(live, auto, '2026-12-22') && rx.rxCanFix(data, auto, '2026-12-21') && rx.rxCanFix(live, e, '2026-12-21'), 'not while the autosaved workout is still going on');
+  assert(rx.rxCanReps('') && rx.rxCanReps(undefined) && rx.rxCanReps('8-10') && !rx.rxCanReps('30 сек'), 'old entries without a plan can be filled');
+  // экран
+  assert(src.includes('if (Date.now() - (rxFix.at || 0) < RX_FIX_GAP) return;') && rx.RX_FIX_GAP >= 200 && rx.RX_FIX_GAP <= 500, 'a double tap does not fill the next set');
+  assert(src.includes('Нажми на подход, чтобы вписать или исправить повторы') && src.includes('style={{ minWidth: 44, minHeight: 44, padding: 0, border: "none", background: "none"'), 'the journal says it can be tapped; 44pt');
+  assert(/setRxPick\(null\); setRxFix\(null\);/.test(src), 'a new day closes the sheet');
+  const log = betaRead('log.jsx');
+  assert(log.includes('Вписать повторы: {blanks.length}') && log.includes('rxCanFix(x.data, e, todayKey())') && src.includes('setRxFix: setRxFix'), 'the beta has one link that walks through the empty sets');
+  assert([rpUi, rxUi].every(u => u.includes('Дальше ещё без повторов: ') && u.includes('{p.w ? ", " + p.w : ""}')), 'both sheets say which set it is and how many are left');
+  info('70x6, 70x? -> 70x5, then row');
 });
 
 test('Lifted weight: weight x reps, only when every weighted set has reps; timed sets and one dumbbell', () => {

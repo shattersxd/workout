@@ -37,7 +37,7 @@ function RxSheet(props) {
   const known = rxValid(props.reps);
   return (
     <NxSheet title={"Повторы, подход " + (p.setIdx + 1)} onClose={props.onClose}>
-      <div className="nx-s" style={{ marginBottom: 14 }}>{p.name}. По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span></div>
+      <div className="nx-s" style={{ marginBottom: 14 }}><span key={p.at || 0} className="app-anim" style={{ animation: p.at ? "menuFade 0.25s ease-out" : undefined }}>{p.name}{p.w ? ", " + p.w : ""}.{p.plan ? <> По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span>.</> : null}{p.left > 0 ? " Дальше ещё без повторов: " + p.left + "." : ""}</span></div>
       <div className="nx-num" style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
         {nums.map(n => {
           const sel = props.reps === n;
