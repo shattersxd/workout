@@ -1,89 +1,18 @@
-// ==== УДОБСТВА ТРЕНИРОВКИ (тестовая версия) ====
-// Четыре улучшения, которые сначала проверяются здесь, а в основную версию идут после проверки:
-//   1. звук в конце отдыха и при рекорде (вибрация из Safari на iPhone не работает, а экран во время
-//      тренировки и так не гаснет, поэтому слышимый сигнал - единственный, который доходит);
-//   2. рекорд прямо во время тренировки: всплывашка и звук, когда вес выше всех прежних;
-//   3. итог после сохранения: время, объём, рекорды, сравнение с прошлой такой же тренировкой;
-//   4. календарь в журнале: месяц, дни с тренировками, по нажатию окно со сведениями о дне.
+// ==== УДОБСТВА ТРЕНИРОВКИ (обе версии) ====
+// Проверено в тестовой версии, теперь берут обе сборки. Три вещи:
+//   1. рекорд прямо во время тренировки: всплывашка, когда вес выше всех прежних;
+//   2. итог после сохранения: время, рекорды, сравнение с прошлой такой же тренировкой;
+//   3. календарь в журнале: месяц, дни с тренировками, по нажатию окно со сведениями о дне.
+// Звук лежит отдельно (src/beta/sound.jsx, только в тестовой версии): Web Audio ронял приложение с экрана "Домой"
+// при отметке подхода, в основной сборке его быть не должно (тест проверяет).
 //
-// Тексты без "ты" и "вы": экраны тренировки и журнала в основной версии на "ты", так что при переносе
-// подгонять тон не придётся. Цвета - токены темы (var(--...)), чтобы код переехал без правок.
+// Тексты без "ты" и "вы": одни и те же для обеих версий; подписи и кнопки проходят через uxCap (в основной версии
+// они заглавными). Цвета - только токены head.html, шрифт не мельче 11. Функции nx* есть лишь в бете: каждая под typeof.
 // Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже) и написано обычным JS
 // (глобальные todayKey и APP_VARIANT берутся из основного файла); компоненты - ниже.
 
-const UX_SOUND_KEY = APP_VARIANT === "beta" ? "sila_sound_beta" : "sila_sound";   // как и тема: у беты свой ключ
 const UX_DUR_MAX = 240;        // минут: дольше - тренировку забыли закончить, время не показываем
 const UX_RECORDS_SHOWN = 4;    // сколько рекордов перечислять в итоге
-
-// ---- Звук ----
-// Нота: частота (Гц), начало (с), длина (с), громкость. Сигналы короткие и негромкие: в зале рядом люди.
-function uxTones(kind) {
-  const note = function (f, at, len, vol) { return { f: f, at: at, len: len, vol: vol }; };
-  if (kind === "record") return [note(1047, 0, 0.14, 0.2), note(1319, 0.11, 0.14, 0.2), note(1568, 0.22, 0.14, 0.2), note(2093, 0.33, 0.45, 0.22)];
-  if (kind === "done") return [note(880, 0, 0.16, 0.22), note(1175, 0.2, 0.38, 0.22)];
-  return [];
-}
-
-// Включён ли звук: выбор хранится отдельным ключом (не в data, иначе поедет в файл резервной копии)
-function uxSoundOn() {
-  try { return localStorage.getItem(UX_SOUND_KEY) !== "off"; } catch (e) { return true; }
-}
-function uxSoundSet(on) {
-  try { localStorage.setItem(UX_SOUND_KEY, on ? "on" : "off"); } catch (e) {}
-}
-
-let uxCtx = null;
-// Создаёт или будит аудио-контекст. На iPhone звук разрешён только после нажатия, поэтому вызывается
-// из обработчика касания; потом контекст живёт, пока приложение на экране.
-function uxContext() {
-  try {
-    if (!uxCtx) {
-      const C = window.AudioContext || window.webkitAudioContext;
-      if (!C) return null;
-      uxCtx = new C();
-      // тихий отрывок в момент касания "открывает" звук на iOS надёжнее, чем один resume()
-      if (uxCtx.createBuffer && uxCtx.createBufferSource) {
-        const s = uxCtx.createBufferSource();
-        s.buffer = uxCtx.createBuffer(1, 1, 22050);
-        s.connect(uxCtx.destination);
-        s.start(0);
-      }
-    }
-    if (uxCtx.state !== "running" && uxCtx.resume) {
-      const p = uxCtx.resume();
-      if (p && p.catch) p.catch(function () {});
-    }
-    return uxCtx;
-  } catch (e) { return null; }
-}
-function uxAudioUnlock() { return uxSoundOn() ? uxContext() : null; }
-
-// force - сыграть, даже если звук выключен (кнопка "проверить" в настройках)
-function uxPlay(kind, force) {
-  try {
-    if (!force && !uxSoundOn()) return false;
-    const ctx = uxContext();
-    if (!ctx) return false;
-    const t0 = ctx.currentTime + 0.02;
-    uxTones(kind).forEach(function (n) {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = n.f;
-      g.gain.setValueAtTime(0.0001, t0 + n.at);
-      g.gain.exponentialRampToValueAtTime(n.vol, t0 + n.at + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.at + n.len);
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.start(t0 + n.at);
-      osc.stop(t0 + n.at + n.len + 0.05);
-    });
-    return true;
-  } catch (e) { return false; }
-}
-
-// Отдых закончился (вызывается из тика таймера)
-function uxRestDone() { uxPlay("done"); }
 
 // ---- Рекорды ----
 function uxFlat(history) {
@@ -134,7 +63,7 @@ const uxCelebrated = {};   // "ключ тренировки|упражнени�
 // если вес - рекорд, показывает всплывашку.
 function uxOnSetDone(p) {
   try {
-    uxAudioUnlock();
+    if (typeof uxAudioUnlock === "function") uxAudioUnlock();
     if (p.setData && p.sessionKey) {
       p.setData(function (prev) {
         if (prev.started && prev.started[p.sessionKey]) return prev;
@@ -159,7 +88,7 @@ function uxOnSetDone(p) {
     const rec = uxRecordCheck({ entries: entries, exId: p.exId, weight: p.weight, others: others, celebrated: uxCelebrated[memo] });
     if (!rec) return;
     uxCelebrated[memo] = rec.weight;
-    uxPlay("record");
+    if (typeof uxPlay === "function") uxPlay("record");
     if (p.show) p.show({ id: Date.now(), name: p.name, weight: rec.weight, prior: rec.prior, gain: rec.gain, unit: p.unit });
   } catch (e) {}
 }
@@ -345,6 +274,10 @@ function uxCalFirst(entries) {
 }
 
 // ---- Интерфейс ----
+// Подписи: в бете обычным регистром, в основной версии заглавными, как остальные её кнопки и заголовки
+function uxCap(t) { return APP_VARIANT === "beta" ? t : t.toUpperCase(); }
+function uxTitle(n) { return typeof nxName === "function" ? nxName(n) : n; }
+
 // Ключевые кадры лежат здесь, а не в head.html: пока функция бета, боевая страница не меняется. Каждый
 // движущийся элемент помечен классом app-anim, правило "уменьшить движение" из head.html их отключает.
 // Без анимации окно выглядит итоговым: кадры только "from", скрытых по умолчанию слоёв нет.
@@ -397,12 +330,12 @@ function UxRecordPop(props) {
           <div className="app-anim ux-badge" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: "50%", background: "linear-gradient(135deg, #f7a844, #ffd98a)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, boxShadow: "0 4px 14px #f7a84455" }}>🏆</div>
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 10, letterSpacing: 3, fontWeight: 700, color: "var(--tx-f7a844)", marginBottom: 3 }}>Новый рекорд</div>
+          <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--tx-f7a844)", marginBottom: 3 }}>{uxCap("Новый рекорд")}</div>
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: 4 }}>{pop.name}</div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
             <span style={{ fontSize: 22, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{uxNum(pop.weight)}<span style={{ fontSize: 11, fontWeight: 600, color: "var(--tx-a89060)", marginLeft: 4 }}>{pop.unit}</span></span>
             <span style={{ fontSize: 11, fontWeight: 700, color: "#000", background: "#f7a844", borderRadius: 20, padding: "2px 8px" }}>+{uxNum(pop.gain)}</span>
-            <span style={{ fontSize: 10, color: "var(--tx-8a7550)" }}>раньше {uxNum(pop.prior)}</span>
+            <span style={{ fontSize: 11, color: "var(--tx-a89060)" }}>раньше {uxNum(pop.prior)}</span>
           </div>
         </div>
         <div className="app-anim ux-shine" style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "28%", background: "linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent)", pointerEvents: "none" }} />
@@ -440,18 +373,18 @@ function UxSummary(props) {
         <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20 }}>
           <div className="app-anim ux-badge" style={{ width: 58, height: 58, borderRadius: 18, background: `${col}22`, border: `1px solid ${col}66`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, flexShrink: 0 }}>🏁</div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 10, letterSpacing: 3, fontWeight: 700, color: ink(col), marginBottom: 4 }}>{s.update ? "Тренировка обновлена" : "Тренировка сохранена"}</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: "var(--tx-fff)", letterSpacing: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{nxName(s.name)}</div>
+            <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: ink(col), marginBottom: 4 }}>{uxCap(s.update ? "Тренировка обновлена" : "Тренировка сохранена")}</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "var(--tx-fff)", letterSpacing: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{uxTitle(s.name)}</div>
           </div>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
           {tiles.map((t, i) => (
             <div key={t.label} className="app-anim ux-pop" style={{ "--d": (0.12 + i * 0.07) + "s", background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", borderRadius: 14, padding: "14px 14px 12px" }}>
-              <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", marginBottom: 8 }}>{t.label}</div>
+              <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8 }}>{t.label}</div>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                <span style={{ fontSize: 26, fontWeight: 800, color: t.value === "-" ? "var(--tx-444)" : "var(--tx-fff)", lineHeight: 1 }}>{t.value}</span>
-                {t.unit && <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, color: ink(col) }}>{t.unit}</span>}
+                <span style={{ fontSize: 26, fontWeight: 800, color: t.value === "-" ? "var(--tx-888)" : "var(--tx-fff)", lineHeight: 1 }}>{t.value}</span>
+                {t.unit && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: ink(col) }}>{t.unit}</span>}
               </div>
             </div>
           ))}
@@ -463,17 +396,17 @@ function UxSummary(props) {
           <div className="app-anim ux-pop" style={{ "--d": "0.5s", background: "var(--bg-1a1206)", border: "1px solid #f7a84450", borderRadius: 14, padding: "14px 14px 6px", marginBottom: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
               <span style={{ fontSize: 18 }}>🏆</span>
-              <span style={{ fontSize: 10, letterSpacing: 3, fontWeight: 700, color: "var(--tx-f7a844)" }}>Рекорды: {s.records.length}</span>
+              <span style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--tx-f7a844)" }}>Рекорды: {s.records.length}</span>
             </div>
             {shown.map(r => (
               <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--bd-3a2a10)" }}>
                 <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: "var(--tx-ddd)", fontWeight: 600, lineHeight: 1.35 }}>{r.name}</div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--tx-fff)", whiteSpace: "nowrap" }}>{uxNum(r.weight)}</div>
-                <div style={{ fontSize: 10, fontWeight: 700, color: "#000", background: "#f7a844", borderRadius: 20, padding: "2px 8px", whiteSpace: "nowrap" }}>+{uxNum(r.gain)}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#000", background: "#f7a844", borderRadius: 20, padding: "2px 8px", whiteSpace: "nowrap" }}>+{uxNum(r.gain)}</div>
               </div>
             ))}
             {s.records.length > shown.length && (
-              <div style={{ fontSize: 10, color: "var(--tx-8a7550)", padding: "6px 0 8px" }}>и ещё {s.records.length - shown.length}</div>
+              <div style={{ fontSize: 11, color: "var(--tx-a89060)", padding: "6px 0 8px" }}>и ещё {s.records.length - shown.length}</div>
             )}
           </div>
         )}
@@ -491,8 +424,8 @@ function UxSummary(props) {
         </div>}
 
         <button onClick={props.onClose}
-          style={{ width: "100%", minHeight: 52, borderRadius: 14, border: "none", background: col, color: "#000", fontSize: 12, fontWeight: 800, letterSpacing: 3, cursor: "pointer", fontFamily: "inherit" }}>
-          Готово
+          style={{ width: "100%", minHeight: 52, borderRadius: 14, border: "none", background: col, color: "#000", fontSize: 12, fontWeight: 800, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>
+          {uxCap("Готово")}
         </button>
       </div>
     </div>
@@ -510,37 +443,6 @@ function UxLayer(props) {
   );
 }
 
-// Блок настроек: звук. Стоит среди остальных настроек (Меню -> Настройки).
-function UxSettings() {
-  const [on, setOn] = useState(uxSoundOn);
-  const pick = v => { uxSoundSet(v); setOn(v); if (v) uxPlay("done", true); };
-  return (
-    <>
-      <div style={{ fontSize: 9, letterSpacing: 2, color: "var(--tx-666)", marginBottom: 10 }}>Звук</div>
-      <div style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "14px 14px", marginBottom: 24 }}>
-        <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.6, marginBottom: 12 }}>
-          Короткий сигнал, когда отдых закончился, и при новом рекорде. Звучит, пока приложение открыто. Если звука нет, возможно, включён беззвучный режим (переключатель на боковой грани iPhone).
-        </div>
-        <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-          {[[true, "Включён"], [false, "Выключен"]].map(m => {
-            const sel = on === m[0];
-            return (
-              <button key={m[1]} onClick={() => pick(m[0])}
-                style={{ flex: 1, padding: "12px 8px", borderRadius: 9, border: `1px solid ${sel ? "#f7a84460" : "var(--bd-2a2a2a)"}`, background: sel ? "#f7a84412" : "var(--bg-0c0c0f)", color: sel ? "var(--tx-f7a844)" : "var(--tx-777)", fontSize: 10, letterSpacing: 1, fontWeight: sel ? 700 : 400, cursor: "pointer", fontFamily: "inherit", minHeight: 48 }}>
-                {m[1]}
-              </button>
-            );
-          })}
-        </div>
-        <button onClick={() => uxPlay("record", true)}
-          style={{ width: "100%", padding: "12px 8px", borderRadius: 9, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-999)", fontSize: 10, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 48 }}>
-          Проверить звук
-        </button>
-      </div>
-    </>
-  );
-}
-
 // Окно дня из календаря: тренировки этого дня и переход к записи в журнале
 function UxDaySheet(props) {
   const cell = props.cell;
@@ -554,32 +456,33 @@ function UxDaySheet(props) {
       style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 650, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div className="app-anim ux-up" onClick={e => e.stopPropagation()}
         style={{ width: "100%", maxWidth: 520, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", padding: "22px 20px calc(24px + env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)" }}>
-        <div style={{ fontSize: 9, letterSpacing: 3, color: "var(--tx-666)", marginBottom: 6 }}>{cell.items.length > 1 ? "Тренировок: " + cell.items.length : "Тренировка"}</div>
+        <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{cell.items.length > 1 ? "Тренировок: " + cell.items.length : "Тренировка"}</div>
         <div style={{ fontSize: 18, fontWeight: 800, color: "var(--tx-fff)", marginBottom: 16 }}>{title}</div>
         {cell.items.map((e, i) => {
           const c = props.colorOf(e.workout);
-          const kg = nxTonnage(e);
-          const bits = [nxSets(uxSetsOf(e) || e.done || 0)];
+          const kg = typeof nxTonnage === "function" ? nxTonnage(e) : null;
+          const n = uxSetsOf(e) || e.done || 0;
+          const bits = [n + " " + plural(n, "подход", "подхода", "подходов")];
           if (e.dur) bits.push(uxDur(e.dur));
           if (kg !== null) bits.push("поднято " + nxTons(kg));
           return (
             <div key={e.ts} className="app-anim ux-pop" style={{ "--d": (0.05 + i * 0.07) + "s", background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderLeft: `3px solid ${c}`, borderRadius: 14, padding: "14px 14px 12px", marginBottom: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 4 }}>{nxName(e.name)}</div>
-                  <div style={{ fontSize: 11, color: "var(--tx-777)", lineHeight: 1.5 }}>{bits.join(", ")}</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 4 }}>{uxTitle(e.name)}</div>
+                  <div style={{ fontSize: 11, color: "var(--tx-999)", lineHeight: 1.5 }}>{bits.join(", ")}</div>
                 </div>
               </div>
               <button onClick={() => props.onOpen(e)}
-                style={{ width: "100%", minHeight: 44, borderRadius: 10, border: `1px solid ${c}60`, background: `${c}14`, color: ink(c), fontSize: 10, fontWeight: 700, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit" }}>
-                Открыть в журнале
+                style={{ width: "100%", minHeight: 44, borderRadius: 10, border: `1px solid ${c}60`, background: `${c}14`, color: ink(c), fontSize: 11, fontWeight: 700, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>
+                {uxCap("Открыть в журнале")}
               </button>
             </div>
           );
         })}
         <button onClick={props.onClose}
-          style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-1a1a22)", color: "var(--tx-999)", fontSize: 11, letterSpacing: 2, cursor: "pointer", fontFamily: "inherit", marginTop: 4 }}>
-          Закрыть
+          style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-1a1a22)", color: "var(--tx-999)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", marginTop: 4 }}>
+          {uxCap("Закрыть")}
         </button>
       </div>
     </div>
@@ -609,23 +512,23 @@ function UxCalendar(props) {
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
         <button onClick={() => canPrev && setYm(uxCalShift(ym, -1))} disabled={!canPrev} aria-label="Предыдущий месяц"
-          style={Object.assign({}, nav, { color: canPrev ? "var(--tx-ccc)" : "var(--tx-333)", cursor: canPrev ? "pointer" : "default", opacity: canPrev ? 1 : 0.5 })}><UxChevron dir="left" /></button>
+          style={Object.assign({}, nav, { color: canPrev ? "var(--tx-ccc)" : "var(--tx-888)", cursor: canPrev ? "pointer" : "default", opacity: canPrev ? 1 : 0.5 })}><UxChevron dir="left" /></button>
         <div style={{ textAlign: "center" }}>
           <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", letterSpacing: 1 }}>{cal.title}</div>
           {canNext && (
             <button onClick={() => setYm(cur)}
               style={{ minHeight: 44, margin: "-10px 0 -12px", padding: "0 10px", background: "none", border: "none", display: "flex", alignItems: "center", cursor: "pointer", fontFamily: "inherit" }}>
-              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 9, letterSpacing: 2, fontWeight: 700 }}>Сегодня</span>
+              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 1, fontWeight: 700 }}>Сегодня</span>
             </button>
           )}
         </div>
         <button onClick={() => canNext && setYm(uxCalShift(ym, 1))} disabled={!canNext} aria-label="Следующий месяц"
-          style={Object.assign({}, nav, { color: canNext ? "var(--tx-ccc)" : "var(--tx-333)", cursor: canNext ? "pointer" : "default", opacity: canNext ? 1 : 0.5 })}><UxChevron dir="right" /></button>
+          style={Object.assign({}, nav, { color: canNext ? "var(--tx-ccc)" : "var(--tx-888)", cursor: canNext ? "pointer" : "default", opacity: canNext ? 1 : 0.5 })}><UxChevron dir="right" /></button>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 4 }}>
         {UX_WEEKDAYS.map((d, i) => (
-          <div key={d} style={{ textAlign: "center", fontSize: 9, letterSpacing: 1, padding: "4px 0", color: i > 4 ? "var(--tx-8a7550)" : "var(--tx-666)" }}>{d}</div>
+          <div key={d} style={{ textAlign: "center", fontSize: 11, letterSpacing: 1, padding: "4px 0", color: i > 4 ? "var(--tx-a89060)" : "var(--tx-888)" }}>{d}</div>
         ))}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 16 }}>
@@ -634,7 +537,7 @@ function UxCalendar(props) {
           const has = c.items.length > 0;
           const color = has ? props.colorOf(c.items[0].workout) : "";
           const base = { height: 48, borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, padding: 0, fontFamily: "inherit" };
-          const numColor = has ? ink(color) : c.today ? "var(--tx-f7a844)" : c.future ? "var(--tx-3a3a3a)" : "var(--tx-777)";
+          const numColor = has ? ink(color) : c.today ? "var(--tx-f7a844)" : c.future ? "var(--tx-888)" : "var(--tx-999)";
           const inner = (
             <>
               <span style={{ fontSize: 13, fontWeight: has || c.today ? 800 : 500, color: numColor, lineHeight: 1 }}>{c.day}</span>
@@ -648,7 +551,7 @@ function UxCalendar(props) {
           }
           return (
             <button key={i} onClick={() => (c.items.length > 1 ? setSel(c) : props.onOpen(c.items[0]))} aria-label={c.day + ": тренировок " + c.items.length}
-              style={Object.assign({}, base, { cursor: "pointer", border: c.today ? "1px solid #f7a844" : `1px solid ${color}66`, background: `${color}22` })}>{inner}</button>
+              style={Object.assign({}, base, { cursor: "pointer", border: c.today ? "1px solid #f7a844" : `1px solid ${color}66`, background: `${color}16` })}>{inner}</button>
           );
         })}
       </div>
@@ -656,9 +559,9 @@ function UxCalendar(props) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(" + tiles.length + ", 1fr)", gap: 8, marginBottom: 14 }}>
         {tiles.map(t => (
           <div key={t[0]} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "12px 10px", textAlign: "center" }}>
-            <div style={{ fontSize: 8, letterSpacing: 2, color: "var(--tx-666)", marginBottom: 6 }}>{t[0]}</div>
+            <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{t[0]}</div>
             <div style={{ fontSize: 20, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{t[1]}</div>
-            <div style={{ fontSize: 8, letterSpacing: 1, color: "var(--tx-8a7550)", marginTop: 4, height: 10 }}>{t[2]}</div>
+            <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-a89060)", marginTop: 4, height: 13 }}>{t[2]}</div>
           </div>
         ))}
       </div>
@@ -666,15 +569,15 @@ function UxCalendar(props) {
       {legend.length > 0 ? (
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 6 }}>
           {legend.map(l => (
-            <div key={l.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, color: "var(--tx-888)", letterSpacing: 1 }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: l.color }} />{nxName(l.name)}
+            <div key={l.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "var(--tx-888)", letterSpacing: 1 }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: l.color }} />{uxTitle(l.name)}
             </div>
           ))}
         </div>
       ) : (
-        <div style={{ textAlign: "center", padding: "10px 20px 4px", color: "var(--tx-555)", fontSize: 12, lineHeight: 1.7 }}>В этом месяце тренировок не было</div>
+        <div style={{ textAlign: "center", padding: "10px 20px 4px", color: "var(--tx-888)", fontSize: 12, lineHeight: 1.7 }}>В этом месяце тренировок не было</div>
       )}
-      {cal.stats.workouts > 0 && <div style={{ fontSize: 10, color: "var(--tx-555)", marginTop: 8 }}>Нажатие на день открывает запись</div>}
+      {cal.stats.workouts > 0 && <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 8 }}>Нажатие на день открывает запись</div>}
 
       <UxDaySheet cell={sel} colorOf={props.colorOf} ink={ink} onClose={() => setSel(null)} onOpen={e => { setSel(null); props.onOpen(e); }} />
     </div>

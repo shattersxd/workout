@@ -54,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 456/456
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 458/458
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -62,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **456/456 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **458/458 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -103,7 +103,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Как устроен `src/workout_tracker.jsx`
 
-~4720 строк, один файл, порядок сверху вниз:
+~4800 строк, один файл, порядок сверху вниз:
 
 | | что |
 |---|---|
@@ -136,6 +136,8 @@ python3 scripts/build.py --check                     # index.html не отст�
 - Подход нельзя закрыть без веса; исключение - упражнения на время (`repsTimed`). Вес отмеченного подхода менять нельзя (`readOnly`,
   `updateSet` не принимает `weight` при `done: true`).
 - Карточка упражнения (основная версия) сворачивается сама через секунду после последнего подхода (`holdFold`); выбор пальцем (`foldEx`) важнее.
+- Сделанная сегодня тренировка (основная версия) вместо пустых подходов показывает `DoneCard`; начатую или дополняемую она не прячет (`doneToday`).
+- Web Audio в основную версию не ставить: ронял приложение на iPhone при отметке подхода (тест). Звук живёт только в `src/beta/sound.jsx`.
 - Запись `src: "manual"` всегда «ЗАВЕРШЕНА»; «НЕ ЗАКОНЧЕНО» — только у автосохранений ниже 100%.
 - Каждый закрытый подход перезапускает отдых; зависимости `useEffect` таймера обязаны
   включать `timer.endsAt`. Чтение сохранённого отдыха стоит в `App` выше эффекта «Persist»: иначе тот сотрёт ключ первым.
@@ -196,7 +198,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 32 секции, 456 тестов. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 32 секции, 458 тестов. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 
@@ -218,7 +220,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 | `src/beta/coach.jsx`, `src/beta/profile.jsx` | `docs/claude/beta-coach-profile.md` |
 | `src/beta/social.jsx`, `src/beta/compete.jsx` | `docs/claude/beta-social.md` + `docs/social-design.md` |
 | `src/beta/spotify.jsx`, музыкой | `docs/claude/beta-spotify.md` + `docs/music-design.md` |
-| `src/beta/ux.jsx` и его переносом в основную версию | `docs/claude/beta-ux.md` |
+| `src/features/ux.jsx` (рекорд, итог, календарь - обе версии), `src/beta/sound.jsx` (звук - только бета) | `docs/claude/beta-ux.md` |
 | `src/features/liveedit.jsx`, заменой, пропуском и порядком упражнений в тренировке | `docs/claude/liveedit.md` |
 | `src/beta/nav.jsx`, `src/beta/focus.jsx`: вкладками внизу, шапкой, таймером отдыха, заметками, блинами | `docs/claude/beta-nav-focus.md` |
 | `src/beta/look.jsx`, `home.jsx`, `session.jsx`, `log.jsx`, `stats.jsx`, `more.jsx`, `plan.jsx`: экранами беты и её оформлением | `docs/claude/beta-redesign.md` |

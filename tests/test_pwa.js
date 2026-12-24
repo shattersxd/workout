@@ -821,10 +821,10 @@ test('getDayProgress: counts fully completed exercises (all sets done)', () => {
   assert(src.includes('exDone'), 'getDayProgress returns exDone');
 });
 
-test('week schedule editor: cycleNext updates data.schedule at correct index', () => {
-  assert(src.includes('const cycleNext = ()'), 'cycleNext function present in schedule editor');
-  assert(src.includes('ns[idx] = next'), 'cycleNext updates correct index');
-  assert(src.includes('schedule: ns'), 'cycleNext saves updated schedule to data');
+test('week schedule editor: a native list sets data.schedule at the correct index', () => {
+  assert(src.includes('const pickDay = next => setData(') && src.includes('onChange={e => pickDay(e.target.value || null)}'), 'the list calls pickDay, "rest" is null');
+  assert(src.includes('ns[idx] = next'), 'pickDay updates correct index');
+  assert(src.includes('schedule: ns'), 'pickDay saves updated schedule to data');
 });
 
 
@@ -4841,13 +4841,16 @@ test('Achievements: the seen-map is per device and is not merged from backups', 
   info('A restored device starts its own silent migration');
 });
 
-// ── SECTION 27: TRAINING CONVENIENCES (src/beta/ux.jsx) ─────────────────────
-section('27 · SOUND, RECORD, SUMMARY, CALENDAR (test version)');
+// ── SECTION 27: TRAINING CONVENIENCES (src/features/ux.jsx, sound - src/beta/sound.jsx) ─────────────────────
+section('27 · RECORD, SUMMARY, CALENDAR (both versions), SOUND (test version)');
 
-const uxFile = fs.readFileSync(path.join(BETA_SRC_DIR, 'ux.jsx'), 'utf8');
+const uxFile = fs.readFileSync(path.join(ROOT, 'src', 'features', 'ux.jsx'), 'utf8');
 const uxMark = uxFile.indexOf('// ---- Интерфейс ----');
-const uxPure = uxFile.slice(0, uxMark);
-const uxUi = uxFile.slice(uxMark);
+// Звук остался в бете отдельным файлом (Web Audio ронял приложение с экрана "Домой"); тесты читают обе половины вместе
+const uxSound = fs.readFileSync(path.join(BETA_SRC_DIR, 'sound.jsx'), 'utf8');
+const uxSoundMark = uxSound.indexOf('// ---- Интерфейс ----');
+const uxPure = uxSound.slice(0, uxSoundMark) + uxFile.slice(0, uxMark);
+const uxUi = uxFile.slice(uxMark) + uxSound.slice(uxSoundMark);
 
 // Чистая часть модуля исполняется как есть; глобальные localStorage, window, APP_VARIANT и todayKey подставляем
 function loadUx(env) {
@@ -5214,18 +5217,26 @@ test('Seams: every use in the main code is guarded by typeof, so the production 
   });
   const names = Object.keys(used).sort();
   ['uxRestDone', 'uxOnSetDone', 'uxEntryExtra', 'uxOnFinish', 'uxRestDoneClass', 'UxSettings', 'UxCalendar', 'UxLayer'].forEach(n => assert(used[n], n + ' is not wired into the app'));
-  assert(!/function ux[A-Z]|function Ux[A-Z]|const ux[A-Z]|const UX_/.test(src), 'the main source defines none of them: they live in src/beta/ux.jsx');
+  assert(!/function ux[A-Z]|function Ux[A-Z]|const ux[A-Z]|const UX_/.test(src), 'the main source defines none of them: they live in src/features/ux.jsx and src/beta/sound.jsx');
   info('Guarded seams: ' + names.join(', '));
 });
 
-test('Seams: the production page carries no part of the new module and keeps its own behaviour', () => {
-  ['function uxOnSetDone', 'function UxLayer', 'function UxCalendar', 'function UxSettings', 'UX_CSS', 'sila_sound', 'AudioContext'].forEach(t => assertNot(app.includes(t), 'production page contains ' + t));
-  ['function uxOnSetDone', 'function UxLayer', 'function UxCalendar', 'function UxSettings', 'const UX_CSS', 'sila_sound_beta'].forEach(t => assert(betaApp.includes(t), 'beta page lacks ' + t));
-  assert(betaFiles.includes('ux.jsx'), 'ux.jsx is a beta module');
+test('Seams: records, summary and calendar are on both pages, the sound only in beta', () => {
+  ['function uxOnSetDone', 'function UxLayer', 'function UxCalendar', 'const UX_CSS'].forEach(t => assert(app.includes(t) && betaApp.includes(t), 'both pages need ' + t));
+  ['function uxPlay', 'function uxRestDone(', 'function UxSettings', 'sila_sound', 'AudioContext'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
+  assert(betaFiles.includes('sound.jsx') && !betaFiles.includes('ux.jsx') && fs.existsSync(path.join(ROOT, 'src', 'features', 'ux.jsx')), 'ux.jsx is shared, sound.jsx is a beta module');
+  ['uxAudioUnlock', 'uxPlay'].forEach(n => uxFile.split('\n').filter(l => new RegExp('\\b' + n + '\\(').test(l)).forEach(l => assert(l.includes('typeof ' + n), n + ' is called without a guard in the shared module')));
+  // функции nx* есть только в бете: в общем модуле каждая под typeof
+  codeLines(uxFile).filter(l => /\bnx[A-Z]\w*\(/.test(l) && !/nxTons\(/.test(l)).forEach(l => assert(/typeof nx[A-Z]/.test(l), 'beta-only function without a guard: ' + l.trim().slice(0, 90)));
+  const prod = new Function('APP_VARIANT', 'todayKey', uxFile.slice(0, uxMark) + '; return { uxOnSetDone, uxSummary };')('prod', () => '2026-12-24');
+  const data = { history: { push: [{ date: '2026-12-21', workout: 'push', ts: 1, detail: [{ id: 'bench', name: 'Жим', sets: [{ w: '60', done: true }] }] }] } };
+  let pop = null; prod.uxOnSetDone({ data, setData: f => f(data), sessionKey: 'k', activeDay: 'push', session: {}, exId: 'bench', setIdx: 0, weight: '65', name: 'Жим', unit: 'кг', show: p => { pop = p; } });
+  assert(pop && pop.weight === 65 && pop.gain === 5, 'the record works without the sound module');
+  assert(prod.uxSummary({ date: '2026-12-24', ts: 2, workout: 'push', detail: data.history.push[0].detail }, data.history, []).tons === null, 'no reps in the main version: tonnage is not invented');
   assert(src.includes('if (!summaryShown) showToast(isUpdate ? "Тренировка обновлена!" : "Тренировка сохранена!");'), 'without the module the old toast is shown');
   assert(src.includes('"swaps", "started"]'), 'start times of abandoned workouts are pruned with the other dated keys');
   assert(/const achNow = achQueue\.length && !summary \?/.test(src), 'an achievement celebration waits while the summary is open');
-  info('Production index.html: no new functions, no new keys');
+  info('Shared: record, summary, calendar. Beta: sound');
 });
 
 test('Seams: sound settings, calendar tab, record target and rest-done class are wired where the user sees them', () => {
@@ -5262,7 +5273,7 @@ test('Visuals: every moving element can be switched off, nothing starts hidden, 
   assert(!/#[0-9a-fA-F]{3,8}\b/.test(uxUi.replace(/\/\/.*$/gm, '').replace(/#(f7a844|ffd98a)[0-9a-f]{0,2}\b|#000\b/gi, '')), 'only theme tokens plus the amber accent (with transparency) and black-on-colour text');
   const grey = [...uxFile.replace(/\/\/.*$/gm, '').matchAll(/#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-fA-F])/g)].filter(m => { const c = hexRgb(m[0]); return Math.max(...c) - Math.min(...c) <= 24 && m[0].toLowerCase() !== '#000'; });
   assert(grey.length === 0, 'no raw greys: ' + grey.map(m => m[0]).join());
-  [...uxUi.matchAll(/var\(--([a-z0-9-]+)\)/g)].forEach(m => assert(new RegExp('--' + m[1] + ':').test(headSrc + fs.readFileSync(path.join(BETA_SRC_DIR, 'look.jsx'), 'utf8')), 'token --' + m[1] + ' exists neither in head.html nor in NX_CSS'));
+  [...uxUi.matchAll(/var\(--([a-z0-9-]+)\)/g)].forEach(m => assert(new RegExp('--' + m[1] + ':').test(headSrc), 'token --' + m[1] + ' is missing in head.html: the main version would lose the colour'));
   info(kf.length + ' keyframes, ' + classes.length + ' animated elements, all with app-anim; tokens exist');
 });
 
@@ -5296,7 +5307,7 @@ test('Texts: Russian, no addressing in either form, no characters that break Bab
 });
 
 test('Summary screen: shows time, volume, sets, exercises, comparison, records and week; closes by button and by tap outside', () => {
-  ['Время', 'Поднято', 'Рекордов', 'Подходов', 'Упражнений', 'Рекорды: ', 'Тренировка сохранена', 'Тренировка обновлена', 'Готово', 'Новый рекорд', 'nxName(s.name)'].forEach(t => assert(uxUi.includes(t), t + ' is on screen'));
+  ['Время', 'Поднято', 'Рекордов', 'Подходов', 'Упражнений', 'Рекорды: ', 'Тренировка сохранена', 'Тренировка обновлена', 'Готово', 'Новый рекорд', 'uxTitle(s.name)'].forEach(t => assert(uxUi.includes(t), t + ' is on screen'));
   assert(uxUi.includes('nxTons(s.tons)') && !uxUi.includes('formatVolume('), 'lifted weight (with reps) uses the same rule as the journal; the sum of weights without reps is not shown');
   assert(/onClick=\{props\.onClose\}\s*style=\{\{ position: "fixed"/.test(uxUi) && uxUi.includes('onClick={e => e.stopPropagation()}'), 'the dimmed area closes the summary, the sheet itself does not');
   assert(uxUi.includes('s.records.slice(0, UX_RECORDS_SHOWN)') && uxUi.includes('и ещё {s.records.length - shown.length}'), 'long lists of records are shortened');
@@ -7189,6 +7200,33 @@ test('Effects: only the set just pressed is animated; the pale tick replaced the
   assert((headSrc.match(/--tick:/g) || []).length === 2, 'the pale tick has a colour in both themes');
   assert(headSrc.includes('@media (prefers-reduced-motion: reduce){.mainui *{transition:none!important}}'), 'reduced motion also stops transitions of the main version');
   info('setPop + setTick on the pressed button');
+});
+
+test('A finished day: the card instead of empty sets, the tick on the day button, what is next', () => {
+  const { weekDone, entryDone, nextPlanned } = new Function(src.slice(src.indexOf('function weekDone('), src.indexOf('const stepBtn')) + '; return { weekDone, entryDone, nextPlanned };')();
+  const e = (date, src, done) => ({ date, src: src || 'manual', done: done === undefined ? 28 : done, total: 28 });
+  const plan = ['push', null, 'pull', 'push', 'legs', null, null];
+  assert(weekDone([e('2026-12-23')], plan, 'pull', '2026-12-24') === true, 'done on Wednesday');
+  assert(weekDone([e('2026-12-20')], plan, 'pull', '2026-12-24') === false, 'last Sunday is another week');
+  assert(weekDone([e('2026-12-21')], plan, 'push', '2026-12-24') === false && weekDone([e('2026-12-24'), e('2026-12-21')], plan, 'push', '2026-12-24') === true, 'twice in the plan - twice to do');
+  assert(weekDone([e('2026-12-23', 'auto', 12)], plan, 'pull', '2026-12-24') === false && entryDone(e('2026-12-23', 'auto')) === true, 'an unfinished autosave does not count, a full one does');
+  assert(weekDone([], plan, 'custom_1', '2026-12-24') === false && weekDone(null, null, 'push', '2026-12-24') === false, 'nothing - not done');
+  assert(weekDone([e('2026-12-21')], plan, 'x', '2026-12-27') === true, 'Sunday belongs to the week that started on Monday');
+  const n = nextPlanned(plan, '2026-12-24'), s = nextPlanned(plan, '2026-12-26');
+  assert(n.key === 'legs' && n.when === 'завтра' && s.key === 'push' && s.when === 'в понедельник' && nextPlanned([null], '2026-12-24') === null, 'next by the plan');
+  assert(nextPlanned([null, null, 'pull', null, null, null, null], '2026-12-23').when === 'в среду', 'once a week - the same weekday');
+  assert(nextPlanned(plan, '2026-12-24', k => k === 'legs').key === 'push' && nextPlanned(plan, '2026-12-24', () => true).when === 'в понедельник', 'what was done ahead of the plan is not offered again this week');
+  assert(/const doneToday = APP_VARIANT !== "beta" && prog\.done === 0 && againKey !== sessionKey && !kpRes\(data, sessionKey\)/.test(src), 'never hides a started or resumed workout');
+  assert(src.includes('onAgain={() => setAgainKey(sessionKey)}'), 'a second workout of the day is still possible');
+  info('Monday to Sunday, repeats counted, unfinished ignored');
+});
+
+test('Warmup: items can be ticked, ticks belong to the day and the workout', () => {
+  const tab = src.slice(src.indexOf('{activeTab === "warmup"'), src.indexOf('{activeTab === "journal"'));
+  assert(tab.includes('const warmKey = todayKey() + "_" + activeDay;') && tab.includes('data.warm.key === warmKey ? data.warm.items || {} : {}'), 'yesterday or another workout starts clean');
+  assert(tab.includes('aria-pressed={on}') && tab.includes('{warmN} из {warmAll}'), 'state and count are shown');
+  assert(tab.includes('К ТРЕНИРОВКЕ'), 'the way back is at the end');
+  info('data.warm = {key, items}');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

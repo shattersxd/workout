@@ -1685,6 +1685,29 @@ function achPlan(data, today) {
   return { seen: seen, migrate: migrate, fresh: fresh, bulk: fresh.length > ACH_BATCH_MAX };
 }
 
+// Сделана ли тренировка на этой неделе (с понедельника) столько раз, сколько стоит в плане. Недоделанное автосохранение не в счёт
+function weekDone(list, schedule, key, today) {
+  const t = new Date(today + "T12:00:00");
+  const from = new Date(t.getFullYear(), t.getMonth(), t.getDate() - (t.getDay() + 6) % 7, 12);
+  const p = n => (n < 10 ? "0" : "") + n;
+  const mon = from.getFullYear() + "-" + p(from.getMonth() + 1) + "-" + p(from.getDate());
+  const n = (list || []).filter(e => e && e.date >= mon && e.date <= today && entryDone(e)).length;
+  return n > 0 && n >= (schedule || []).filter(k => k === key).length;
+}
+function entryDone(e) { return e.src !== "auto" || (e.total > 0 && e.done >= e.total); }
+
+// Следующая тренировка по плану после сегодняшнего дня: { key, when } или null. Сделанное на этой неделе раньше срока
+// (done(ключ) -> true) до воскресенья пропускаем: пятничные ноги, сделанные в четверг, завтра не повторяются
+function nextPlanned(schedule, today, done) {
+  const now = (new Date(today + "T12:00:00").getDay() + 6) % 7;
+  for (let i = 1; i <= 7; i++) {
+    const d = (now + i) % 7;
+    if (now + i < 7 && done && (schedule || [])[d] && done(schedule[d])) continue;
+    if ((schedule || [])[d]) return { key: schedule[d], when: i === 1 ? "завтра" : ["в понедельник", "во вторник", "в среду", "в четверг", "в пятницу", "в субботу", "в воскресенье"][d] };
+  }
+  return null;
+}
+
 const stepBtn = { width: 44, height: 46, padding: 0, background: "none", border: "none", color: "var(--tx-999)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 };
 const cardBtn = { height: 44, padding: "0 10px", background: "none", border: "none", color: "var(--tx-999)", fontSize: 13, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
 
@@ -1702,6 +1725,7 @@ export default function App() {
   const [expandedEx, setExpandedEx] = useState(null);
   const [foldEx, setFoldEx] = useState({});        // свёрнутость карточек: "сессия|упражнение" -> true/false; нет ключа - свёрнуто, если выполнено
   const [justSet, setJustSet] = useState(null);    // подход, на который только что нажали: анимация только у него
+  const [againKey, setAgainKey] = useState(null);  // сделанную сегодня тренировку решили записать ещё раз: ключ сессии
   const foldTimers = useRef({});
   const foldDone = useRef({});                     // выполнено ли упражнение на последнем рендере: таймер ниже видит свежее
   const [swapModal, setSwapModal] = useState(null);
@@ -1712,7 +1736,7 @@ export default function App() {
   const [rxAsk, setRxAsk] = useState(null);
   const [rxPick, setRxPick] = useState(null);
   const [savePrompt, setSavePrompt] = useState(false);
-  // Удобства тренировки (src/beta/ux.jsx, пока только в тестовой сборке): всплывашка рекорда и итог после сохранения
+  // Удобства тренировки (src/features/ux.jsx): всплывашка рекорда и итог после сохранения
   const [recordPop, setRecordPop] = useState(null);
   const [summary, setSummary] = useState(null);
   const [addExModal, setAddExModal] = useState(false);
@@ -2461,7 +2485,7 @@ export default function App() {
       lastExRef.current = sessionKey + "|" + exId;
       // во время отдыха карточка спросит, сколько повторов было (src/beta/reps.jsx, только в тестовой сборке)
       if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);
-      // Звук (нужно нажатие), начало тренировки и рекорд: src/beta/ux.jsx, только в тестовой сборке
+      // Звук (нужно нажатие), начало тренировки и рекорд: src/features/ux.jsx
       if (typeof uxOnSetDone === "function") uxOnSetDone({ data: data, setData: setData, sessionKey: sessionKey, activeDay: activeDay, session: session, exId: exId, setIdx: setIdx, weight: usedWeight, name: exName, unit: weightUnit(exName), show: setRecordPop });
       // Этот подход закончил упражнение - предлагаем сохранить. Свежий счёт берём из progRef: getDayProgress внутри
       // таймера видит данные до нажатия, и окно опаздывало на подход, а после последнего не появлялось вовсе
@@ -2599,7 +2623,7 @@ export default function App() {
       return { id: rex.id, name: rex.name, reps: rex.reps, sets: sets, added: !!e._added };
     });
     const entry = { date: today, workout: activeDay, name: (getWorkout(activeDay) || {}).name || activeDay, done: prog.done, total: prog.total, ts: Date.now(), detail: detail, src: "manual", dbMode: (data.dbMode || "single") };
-    // сколько шла тренировка (src/beta/ux.jsx, только в тестовой сборке); Object.assign молча пропускает null
+    // сколько шла тренировка (src/features/ux.jsx); Object.assign молча пропускает null
     const res = kpRes(data, sessionKey);   // правка другой тренировки этого завершения не касается
     if (typeof uxEntryExtra === "function") Object.assign(entry, uxEntryExtra(data, sessionKey, res));
     const isUpdate = !!res;
@@ -2626,7 +2650,7 @@ export default function App() {
       return kpClose(prev, { ...prev, history, sessions, resuming: null }, sessionKey);
     });
     lastPromptedExDone.current = 0; setSavePrompt(false); dayDone();
-    // итог тренировки вместо тоста (src/beta/ux.jsx, только в тестовой сборке)
+    // итог тренировки вместо тоста (src/features/ux.jsx)
     stopTimer();   // тренировка сохранена - отдых больше не нужен
     const summaryShown = typeof uxOnFinish === "function" && uxOnFinish({ entry: entry, data: data, res: res, sessionKey: sessionKey, setData: setData, show: setSummary, update: isUpdate });
     if (!summaryShown) showToast(isUpdate ? "Тренировка обновлена!" : "Тренировка сохранена!");
@@ -2947,6 +2971,9 @@ export default function App() {
   const prog = getDayProgress();
   progRef.current = { key: sessionKey, prog: prog };
   const w = getWorkout(activeDay) || PROGRAM.push;
+  // Эта тренировка сегодня уже сделана, новых отметок нет: вместо пустых подходов показываем, что день закрыт
+  const doneToday = APP_VARIANT !== "beta" && prog.done === 0 && againKey !== sessionKey && !kpRes(data, sessionKey)
+    ? ((data.history || {})[activeDay] || []).filter(e => e && e.date === todayKey() && entryDone(e))[0] || null : null;
   const hasAlts = (id) => (ALTERNATIVES[id] || []).length > 0;
 
   // Настройки одним блоком: свой экран "Настройки" в меню (planScreen === "settings"), а "Мой план"
@@ -3023,7 +3050,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Звук: UxSettings есть только в тестовой сборке (src/beta/ux.jsx) */}
+              {/* Звук: UxSettings есть только в тестовой сборке (src/beta/sound.jsx) */}
               {typeof UxSettings === "function" && <UxSettings />}
 
               <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>РЕЗЕРВНАЯ КОПИЯ</div>
@@ -3140,7 +3167,9 @@ export default function App() {
                     <button key={key} aria-pressed={isActive} onClick={() => { setActiveDay(key); setExpandedEx(null); lastPromptedExDone.current = 0; stopTimer(); }}
                       style={{ minWidth: 92, padding: "9px 12px", borderRadius: 10, border: "1px solid", borderColor: isActive ? day.color : "var(--bd-1a1a22)", background: isActive ? `${day.color}18` : "var(--bg-0f0f12)", cursor: "pointer", transition: "all 0.2s", fontFamily: "inherit", position: "relative" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 11, color: isActive || when.today ? ink(day.color) : "var(--tx-888)", fontWeight: when.today ? 700 : 400, marginBottom: 3 }}>
-                        <span style={{ width: 7, height: 7, borderRadius: "50%", background: day.color, flexShrink: 0 }} />
+                        {weekDone((data.history || {})[key], data.schedule, key, todayKey())
+                          ? <span role="img" aria-label="Сделано на этой неделе" style={{ color: ink(day.color), flexShrink: 0 }}><LineIcon name="check" size={13} /></span>
+                          : <span style={{ width: 7, height: 7, borderRadius: "50%", background: day.color, flexShrink: 0 }} />}
                         {when.text || day.label}
                       </div>
                       <div style={{ fontSize: 13, color: isActive ? "var(--tx-fff)" : "var(--tx-888)", fontWeight: 700 }}>{day.name}</div>
@@ -3151,7 +3180,12 @@ export default function App() {
               </div>
             </div>
 
-            <div style={{ marginBottom: 12 }}>
+            {doneToday && <DoneCard entry={doneToday} color={w.color} ink={ink} dur={typeof uxDur === "function" && doneToday.dur ? uxDur(doneToday.dur) : ""}
+              next={(p => p && getWorkout(p.key) ? { name: getWorkout(p.key).name, when: p.when } : null)(nextPlanned(data.schedule, todayKey(), k => weekDone((data.history || {})[k], data.schedule, k, todayKey())))}
+              onOpen={() => { setActiveTab("journal"); setJournalMode("log"); setJournalDay(null); setJournalQ(""); setJournalEx(null); setOpenEntry(doneToday.ts); }}
+              onAgain={() => setAgainKey(sessionKey)} />}
+
+            {!doneToday && <div style={{ marginBottom: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 6 }}>
                 <div style={{ fontSize: 12, color: "var(--tx-888)" }}>{w.sub}</div>
                 <div style={{ fontSize: 12, color: ink(w.color) }}>{prog.done}/{prog.total} подходов</div>
@@ -3167,7 +3201,7 @@ export default function App() {
                   );
                 })}
               </div>
-            </div>
+            </div>}
 
             {/* Напоминание о резервной копии - не мешаем, когда тренировка уже идёт */}
             {prog.done === 0 && backupDue(data, todayKey()) && (
@@ -3206,6 +3240,7 @@ export default function App() {
               </div>
             )}
 
+            {!doneToday && <>
             {/* Вместо режима правки - обзор "СОСТАВ" (src/features/liveedit.jsx); прежний режим остаётся для сборки без модуля */}
             {typeof LvBar === "function" ? (
               <LvBar data={data} sessionKey={sessionKey} base={dayBase(activeDay)} color={w.color} ink={ink} onOpen={() => setLiveEdit({ sheet: "list" })} />
@@ -3417,6 +3452,7 @@ export default function App() {
                 ЗАВЕРШИТЬ ТРЕНИРОВКУ
               </button>
             </div>
+            </>}
           </>
         )}
 
@@ -3445,6 +3481,15 @@ export default function App() {
               </div>
             </div>
           );
+          // Отметки разминки живут до конца дня: {key: день + тренировка, items: {ключ пункта: true}}
+          const warmKey = todayKey() + "_" + activeDay;
+          const warmItems = data.warm && data.warm.key === warmKey ? data.warm.items || {} : {};
+          const warmAll = wu.blocks.reduce((n, b) => n + b.items.length, 0);
+          const warmN = Object.keys(warmItems).filter(k => warmItems[k]).length;
+          const warmMark = k => { setJustSet(warmItems[k] ? null : k); setData(prev => {
+            const cur = prev.warm && prev.warm.key === warmKey ? prev.warm.items || {} : {};
+            return { ...prev, warm: { key: warmKey, items: { ...cur, [k]: !cur[k] } } };
+          }); };
           return (
             <div style={{ paddingTop: 16 }}>
               <div style={{ overflowX: "auto", paddingBottom: 4, marginBottom: 16 }}>
@@ -3470,6 +3515,12 @@ export default function App() {
                   <div style={{ marginLeft: "auto", fontSize: 12, color: "var(--tx-ccc)", background: `${w.color}20`, padding: "3px 8px", borderRadius: 20 }}>{wu.duration}</div>
                 </div>
                 <div style={{ fontSize: 12, color: "var(--tx-888)", lineHeight: 1.6 }}>{wu.why}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
+                  <div style={{ flex: 1, height: 6, background: "var(--bg-1a1a22)", borderRadius: 3, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: warmN / warmAll * 100 + "%", background: w.color, borderRadius: 3, transition: "width 0.4s ease-out" }} />
+                  </div>
+                  <div style={{ fontSize: 12, color: ink(w.color), flexShrink: 0 }}>{warmN} из {warmAll}</div>
+                </div>
               </div>
 
               {/* Warmup blocks */}
@@ -3482,22 +3533,27 @@ export default function App() {
                   {block.items.map((item, ii) => {
                     const itemKey = activeDay + "_" + bi + "_" + ii;
                     const isOpen = expandedEx === itemKey;
+                    const on = !!warmItems[itemKey];
+                    const fresh = on && justSet === itemKey;
                     return (
-                      <div key={ii} style={{ background: "var(--bg-0c0c0f)", border: `1px solid ${isOpen ? w.color + "60" : "var(--bd-1a1a22)"}`, borderRadius: 10, marginBottom: 6, overflow: "hidden" }}>
-                        <div onClick={() => setExpandedEx(isOpen ? null : itemKey)}
-                          style={{ padding: "12px 14px", cursor: "pointer", display: "flex", alignItems: "flex-start", gap: 10 }}>
-                          <div style={{ width: 5, height: 5, borderRadius: "50%", background: w.color, marginTop: 6, flexShrink: 0 }} />
-                          <div style={{ flex: 1 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                              <span style={{ fontSize: 13, color: "var(--tx-ddd)", fontWeight: 600 }}>{item.name}</span>
-                              <span style={{ fontSize: 11, color: ink(w.color), marginLeft: "auto", flexShrink: 0 }}>{item.sets}</span>
-                              <span style={{ color: "var(--tx-888)", marginLeft: 4 }}><LineIcon name={isOpen ? "up" : "down"} size={18} /></span>
+                      <div key={ii} style={{ background: "var(--bg-0f0f12)", border: `1px solid ${on ? w.color + "50" : isOpen ? w.color + "60" : "var(--bd-1a1a22)"}`, borderRadius: 12, marginBottom: 8, overflow: "hidden", transition: "border-color 0.2s" }}>
+                        <div style={{ display: "flex", alignItems: "flex-start" }}>
+                          <button onClick={() => warmMark(itemKey)} aria-pressed={on} aria-label={item.name + (on ? ": сделано. Снять отметку" : ": отметить")}
+                            style={{ width: 52, minHeight: 48, padding: 0, background: "none", border: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}>
+                            <span className="app-anim" style={{ width: 28, height: 28, borderRadius: 8, border: `2px solid ${on ? w.color : "var(--bd-333)"}`, background: on ? w.color : "var(--bg-0c0c0f)", color: on ? "#000" : "var(--tick)", display: "flex", alignItems: "center", justifyContent: "center", animation: fresh ? "setPop 0.32s ease-out" : "none" }}><LineIcon name="check" size={16} draw={fresh} /></span>
+                          </button>
+                          <div onClick={() => setExpandedEx(isOpen ? null : itemKey)} role="button" aria-expanded={isOpen}
+                            style={{ flex: 1, minWidth: 0, minHeight: 48, padding: "13px 12px 12px 0", cursor: "pointer" }}>
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                              <span style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.4, color: on ? "var(--tx-999)" : "var(--tx-fff)", fontWeight: 600 }}>{item.name}</span>
+                              <span style={{ color: "var(--tx-888)", flexShrink: 0 }}><LineIcon name={isOpen ? "up" : "down"} size={20} /></span>
                             </div>
-                            {item.tip && !isOpen ? <div style={{ fontSize: 12, color: "var(--tx-888)", marginTop: 4, lineHeight: 1.4 }}>{item.tip}</div> : null}
+                            <div style={{ fontSize: 12, color: ink(w.color), marginTop: 2 }}>{item.sets}</div>
+                            {item.tip && !isOpen && !on ? <div style={{ fontSize: 12, color: "var(--tx-888)", marginTop: 4, lineHeight: 1.4 }}>{item.tip}</div> : null}
                           </div>
                         </div>
                         {isOpen && (
-                          <div className="app-anim" style={{ padding: "0 14px 14px 29px", animation: "achIn 0.22s ease-out" }}>
+                          <div className="app-anim" style={{ padding: "0 14px 14px 52px", animation: "achIn 0.22s ease-out" }}>
                             {item.tip && <div style={{ fontSize: 12, color: "var(--tx-888)", marginBottom: 10, lineHeight: 1.5, fontStyle: "italic" }}>{item.tip}</div>}
                             {item.steps && item.steps.map((step, si) => (
                               <div key={si} style={{ display: "flex", gap: 10, marginBottom: 7 }}>
@@ -3523,6 +3579,10 @@ export default function App() {
                   </div>
                 ))}
               </div>
+              <button onClick={() => setActiveTab("workout")}
+                style={{ width: "100%", padding: 16, marginTop: 16, background: warmN >= warmAll ? w.color : "var(--bg-1a1a22)", border: `1px solid ${warmN >= warmAll ? "transparent" : "var(--bd-333)"}`, borderRadius: 10, color: warmN >= warmAll ? "#000" : "var(--tx-ccc)", fontSize: 13, fontWeight: 700, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", transition: "background 0.3s" }}>
+                К ТРЕНИРОВКЕ
+              </button>
             </div>
           );
         })()}
@@ -3551,7 +3611,7 @@ export default function App() {
                 ))}
               </div>
 
-              {/* Календарь: UxCalendar есть только в тестовой сборке (src/beta/ux.jsx) */}
+              {/* Календарь: UxCalendar лежит в src/features/ux.jsx */}
               {journalMode === "calendar" && typeof UxCalendar === "function" && (
                 entries.length === 0 ? (
                   <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--tx-888)", fontSize: 13, lineHeight: 1.7 }}>
@@ -3862,7 +3922,8 @@ export default function App() {
                               к этому дню прошлой недели было {Math.round(ov.prevWeek.volume)} кг
                             </div>
                           </div>
-                          {ov.curWeek.workouts > 0 && <div style={{ textAlign: "right" }}>
+                          {ov.curWeek.workouts > 0 && !Math.round(ov.deltaVolume) && <div style={{ fontSize: 13, color: "var(--tx-999)" }}>столько же</div>}
+                          {ov.curWeek.workouts > 0 && !!Math.round(ov.deltaVolume) && <div style={{ textAlign: "right" }}>
                             <div style={{ fontSize: 18, fontWeight: 700, color: ov.deltaVolume > 0 ? "var(--tx-00d4aa)" : ov.deltaVolume < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)" }}>
                               {ov.deltaVolume > 0 ? "+" : ""}{Math.round(ov.deltaVolume)}
                             </div>
@@ -4278,27 +4339,24 @@ export default function App() {
                   const sched = data.schedule || ["push",null,"pull",null,"legs",null,null];
                   const current = sched[idx];
                   const options = [null, ...allDayKeys()];
-                  const cycleNext = () => {
-                    const i = options.indexOf(current);
-                    const next = options[(i + 1) % options.length];
-                    setData(prev => {
-                      const ns = [...(prev.schedule || ["push",null,"pull",null,"legs",null,null])];
-                      ns[idx] = next;
-                      return { ...prev, schedule: ns };
-                    });
-                  };
+                  const pickDay = next => setData(prev => {
+                    const ns = [...(prev.schedule || ["push",null,"pull",null,"legs",null,null])];
+                    ns[idx] = next;
+                    return { ...prev, schedule: ns };
+                  });
                   const wObj = current ? getWorkout(current) : null;
                   return (
                     <div key={dayLabel} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: idx < 6 ? "1px solid var(--bd-111)" : "none" }}>
                       <div style={{ fontSize: 13, color: "var(--tx-888)", width: 28, flexShrink: 0 }}>{dayLabel}</div>
-                      <div style={{ flex: 1, fontSize: 12, color: wObj ? "var(--tx-ddd)" : "var(--tx-888)", fontWeight: wObj ? 600 : 400 }}>
-                        {wObj ? wObj.name : "Отдых"}
+                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: wObj ? wObj.color : "var(--bg-2a2a2a)", flexShrink: 0 }} />
+                      {/* родной список iPhone: выбрать сразу, а не перебирать тренировки по кругу */}
+                      <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+                        <select value={current || ""} onChange={e => pickDay(e.target.value || null)} aria-label={"Тренировка на " + dayLabel}
+                          style={{ width: "100%", height: 44, padding: "0 36px 0 12px", borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: wObj ? "var(--tx-fff)" : "var(--tx-888)", fontWeight: wObj ? 600 : 400, fontFamily: "inherit", WebkitAppearance: "none", appearance: "none", textOverflow: "ellipsis" }}>
+                          {options.map(k => <option key={k || "off"} value={k || ""}>{k ? getWorkout(k).name : "Отдых"}</option>)}
+                        </select>
+                        <span style={{ position: "absolute", right: 10, top: 12, color: "var(--tx-888)", pointerEvents: "none" }}><LineIcon name="down" size={20} /></span>
                       </div>
-                      {wObj && <div style={{ width: 6, height: 6, borderRadius: "50%", background: wObj.color, flexShrink: 0 }} />}
-                      <button onClick={cycleNext}
-                        style={{ minWidth: 48, minHeight: 44, padding: "8px 12px", borderRadius: 8, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-111)", color: "var(--tx-888)", fontSize: 13, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
-                        {"<>"}
-                      </button>
                     </div>
                   );
                 })}
@@ -4518,7 +4576,7 @@ export default function App() {
         const askNotif = !done && "Notification" in window && Notification.permission !== "denied" && !notifEnabled;
         const btn = { height: 44, padding: "0 11px", borderRadius: 10, border: "1px solid var(--bd-2a2a35)", background: "var(--bg-1a1a22)", color: "var(--tx-ccc)", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 };
         return (
-          <div className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : "app-anim"} style={{ animation: done ? "restDone 0.6s ease-out 2" : "upIn 0.25s ease-out", position: "fixed", bottom: "calc(12px + env(safe-area-inset-bottom))", left: 12, right: 12, maxWidth: 520, margin: "0 auto", boxSizing: "border-box", zIndex: 500, display: "flex", alignItems: "center", gap: 8,
+          <div className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : "app-anim"} style={{ animation: done ? undefined : "upIn 0.25s ease-out", position: "fixed", bottom: "calc(12px + env(safe-area-inset-bottom))", left: 12, right: 12, maxWidth: 520, margin: "0 auto", boxSizing: "border-box", zIndex: 500, display: "flex", alignItems: "center", gap: 8,
             background: done ? "var(--bg-0e1a13)" : "var(--bg-111)", border: `1px solid ${done ? "#00d4aa50" : "var(--bd-2a2a35)"}`,
             borderRadius: 16, padding: 8, boxShadow: "var(--shadow-pop)", transition: "border-color 0.3s" }}>
             {/* Ring */}
@@ -4556,7 +4614,7 @@ export default function App() {
         );
       })()}
 
-      {/* Всплывашка рекорда и итог тренировки: UxLayer есть только в тестовой сборке (src/beta/ux.jsx) */}
+      {/* Всплывашка рекорда и итог тренировки: UxLayer лежит в src/features/ux.jsx */}
       {typeof UxLayer === "function" && <UxLayer recordPop={recordPop} onRecordClose={() => setRecordPop(null)} summary={summary} onSummaryClose={() => { setSummary(null); if (nx) nxGo("home"); }} color={w.color} ink={ink} />}
 
       {/* Окна правки тренировки и плашка отмены: LvLayer лежит в src/features/liveedit.jsx */}
@@ -4582,6 +4640,24 @@ export default function App() {
         input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
         input[type=number] { -moz-appearance: textfield; }
       `}</style>
+    </div>
+  );
+}
+
+// Тренировка сегодня уже сделана: итог строкой, что дальше по плану, запись в журнале и редкий случай "ещё раз"
+function DoneCard(props) {
+  const e = props.entry, c = props.color;
+  const btn = { flex: 1, minHeight: 48, padding: "0 10px", borderRadius: 10, fontSize: 12, fontWeight: 700, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
+  return (
+    <div className="app-anim" style={{ background: "var(--bg-0f0f12)", border: `1px solid ${c}60`, borderRadius: 14, padding: "24px 16px 16px", margin: "4px 0 16px", textAlign: "center", animation: "achIn 0.3s ease-out" }}>
+      <div className="app-anim" style={{ width: 56, height: 56, margin: "0 auto 14px", borderRadius: 16, background: c, color: "#000", display: "flex", alignItems: "center", justifyContent: "center", animation: "setPop 0.4s ease-out" }}><LineIcon name="check" size={32} draw={true} /></div>
+      <div style={{ fontSize: 18, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 4 }}>На сегодня готово</div>
+      <div style={{ fontSize: 13, color: "var(--tx-999)", lineHeight: 1.5 }}>{e.done} из {e.total} подходов{props.dur ? ", " + props.dur : ""}</div>
+      {props.next && <div style={{ fontSize: 13, color: "var(--tx-999)", lineHeight: 1.5, marginTop: 2 }}>Следующая: <span style={{ color: "var(--tx-fff)", fontWeight: 600 }}>{props.next.name}</span>, {props.next.when}</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
+        <button onClick={props.onOpen} style={{ ...btn, border: `1px solid ${c}60`, background: `${c}18`, color: props.ink(c) }}>ЗАПИСЬ</button>
+        <button onClick={props.onAgain} style={{ ...btn, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)" }}>ЕЩЁ РАЗ</button>
+      </div>
     </div>
   );
 }
