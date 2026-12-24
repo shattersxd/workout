@@ -1531,11 +1531,12 @@ function weekToDate(recs, today, countToday) {
   const last = countToday ? t : t - 1;
   const sum = function (from, to) {
     const days = {};
-    const out = { volume: 0, sets: 0, workouts: 0 };
+    const out = { volume: 0, sets: 0, workouts: 0, tons: 0 };   // tons - поднято с повторами, null - повторы не у всех
     recs.forEach(function (r) {
       const d = dn(r.date);
       if (d < from || d > to) return;
       out.volume += r.volume; out.sets += r.sets; days[d] = true;
+      out.tons = out.tons === null || typeof r.tons !== "number" ? null : out.tons + r.tons;
     });
     out.workouts = Object.keys(days).length;
     return out;
@@ -2802,11 +2803,13 @@ export default function App() {
     // Старые записи не имели detail - их веса лежат только в sessions.
     // Ключ date|exId, чтобы одна тренировка не посчиталась дважды.
     const byKey = {};
-    const put = (date, ts, exId, name, weights, workout, reps) => {
+    const put = (date, ts, exId, name, weights, workout, reps, plan, mode) => {
       const w = weights.filter(x => x > 0);
       if (!w.length) return;
       const k = date + "|" + exId;
       const rec = { date: date, ts: ts, id: exId, name: name, workout: workout || "", reps: typeof rxJoin === "function" ? rxJoin(reps || []) : "", maxW: Math.max.apply(null, w), volume: w.reduce((a, b) => a + b, 0), sets: w.length };
+      const lifted = rxExTons(name, plan, weights.map((x, i) => ({ w: x, r: reps[i] })), mode);
+      rec.tons = lifted.n === lifted.of ? lifted.kg : null;   // поднято с повторами; null - известны не у всех подходов
       // Сортируем по дате тренировки: ts у записей журнала - момент сохранения,
       // у сессий - полночь даты. Разные основы дали бы неверный порядок.
       // detail точнее сессии - если уже есть, не перетираем
@@ -2817,7 +2820,7 @@ export default function App() {
     Object.values(data.history || {}).flat().forEach(entry => {
       (entry.detail || []).forEach(d => {
         const sets = (d.sets || []).filter(s => s.done && s.w);
-        put(entry.date, entry.ts, d.id, d.name, sets.map(s => parseFloat(s.w) || 0), entry.workout, sets.map(s => s.r));
+        put(entry.date, entry.ts, d.id, d.name, sets.map(s => parseFloat(s.w) || 0), entry.workout, sets.map(s => s.r), d.reps, entry.dbMode);
       });
     });
 
@@ -2832,7 +2835,7 @@ export default function App() {
       Object.keys(data.sessions[key] || {}).forEach(exId => {
         const sets = data.sessions[key][exId] || {};
         const did = Object.values(sets).filter(s => s && s.done && s.weight);
-        put(date, ts, exId, exNameById(exId), did.map(s => parseFloat(s.weight) || 0), wk, did.map(s => s.reps));
+        put(date, ts, exId, exNameById(exId), did.map(s => parseFloat(s.weight) || 0), wk, did.map(s => s.reps), (getAllExercises().find(e => e.id === exId) || {}).reps, data.dbMode);
       });
     });
 
@@ -2874,8 +2877,9 @@ export default function App() {
     const byWeek = {};
     recs.forEach(r => {
       const wk = weekKey(r.date);
-      if (!byWeek[wk]) byWeek[wk] = { week: wk, volume: 0, sets: 0, days: {} };
+      if (!byWeek[wk]) byWeek[wk] = { week: wk, volume: 0, tons: 0, sets: 0, days: {} };
       byWeek[wk].volume += r.volume;
+      byWeek[wk].tons = byWeek[wk].tons === null || r.tons === null ? null : byWeek[wk].tons + r.tons;
       byWeek[wk].sets += r.sets;
       byWeek[wk].days[r.date] = true;
     });
@@ -2895,15 +2899,15 @@ export default function App() {
     const totalSets = recs.reduce((a, r) => a + r.sets, 0);
     const days = {};
     recs.forEach(r => { days[r.date] = true; });
-    const pctVol = cur.workouts > 0 && prev.volume > 0 ? Math.round((cur.volume - prev.volume) / prev.volume * 100) : null;
+    const todays = saved ? [] : recs.filter(r => r.date === today);
     return {
       totalVolume: totalVolume, totalSets: totalSets, totalWorkouts: Object.keys(days).length,
       curWeek: cur, prevWeek: prev,
-      deltaVolume: cur.volume - prev.volume, pctVolume: pctVol,
+      view: rxWeekView(cur, prev), lifted: rxTonsAll(Object.values(data.history || {}).flat()),
       deltaWorkouts: cur.workouts - prev.workouts,
       weeks: weeks,
       // сегодняшнее до сохранения в сравнение недель не идёт, но в "объёме по неделям" уже есть - разницу надо назвать
-      todayOpen: saved ? 0 : recs.reduce((a, r) => a + (r.date === today ? r.volume : 0), 0),
+      todayOpen: { volume: todays.reduce((a, r) => a + r.volume, 0), tons: todays.some(r => r.tons === null) ? null : todays.reduce((a, r) => a + r.tons, 0) },
     };
   }
 
@@ -3852,6 +3856,7 @@ export default function App() {
                     const otherResuming = !!(data.resuming && data.resuming.ts !== entry.ts);
                     const totalVol = detail.reduce((sum, ex) =>
                       sum + (ex.sets || []).filter(s => s.done && s.w).reduce((a, s) => a + (parseFloat(s.w) || 0), 0), 0);
+                    const lifted = rxTonnage(entry), known = rxTonsOf(entry);   // с повторами (src/features/reps.jsx)
                     // Кнопки записи: "Удалить" открывается вместе с составом, остальное видно всегда
                     const footStays = isResuming || partial || detail.length === 0;
                     const foot = (
@@ -3901,7 +3906,7 @@ export default function App() {
                               {new Date(entry.date).toLocaleDateString("ru", { weekday: "short", day: "numeric", month: "long" })}
                             </div>
                             <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 5 }}>
-                              {detail.length > 0 ? detail.length + " упр  |  " : ""}{entry.done}/{entry.total} подходов{totalVol > 0 ? "  |  " + Math.round(totalVol) + " кг" : ""}
+                              {detail.length > 0 ? detail.length + " упр  |  " : ""}{entry.done}/{entry.total} подходов{lifted !== null ? "  |  поднято " + rxTonText(lifted) : totalVol > 0 ? "  |  сумма весов " + Math.round(totalVol) + " кг" : ""}
                             </div>
                             {needle && detail.filter(d => exMatches(d, needle)).map((d, di) => {
                               const ws = (d.sets || []).filter(s => s.done && s.w).map(s => parseFloat(s.w) || 0);
@@ -3943,6 +3948,7 @@ export default function App() {
                                 </div>
                               );
                             })}
+                            {known.n > 0 && known.n < known.of && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", padding: "4px 2px 0" }}>Повторы записаны у {known.n} из {known.of} подходов, поэтому поднятый вес не посчитан</div>}
                           </div>
                           {!footStays && foot}
                         </MvOpen>
@@ -4041,9 +4047,9 @@ export default function App() {
                           <div style={{ fontSize: 12, color: "var(--tx-999)", flex: 1 }}>
                             {new Date(p.date).toLocaleDateString("ru", { day: "numeric", month: "short" })}
                             {p.reps && <div style={{ color: "var(--tx-888)", marginTop: 2 }}>повторы {p.reps}</div>}
+                            {p.tons > 0 && <div style={{ color: "var(--tx-888)", marginTop: 2 }}>поднято {rxTonText(p.tons)}</div>}
                           </div>
                           <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{p.sets} подх</div>
-                          <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{Math.round(p.volume)} кг</div>
                           <div style={{ fontSize: 13, color: "var(--tx-fff)", fontWeight: 700, minWidth: 62, textAlign: "right", whiteSpace: "nowrap" }}>{p.maxW} {weightUnit(journalEx.name)}</div>
                         </div>
                       ))}
@@ -4058,12 +4064,14 @@ export default function App() {
                   ) : (() => {
                     const ov = getOverallProgress();
                     const groups = groupTrackedByWorkout();
-                    const maxWeekVol = Math.max.apply(null, ov.weeks.slice(0, 8).map(w => w.volume).concat([1]));
+                    const wv = ov.view, kgText = v => wv.byTons ? rxTonText(v) : Math.round(v) + " кг", big = kgText(wv.cur).split(" ");
+                    const bars = rxWeekBars(ov.weeks.slice(0, 8)), maxWeekVol = Math.max.apply(null, bars.list.map(b => b.v || 0).concat([1]));
+                    const todayKg = wv.byTons ? ov.todayOpen.tons : ov.todayOpen.volume;
                     const totalVol = formatVolume(ov.totalVolume);
                     return (
                     <>
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>ЗА ВСЁ ВРЕМЯ</div>
-                      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+                      <div style={{ display: "flex", gap: 8, marginBottom: ov.lifted.n > 0 ? 8 : 16 }}>
                         {[[plural(ov.totalWorkouts, "ТРЕНИРОВКА", "ТРЕНИРОВКИ", "ТРЕНИРОВОК"), ov.totalWorkouts], [plural(ov.totalSets, "ПОДХОД", "ПОДХОДА", "ПОДХОДОВ"), ov.totalSets], [totalVol.unit, totalVol.value]].map(s => (
                           <div key={s[0]} style={{ flex: 1, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 6px", textAlign: "center" }}>
                             <div style={{ fontSize: 17, fontWeight: 700, color: "var(--tx-ddd)", marginBottom: 3 }}>{s[1]}</div>
@@ -4072,25 +4080,29 @@ export default function App() {
                         ))}
                       </div>
 
+                      {ov.lifted.n > 0 && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", marginBottom: 16 }}>
+                        {totalVol.unit === "КГ" ? "Килограммы" : "Тонны"} выше - сумма весов без повторов, как в ачивках. С повторами поднято <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{rxTonText(ov.lifted.kg)}</span> за {ov.lifted.n} {plural(ov.lifted.n, "тренировку", "тренировки", "тренировок")}, где они записаны у всех подходов.
+                      </div>}
+
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>ЭТА НЕДЕЛЯ К ПРОШЛОЙ</div>
                       <div style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "16px 16px", marginBottom: 16 }}>
                         <div style={{ display: "flex", alignItems: "flex-end", gap: 12, marginBottom: 14 }}>
                           <div style={{ flex: 1 }}>
                             <div style={{ fontSize: 22, fontWeight: 700, color: "var(--tx-fff)", lineHeight: 1.2 }}>
-                              {Math.round(ov.curWeek.volume)} <span style={{ fontSize: 13, color: "var(--tx-888)" }}>кг</span>
+                              {big[0]} <span style={{ fontSize: 13, color: "var(--tx-888)" }}>{big[1]}</span>
                             </div>
                             <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 4 }}>
-                              к этому дню прошлой недели было {Math.round(ov.prevWeek.volume)} кг
+                              {wv.byTons ? "поднято" : "сумма весов без повторов"}, к этому дню прошлой недели было {kgText(wv.prev)}
                             </div>
                           </div>
-                          {ov.curWeek.workouts > 0 && !Math.round(ov.deltaVolume) && <div style={{ fontSize: 13, color: "var(--tx-999)" }}>столько же</div>}
-                          {ov.curWeek.workouts > 0 && !!Math.round(ov.deltaVolume) && <div style={{ textAlign: "right" }}>
-                            <div style={{ fontSize: 18, fontWeight: 700, color: ov.deltaVolume > 0 ? "var(--tx-00d4aa)" : ov.deltaVolume < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)" }}>
-                              {ov.deltaVolume > 0 ? "+" : ""}{Math.round(ov.deltaVolume)}
+                          {ov.curWeek.workouts > 0 && !Math.round(wv.delta) && <div style={{ fontSize: 13, color: "var(--tx-999)" }}>столько же</div>}
+                          {ov.curWeek.workouts > 0 && !!Math.round(wv.delta) && <div style={{ textAlign: "right" }}>
+                            <div style={{ fontSize: 18, fontWeight: 700, color: wv.delta > 0 ? "var(--tx-00d4aa)" : wv.delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)" }}>
+                              {wv.delta > 0 ? "+" : ""}{wv.byTons ? rxTonText(wv.delta) : Math.round(wv.delta)}
                             </div>
-                            {ov.pctVolume !== null && (
-                              <div style={{ fontSize: 11, color: ov.pctVolume > 0 ? "var(--tx-00d4aa)" : ov.pctVolume < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)", marginTop: 2 }}>
-                                {ov.pctVolume > 0 ? "+" : ""}{ov.pctVolume}%
+                            {wv.pct !== null && (
+                              <div style={{ fontSize: 11, color: wv.pct > 0 ? "var(--tx-00d4aa)" : wv.pct < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)", marginTop: 2 }}>
+                                {wv.pct > 0 ? "+" : ""}{wv.pct}%
                               </div>
                             )}
                           </div>}
@@ -4101,31 +4113,33 @@ export default function App() {
                           </span>
                           <span>подходов: <span style={{ color: "var(--tx-aaa)" }}>{ov.curWeek.sets}</span></span>
                         </div>
-                        {ov.todayOpen > 0 && <div style={{ fontSize: 12, color: "var(--tx-888)", marginTop: 8 }}>Сегодня ещё {Math.round(ov.todayOpen)} кг - войдут в сравнение, когда сохранишь тренировку</div>}
+                        {!wv.byTons && ov.curWeek.tons > 0 && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", marginTop: 8 }}>С повторами поднято <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{rxTonText(ov.curWeek.tons)}</span>. Сравнение перейдёт на это число, когда повторы будут за обе недели.</div>}
+                        {ov.todayOpen.volume > 0 && <div style={{ fontSize: 12, color: "var(--tx-888)", marginTop: 8 }}>{todayKg > 0 ? "Сегодня ещё " + kgText(todayKg) + " - войдут" : "Сегодняшние подходы войдут"} в сравнение, когда сохранишь тренировку</div>}
                       </div>
 
                       {ov.weeks.length > 1 && (
                         <>
-                          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>ОБЪЁМ ПО НЕДЕЛЯМ</div>
+                          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>{bars.byTons ? "ПОДНЯТО ПО НЕДЕЛЯМ" : "СУММА ВЕСОВ ПО НЕДЕЛЯМ"}</div>
                           <div style={{ display: "flex", gap: 4, alignItems: "flex-end", height: 90, background: "var(--bg-0a0a0c)", borderRadius: 10, padding: "12px 10px", border: "1px solid var(--bd-161620)", marginBottom: 6 }}>
-                            {ov.weeks.slice(0, 8).reverse().map((wk, wi, arr) => {
-                              const h = Math.max(4, Math.round((wk.volume / maxWeekVol) * 58));
+                            {bars.list.slice().reverse().map((wk, wi, arr) => {
+                              const h = Math.max(4, Math.round(((wk.v || 0) / maxWeekVol) * 58));
                               const isLast = wi === arr.length - 1;
                               return (
                                 <div key={wi} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, minWidth: 0 }}>
-                                  <div style={{ fontSize: 11, color: isLast ? ink(w.color) : "var(--tx-888)" }}>{Math.round(wk.volume / 1000 * 10) / 10}т</div>
+                                  <div style={{ fontSize: 11, color: isLast ? ink(w.color) : "var(--tx-888)" }}>{wk.v === null ? "?" : String(Math.round(wk.v / 1000 * 10) / 10).replace(".", ",") + "т"}</div>
                                   <div style={{ width: "100%", height: h, borderRadius: 3, background: isLast ? w.color : "var(--bg-2a2a3a)" }} />
                                 </div>
                               );
                             })}
                           </div>
-                          <div style={{ display: "flex", gap: 4, marginBottom: 24 }}>
+                          <div style={{ display: "flex", gap: 4, marginBottom: bars.list.some(b => b.v === null) ? 8 : 24 }}>
                             {ov.weeks.slice(0, 8).reverse().map((wk, wi) => (
                               <div key={wi} style={{ flex: 1, fontSize: 11, color: "var(--tx-888)", textAlign: "center", minWidth: 0, overflow: "hidden" }}>
                                 {dayMonth(wk.week)}
                               </div>
                             ))}
                           </div>
+                          {bars.list.some(b => b.v === null) && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", marginBottom: 24 }}>? - повторы записаны не у всех подходов недели</div>}
                         </>
                       )}
 

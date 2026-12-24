@@ -125,6 +125,67 @@ function rxTip(data, day, exId, planStr, today, res) {
   return rxAdvice(rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null)), planStr);
 }
 
+// ---- Поднятый вес: вес x повторы ----
+// Считается, только когда повторы известны у ВСЕХ подходов с весом: иначе число было бы меньше настоящего, а выглядело
+// бы как факт. Упражнения на время в счёт не идут. Сумма весов без повторов - другое число, вместе их не складывают
+// и не сравнивают (rxWeekView, rxWeekBars).
+
+// "кг/шт" - вес одной гантели, работают две. Одна гантель на обе руки (гоблет, пуловер) не удваивается
+function rxHands(name, mode) {
+  const s = String(name || "");
+  return /гантел/i.test(s) && !/с гантел(ей|ью)/i.test(s) && (mode || "single") === "single" ? 2 : 1;
+}
+// Подходы одного упражнения [{ w, r }], только сделанные: { kg, n - с повторами, of - всего с весом }
+function rxExTons(name, planStr, sets, mode) {
+  const out = { kg: 0, n: 0, of: 0 };
+  if (planStr && !rxPlan(planStr)) return out;
+  sets.forEach(function (s) {
+    const w = parseFloat(String(s.w).replace(",", ".")) || 0;
+    if (!(w > 0)) return;
+    out.of++;
+    if (rxValid(s.r)) { out.n++; out.kg += w * s.r * rxHands(name, mode); }
+  });
+  return out;
+}
+// Запись журнала целиком
+function rxTonsOf(entry) {
+  const out = { kg: 0, n: 0, of: 0 };
+  ((entry && entry.detail) || []).forEach(function (d) {
+    if (!d) return;
+    const x = rxExTons(d.name, d.reps, (d.sets || []).filter(function (s) { return s && s.done; }), entry.dbMode);
+    out.kg += x.kg; out.n += x.n; out.of += x.of;
+  });
+  return out;
+}
+// Поднято за тренировку, кг; null - повторы известны не у всех подходов
+function rxTonnage(entry) {
+  const x = rxTonsOf(entry);
+  return x.of > 0 && x.n === x.of ? Math.round(x.kg) : null;
+}
+// Поднято за всё время: сколько и за сколько тренировок (только те, где число известно)
+function rxTonsAll(entries) {
+  const out = { kg: 0, n: 0 };
+  entries.forEach(function (e) { const t = rxTonnage(e); if (t !== null) { out.kg += t; out.n++; } });
+  return out;
+}
+// "950 кг", "8,4 т"
+function rxTonText(kg) {
+  const v = Math.round(kg);
+  return Math.abs(v) < 1000 ? v + " кг" : String(Math.round(v / 100) / 10).replace(".", ",") + " т";
+}
+// Две недели (weekToDate): по поднятому весу, если он известен у обеих, иначе по сумме весов
+function rxWeekView(cur, prev) {
+  const known = function (w) { return typeof w.tons === "number"; };
+  const byTons = known(cur) && known(prev) && cur.tons + prev.tons > 0;
+  const a = byTons ? cur.tons : cur.volume, b = byTons ? prev.tons : prev.volume;
+  return { byTons: byTons, cur: a, prev: b, delta: a - b, pct: cur.workouts > 0 && b > 0 ? Math.round((a - b) / b * 100) : null };
+}
+// Столбики по неделям: поднятый вес, как только он известен хотя бы у двух недель; у остальных тогда null ("?")
+function rxWeekBars(weeks) {
+  const byTons = weeks.filter(function (w) { return w.tons > 0; }).length >= 2;
+  return { byTons: byTons, list: weeks.map(function (w) { return { week: w.week, v: !byTons ? w.volume : typeof w.tons === "number" ? w.tons : null }; }) };
+}
+
 // ---- Интерфейс ----
 // Основная версия; в бете вид свой - RxAsk и RxSheet в src/beta/reps.jsx.
 // Ряд чисел в панели отдыха: сколько повторов было в только что отмеченном подходе

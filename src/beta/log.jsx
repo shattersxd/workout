@@ -1,28 +1,10 @@
 // ==== ЖУРНАЛ (тестовая версия) ====
 // Список тренировок по месяцам и календарь (UxCalendar, ux.jsx). Отличия от основной версии: строка вместо карточки,
 // пометка только у незаконченных, "Удалить" - внутри открытой записи (раньше кнопка была на каждой карточке),
-// поднятый вес - только когда известны повторы всех подходов (сумма весов без повторов ничего не значит).
+// поднятый вес - только когда известны повторы всех подходов (сумма весов без повторов ничего не значит; rxTonnage - src/features/reps.jsx).
 // Тексты без "ты" и "вы". Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже).
 
 const NX_LOG_PAGE = 20;
-
-// Поднято за тренировку, кг: вес x повторы. null - если хоть у одного сделанного подхода повторы неизвестны.
-// "кг/шт" у гантелей - вес одной, поэтому считаем пару.
-function nxTonnage(entry) {
-  let sum = 0, any = false, ok = true;
-  (entry.detail || []).forEach(function (d) {
-    const two = /гантел/i.test(d.name || "") && (entry.dbMode || "single") === "single" ? 2 : 1;
-    (d.sets || []).forEach(function (s) {
-      if (!s || !s.done) return;
-      const w = parseFloat(String(s.w).replace(",", ".")) || 0;
-      if (!(w > 0)) return;
-      if (!rxValid(s.r)) { ok = false; return; }
-      sum += w * s.r * two; any = true;
-    });
-  });
-  return ok && any ? Math.round(sum) : null;
-}
-function nxTons(kg) { return kg < 1000 ? kg + " кг" : nxNum(Math.round(kg / 100) / 10) + " т"; }
 
 // Подходы упражнения строкой. Один вес: "105 кг: 6, 6, 4", без повторов "4 x 105 кг"; разные: "60 x 10, 62,5 x 8 кг"
 function nxSetsLine(sets, unit) {
@@ -123,7 +105,7 @@ function NxEntry(props) {
   const color = x.colorOf(e.workout);
   const mark = nxEntryMark(e, x.resuming);
   const mine = mark === "Дополняется";
-  const kg = props.open ? nxTonnage(e) : null;
+  const kg = props.open ? rxTonnage(e) : null;
   const hits = props.needle ? detail.filter(d => exMatches(d, props.needle)) : [];
   return (
     <div id={"jr-" + e.ts} className="nx-group" style={{ scrollMarginBottom: 90 }}>
@@ -149,7 +131,7 @@ function NxEntry(props) {
               </button>
             );
           })}
-          {kg !== null && <div className="nx-s" style={{ padding: "6px 0 2px" }}>Поднято за тренировку {nxTons(kg)}</div>}
+          {kg !== null && <div className="nx-s" style={{ padding: "6px 0 2px" }}>Поднято за тренировку {rxTonText(kg)}</div>}
           <div style={{ display: "flex", gap: 20, marginTop: 4 }}>
             {mine && <button className="nx-link" style={{ color: "var(--nx-t1)" }} onClick={() => x.startDay(e.workout)}>Продолжить</button>}
             {mine && <button className="nx-link" onClick={x.cancelResume}>Отменить правку</button>}

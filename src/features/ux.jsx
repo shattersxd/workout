@@ -183,9 +183,9 @@ function uxSummary(entry, history, schedule) {
     hasPrev: !!prev, delta: delta, records: records,
     weekCount: weekOthers + 1,
     planned: (schedule || []).filter(Boolean).length,
-    // поднято с учётом повторов (nxTonnage, log.jsx); null - повторы записаны не у всех подходов
-    tons: typeof nxTonnage === "function" ? nxTonnage(entry) : null,
-    prevTons: prev && typeof nxTonnage === "function" ? nxTonnage(prev) : null,
+    // поднято с учётом повторов (rxTonnage, reps.jsx); null - повторы записаны не у всех подходов
+    tons: typeof rxTonnage === "function" ? rxTonnage(entry) : null,
+    prevTons: prev && typeof rxTonnage === "function" ? rxTonnage(prev) : null,
     prevSets: prev ? uxSetsOf(prev) : 0, prevDate: prev ? prev.date : "",
   };
 }
@@ -350,7 +350,7 @@ function UxSummary(props) {
   if (!s) return null;
   const col = props.color || "#f7a844";
   const ink = props.ink || function (c) { return c; };
-  const tons = s.tons === null ? null : nxTons(s.tons).split(" ");
+  const tons = s.tons === null ? null : rxTonText(s.tons).split(" ");
   const dur = s.dur ? uxDurParts(s.dur) : null;
   const tiles = [
     { label: "Время", value: dur ? dur.value : "-", unit: dur ? dur.unit : "" },
@@ -460,11 +460,11 @@ function UxDaySheet(props) {
         <div style={{ fontSize: 18, fontWeight: 800, color: "var(--tx-fff)", marginBottom: 16 }}>{title}</div>
         {cell.items.map((e, i) => {
           const c = props.colorOf(e.workout);
-          const kg = typeof nxTonnage === "function" ? nxTonnage(e) : null;
+          const kg = typeof rxTonnage === "function" ? rxTonnage(e) : null;
           const n = uxSetsOf(e) || e.done || 0;
           const bits = [n + " " + plural(n, "подход", "подхода", "подходов")];
           if (e.dur) bits.push(uxDur(e.dur));
-          if (kg !== null) bits.push("поднято " + nxTons(kg));
+          if (kg !== null) bits.push("поднято " + rxTonText(kg));
           return (
             <div key={e.ts} className="app-anim ux-pop" style={{ "--d": (0.05 + i * 0.07) + "s", background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderLeft: `3px solid ${c}`, borderRadius: 14, padding: "14px 14px 12px", marginBottom: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>

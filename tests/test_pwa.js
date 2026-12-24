@@ -2299,7 +2299,7 @@ test('Overall progress aggregates every workout, not a subset', () => {
   assert(fn.includes('collectExerciseData()'), 'must aggregate from the merged source');
   assert(fn.includes('totalVolume') && fn.includes('totalSets') && fn.includes('totalWorkouts'), 'must expose all-time totals');
   assert(fn.includes('curWeek') && fn.includes('prevWeek'), 'must expose current and previous week');
-  assert(fn.includes('cur.workouts > 0 && prev.volume > 0 ?'), 'percent change must guard division by zero and an empty week');
+  assert(fn.includes('view: rxWeekView(cur, prev)') && fs.readFileSync(path.join(ROOT, 'src', 'features', 'reps.jsx'), 'utf8').includes('cur.workouts > 0 && b > 0 ?'), 'percent change must guard division by zero and an empty week');
   info('All-time totals plus week-over-week');
 });
 
@@ -2330,7 +2330,7 @@ test('Progression view surfaces overall and weekly blocks', () => {
   const jStart = src.indexOf('{activeTab === "journal"');
   const jEnd   = src.indexOf('{activeTab === "progress"');
   const j = src.slice(jStart, jEnd);
-  ['ЗА ВСЁ ВРЕМЯ', 'ЭТА НЕДЕЛЯ К ПРОШЛОЙ', 'ОБЪЁМ ПО НЕДЕЛЯМ', 'К ПРОШЛОЙ НЕДЕЛЕ'].forEach(t => {
+  ['ЗА ВСЁ ВРЕМЯ', 'ЭТА НЕДЕЛЯ К ПРОШЛОЙ', 'ПОДНЯТО ПО НЕДЕЛЯМ', 'СУММА ВЕСОВ ПО НЕДЕЛЯМ', 'К ПРОШЛОЙ НЕДЕЛЕ'].forEach(t => {
     assert(j.includes(t), `block "${t}" missing from progression view`);
   });
   info('All-time, week comparison, weekly chart and per-exercise week delta');
@@ -5246,12 +5246,12 @@ test('Seams: records, summary and calendar are on both pages, the sound only in 
   assert(betaFiles.includes('sound.jsx') && !betaFiles.includes('ux.jsx') && fs.existsSync(path.join(ROOT, 'src', 'features', 'ux.jsx')), 'ux.jsx is shared, sound.jsx is a beta module');
   ['uxAudioUnlock', 'uxPlay'].forEach(n => uxFile.split('\n').filter(l => new RegExp('\\b' + n + '\\(').test(l)).forEach(l => assert(l.includes('typeof ' + n), n + ' is called without a guard in the shared module')));
   // функции nx* есть только в бете: в общем модуле каждая под typeof
-  codeLines(uxFile).filter(l => /\bnx[A-Z]\w*\(/.test(l) && !/nxTons\(/.test(l)).forEach(l => assert(/typeof nx[A-Z]/.test(l), 'beta-only function without a guard: ' + l.trim().slice(0, 90)));
+  codeLines(uxFile).filter(l => /\bnx[A-Z]\w*\(/.test(l)).forEach(l => assert(/typeof nx[A-Z]/.test(l), 'beta-only function without a guard: ' + l.trim().slice(0, 90)));
   const prod = new Function('APP_VARIANT', 'todayKey', uxFile.slice(0, uxMark) + '; return { uxOnSetDone, uxSummary };')('prod', () => '2026-12-24');
   const data = { history: { push: [{ date: '2026-12-21', workout: 'push', ts: 1, detail: [{ id: 'bench', name: 'Жим', sets: [{ w: '60', done: true }] }] }] } };
   let pop = null; prod.uxOnSetDone({ data, setData: f => f(data), sessionKey: 'k', activeDay: 'push', session: {}, exId: 'bench', setIdx: 0, weight: '65', name: 'Жим', unit: 'кг', show: p => { pop = p; } });
   assert(pop && pop.weight === 65 && pop.gain === 5, 'the record works without the sound module');
-  assert(prod.uxSummary({ date: '2026-12-24', ts: 2, workout: 'push', detail: data.history.push[0].detail }, data.history, []).tons === null, 'no reps in the main version: tonnage is not invented');
+  assert(prod.uxSummary({ date: '2026-12-24', ts: 2, workout: 'push', detail: data.history.push[0].detail }, data.history, []).tons === null, 'without the module there is no number');
   assert(src.includes('if (!summaryShown) showToast(isUpdate ? "Тренировка обновлена!" : "Тренировка сохранена!");'), 'without the module the old toast is shown');
   assert(src.includes('"swaps", "started"]'), 'start times of abandoned workouts are pruned with the other dated keys');
   assert(/const achNow = achQueue\.length && !summary \?/.test(src), 'an achievement celebration waits while the summary is open');
@@ -5327,7 +5327,7 @@ test('Texts: Russian, no addressing in either form, no characters that break Bab
 
 test('Summary screen: shows time, volume, sets, exercises, comparison, records and week; closes by button and by tap outside', () => {
   ['Время', 'Поднято', 'Рекордов', 'Подходов', 'Упражнений', 'Рекорды: ', 'Тренировка сохранена', 'Тренировка обновлена', 'Готово', 'Новый рекорд', 'uxTitle(s.name)'].forEach(t => assert(uxUi.includes(t), t + ' is on screen'));
-  assert(uxUi.includes('nxTons(s.tons)') && !uxUi.includes('formatVolume('), 'lifted weight (with reps) uses the same rule as the journal; the sum of weights without reps is not shown');
+  assert(uxUi.includes('rxTonText(s.tons)') && !uxUi.includes('formatVolume('), 'lifted weight (with reps) uses the same rule as the journal; the sum of weights without reps is not shown');
   assert(/onClick=\{props\.onClose\}\s*style=\{\{ position: "fixed"/.test(uxUi) && uxUi.includes('onClick={e => e.stopPropagation()}'), 'the dimmed area closes the summary, the sheet itself does not');
   assert(uxUi.includes('s.records.slice(0, UX_RECORDS_SHOWN)') && uxUi.includes('и ещё {s.records.length - shown.length}'), 'long lists of records are shortened');
   const ux = loadUx(), c = o => { const r = ux.uxCompare(Object.assign({ hasPrev: true, tons: null, prevTons: null, sets: 28, prevSets: 28 }, o)); return r.text + (r.up ? ' +' : ''); };
@@ -6511,7 +6511,7 @@ const rxMark = rxFile.indexOf('// ---- Интерфейс ----');
 const rxPure = rxFile.slice(0, rxMark), rpUi = rxFile.slice(rxMark);   // rpUi - вид основной версии
 const rxBeta = betaRead('reps.jsx'), rxUi = rxBeta.slice(rxBeta.indexOf('// ---- Интерфейс ----'));
 function loadRx() {
-  const names = 'RX_MAX, RX_ASK_H, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
+  const names = 'RX_MAX, RX_ASK_H, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
   const lv = loadLv();
   return new Function('lvFind', 'lvKeyOf', pwSrc + rxPure + '; return { ' + names + ' };')(lv.lvFind, lv.lvKeyOf);
 }
@@ -6633,6 +6633,7 @@ test('Reps seams: guarded by typeof, both versions record reps, each has its own
     for (const m of l.matchAll(/\b(rx[A-Z]\w*|Rx[A-Z]\w*|RX_[A-Z]\w*)\b/g)) {
       const name = m[1];
       if (['rxAsk', 'rxPick', 'rxLift'].includes(name)) continue;   // переменные основного кода
+      if (new RegExp('^(function|const) ' + name + '\\b', 'm').test(rxFile)) { used[name] = (used[name] || 0) + 1; continue; }   // общий модуль: есть в обеих версиях
       if (new RegExp('typeof ' + name + '\\b').test(l)) { used[name] = (used[name] || 0) + 1; continue; }
       const near = lines.slice(Math.max(0, i - 3), i + 1).join('\n');
       const guarded = new RegExp('typeof ' + name + ' ===').test(near)
@@ -6688,6 +6689,24 @@ test('Reps visuals: one tap during the rest, 44pt cells, the chip fills the set 
   const hits = texts.filter(t => /(?<![А-Яа-яЁё])(Вы|вы|Вам|вам|Ваш|ваш|ты|Ты|тебе|твой|твоя)(?![А-Яа-яЁё])/.test(t) || /(?<![А-Яа-яЁё])(Выбери|Выберите|Нажми|Нажмите|Сделай|Сделайте|Впиши|Впишите|Запиши|Запишите)(?![А-Яа-яЁё])/.test(t));
   assert(texts.length >= 8 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
   info(buttons.length + ' buttons 44pt+, ' + texts.length + ' texts');
+});
+
+test('Lifted weight: weight x reps, only when every weighted set has reps; timed sets and one dumbbell', () => {
+  const rx = loadRx();
+  const d = (name, sets, reps) => ({ id: name, name: name, reps: reps, sets: sets.map(x => { const o = { w: String(x[0]), done: x[2] !== false }; if (x[1]) o.r = x[1]; return o; }) });
+  const t = (detail, mode) => rx.rxTonnage(rxFreeze({ detail: detail, dbMode: mode }));
+  assert(t([d('Жим штанги', [[100, 5], [102.5, 4], [100, 5, false]], '4-6')]) === 910, 'only done sets count');
+  assert(t([d('Жим гантелей', [[30, 10]], '8-10')]) === 600 && t([d('Жим гантелей', [[60, 10]], '8-10')], 'total') === 600, 'a pair of dumbbells either way');
+  assert(t([d('Гоблет присед с гантелей', [[30, 10]], '8-10')]) === 300 && t([d('Выпады с гантелями', [[20, 10]], '10')]) === 400, 'one dumbbell in both hands is not doubled');
+  assert(t([d('Жим штанги', [[100, 5], [100]], '4-6')]) === null && t([]) === null && rx.rxTonnage(null) === null, 'unknown reps - no number');
+  assert(t([d('Жим штанги', [[100, 5]], '4-6'), d('Планка с весом', [[10], [10]], '30-45 сек'), d('Подтягивания', [['', 8]], '8-10')]) === 500, 'timed sets and sets without a weight do not block the number');
+  assert(t([d('Планка с весом', [[10]], '30 сек')]) === null, 'nothing to count - no zero');
+  const part = rx.rxTonsOf({ detail: [d('Жим штанги', [[100, 5], [100], [90, 8]], '4-6')] });
+  assert(part.n === 2 && part.of === 3, 'how many sets have reps: ' + JSON.stringify(part));
+  const all = rx.rxTonsAll([{ detail: [d('Жим', [[100, 5]])] }, { detail: [d('Жим', [[100]])] }, {}, { detail: [d('Жим', [[50, 10]])] }]);
+  assert(all.kg === 1000 && all.n === 2, 'all time: only known workouts, and how many');
+  assert(rx.rxTonText(999.4) === '999 кг' && rx.rxTonText(8440) === '8,4 т' && rx.rxTonText(-1250) === '-1,2 т' && rx.rxTonText(12000) === '12 т' && rx.rxTonText(0) === '0 кг', 'kg, then tonnes');
+  info('100x5 + 102.5x4 = 910');
 });
 
 test('Journal and trash: a custom workout keeps its own colour; a deleted one is readable grey', () => {
@@ -6823,10 +6842,10 @@ test('Journal: sets in one line, lifted weight only when all reps are known, mon
   assert(l([[105, 6], [105, 6], [105, 4]]) === '105 кг: 6, 6, 4' && l([[105], [105]]) === '2 x 105 кг', 'one weight');
   assert(l([[60, 10], [62.5, 8]]) === '60 x 10, 62,5 x 8 кг' && l([[60, 10], [60]]) === '60 x 10, 60 кг', 'different weights or partly known reps');
   assert(l([[60, 10, false]]) === '' && nx.nxSetsLine(undefined, 'кг') === '', 'nothing done - empty');
-  assert(nx.nxTonnage(nxRec('2026-12-21', 'push', { bench: { sets: [[100, 5], [100, 5]] } })) === 1000, 'weight x reps');
-  assert(nx.nxTonnage(nxRec('2026-12-21', 'push', { a: { name: 'Жим гантелей', sets: [[30, 10]] } }, { dbMode: 'single' })) === 600 && nx.nxTonnage(nxRec('2026-12-21', 'push', { a: { name: 'Жим гантелей', sets: [[60, 10]] } }, { dbMode: 'total' })) === 600, 'a pair of dumbbells either way');
-  assert(nx.nxTonnage(nxRec('2026-12-21', 'push', { bench: { sets: [[100, 5], [100]] } })) === null && nx.nxTonnage({}) === null, 'unknown reps - no number instead of a wrong one');
-  assert(nx.nxTons(950) === '950 кг' && nx.nxTons(10620) === '10,6 т', 'kg and tonnes');
+  assert(loadRx().rxTonnage(nxRec('2026-12-21', 'push', { bench: { sets: [[100, 5], [100, 5]] } })) === 1000, 'weight x reps');
+  assert(loadRx().rxTonnage(nxRec('2026-12-21', 'push', { a: { name: 'Жим гантелей', sets: [[30, 10]] } }, { dbMode: 'single' })) === 600 && loadRx().rxTonnage(nxRec('2026-12-21', 'push', { a: { name: 'Жим гантелей', sets: [[60, 10]] } }, { dbMode: 'total' })) === 600, 'a pair of dumbbells either way');
+  assert(loadRx().rxTonnage(nxRec('2026-12-21', 'push', { bench: { sets: [[100, 5], [100]] } })) === null && loadRx().rxTonnage({}) === null, 'unknown reps - no number instead of a wrong one');
+  assert(loadRx().rxTonText(950) === '950 кг' && loadRx().rxTonText(10620) === '10,6 т', 'kg and tonnes');
   const g = nx.nxByMonth([{ date: '2026-12-21' }, { date: '2026-12-01' }, { date: '2026-11-30' }, { date: '2025-12-30' }], '2026-12-23');
   assert(g.map(x => x.title + ':' + x.items.length).join('|') === 'Декабрь:2|Ноябрь:1|Декабрь 2025:1', g.map(x => x.title).join());
   assert(nx.nxEntryMark({ src: 'manual', done: 5, total: 20 }) === '' && nx.nxEntryMark({ src: 'auto', done: 5, total: 20 }) === 'Не закончена' && nx.nxEntryMark({ src: 'auto', done: 20, total: 20 }) === '' && nx.nxEntryMark({ ts: 7 }, { ts: 7 }) === 'Дополняется', 'a manual save is always finished');
@@ -7155,6 +7174,30 @@ test('Week comparison: the previous week is taken up to the same weekday', () =>
   const fn = src.slice(src.indexOf('function getOverallProgress'), src.indexOf('function getExerciseWeekDelta'));
   assert(fn.includes('weekToDate(recs, today, ') && !fn.includes('weeks[1]') && src.includes('к этому дню прошлой недели было'), 'the screen uses it and says what is compared');
   info('Wed 205 vs 190, not vs 490');
+});
+
+test('Lifted weight on the progress screen: weeks are never compared in different units', () => {
+  const rx = loadRx(), m = loadRun();
+  const w = (tons, volume, workouts) => ({ tons: tons, volume: volume, workouts: workouts === undefined ? 2 : workouts, sets: 10 });
+  let v = rx.rxWeekView(w(12000, 900), w(10000, 1000));
+  assert(v.byTons && v.cur === 12000 && v.delta === 2000 && v.pct === 20, 'both known: ' + JSON.stringify(v));
+  v = rx.rxWeekView(w(12000, 900), w(null, 1000));
+  assert(!v.byTons && v.cur === 900 && v.delta === -100 && v.pct === -10, 'one unknown: both by the sum of weights: ' + JSON.stringify(v));
+  v = rx.rxWeekView(w(0, 0, 0), w(0, 0, 0));
+  assert(!v.byTons && v.pct === null && rx.rxWeekView(w(0, 0, 0), w(10000, 1000)).pct === null, 'an empty week is not minus 100%');
+  const bars = a => rx.rxWeekBars(a.map((x, i) => ({ week: 'w' + i, tons: x[0], volume: x[1] })));
+  let b = bars([[9000, 700], [null, 800], [8000, 600]]);
+  assert(b.byTons && b.list.map(x => x.v).join() === '9000,,8000' && b.list[1].v === null, 'two known weeks: the unknown one is "?"');
+  b = bars([[9000, 700], [null, 800]]);
+  assert(!b.byTons && b.list.map(x => x.v).join() === '700,800', 'one known week: the old chart stays');
+  const rec = (date, tons) => ({ date: date, volume: 10, sets: 1, tons: tons });
+  const wk = m.weekToDate([rec('2026-12-21', 500), rec('2026-12-23', 700), rec('2026-12-14', 400), rec('2026-12-15', null)], '2026-12-23', true);
+  assert(wk.cur.tons === 1200 && wk.prev.tons === null, 'one exercise without reps makes the week unknown: ' + JSON.stringify(wk));
+  const collect = src.slice(src.indexOf('function collectExerciseData'), src.indexOf('function getExerciseProgression'));
+  assert(collect.includes('rec.tons = lifted.n === lifted.of ? lifted.kg : null;') && collect.includes('d.reps, entry.dbMode)') && collect.includes('data.dbMode)'), 'the plan and the dumbbell mode of the entry are used');
+  ['"  |  поднято " + rxTonText(lifted)', '"  |  сумма весов " + Math.round(totalVol)', 'поэтому поднятый вес не посчитан', '? - повторы записаны не у всех подходов недели', 'сумма весов без повторов, как в ачивках'].forEach(t => assert(src.includes(t), 'screen lacks: ' + t));
+  assert(!/nxTonnage|nxTons\b/.test(src + rxFile + uxFile + betaRead('log.jsx')), 'one rule for both versions');
+  info('unknown stays unknown');
 });
 
 test('Timed exercises: no "повт." after seconds, a set can be marked without weight and is shown as done', () => {
