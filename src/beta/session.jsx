@@ -184,7 +184,7 @@ function NxSets(props) {
   }, [panel]);
   const res = kpRes(data, x.sessionKey), today = todayKey();
   // при правке старой записи "было" - то, что было ДО неё
-  const past = rxPast(((data.history || {})[x.activeDay] || []).filter(e => !res || e.date < res.date), ex.id, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, ex.id, today, null));
+  const past = rxPastOf(data, x.activeDay, ex.id, today, res);
   // Советы стоят до первой отметки: исчезни они от первого нажатия на "+", подходы под пальцем уехали бы вверх
   const fresh = it.sets.every(s => !s.done) && it.sets.some(s => !s.weight);
   const tip = fresh ? rxAdvice(past, ex.reps) : null;
@@ -193,6 +193,7 @@ function NxSets(props) {
   let next = -1;
   it.sets.forEach((s, i) => { if (next < 0 && !s.done) next = i; });
   const act = sel !== null && it.sets[sel] && !it.sets[sel].done ? sel : next;
+  const aim = act < 0 ? null : rxAim(past, ex.name, ex.reps, it.sets, act, it.sets[act].weight || x.suggest(ex.id, act), rxE1Base(data, x.activeDay, ex, today, res));
   const how = wtOf(data, ex.id, ex.name);
   const step = (to, up) => { x.updateSet(ex.id, act, "weight", to); mvBump(root.current && root.current.querySelectorAll(".nx-set input")[act], up); };
   const work = next >= 0 ? it.sets[next].weight || x.suggest(ex.id, next) : "";
@@ -235,7 +236,8 @@ function NxSets(props) {
       })}
 
       {/* одно место на все подходы: после отметки кнопки остаются под пальцем и переходят к следующему */}
-      {plan && act >= 0 && <NxWeight how={how} no={act + 1} value={it.sets[act].weight || x.suggest(ex.id, act) || ""} unit={props.unit} onSet={step} />}
+      {aim && <RxGoal aim={aim} />}
+      {plan && act >= 0 && <NxWeight how={how} titled={!!aim} no={act + 1} value={it.sets[act].weight || x.suggest(ex.id, act) || ""} unit={props.unit} onSet={step} />}
 
       <div style={{ display: "flex", gap: 14, padding: "4px 14px 0" }}>
         <button className="nx-link" onClick={() => x.setExSets(it.id, it.n + 1)}><NxIcon name="plus" size={18} />Подход</button>
@@ -289,7 +291,7 @@ function NxWeight(props) {
   return (
     <div role="group" aria-label={"Вес подхода " + props.no} style={{ padding: "10px 14px 6px" }}>
       <div className="nx-xs" style={{ display: "flex", justifyContent: "space-between", gap: 10, minHeight: 18, marginBottom: 6 }}>
-        <span style={{ whiteSpace: "nowrap" }}>Подход {props.no}</span><span className="nx-cut nx-num">{side}</span>
+        <span style={{ whiteSpace: "nowrap" }}>{props.titled ? "Вес" : "Подход " + props.no}</span><span className="nx-cut nx-num">{side}</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <button className="nx-ic" style={{ background: "var(--nx-2)", color: "var(--nx-t1)", opacity: cur > 0 ? 1 : 0.4 }} disabled={!(cur > 0)} aria-label={"Подход " + props.no + ": убавить" + (less ? " до " + nxNum(less) : "")} onClick={() => props.onSet(less, false)}><NxIcon name="minus" /></button>

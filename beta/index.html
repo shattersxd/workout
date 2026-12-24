@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '744a57bc45b0';
+var APP_BUILD = '36ee7bd07e0d';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -3702,11 +3702,11 @@ function fxNext(items, last) {
   }
   return null;
 }
-// Две строки для панели отдыха. last - упражнение последнего подхода: оно же и дальше - номер и вес, другое - его название
+// Строки для панели отдыха: подход, вес и цель (rxAim, reps.jsx), если она известна. last - упражнение последнего подхода: оно же и дальше - номер и вес, другое - его название
 function prNextText(next, last, unit) {
   if (!next) return ["Всё сделано", ""];
   if (next.exId !== last) return ["Дальше", next.name];
-  return ["Подход " + next.set, next.weight ? next.weight + " " + unit : ""];
+  return ["Подход " + next.set, next.weight ? next.weight + " " + unit : ""].concat(next.goal ? ["цель " + next.goal] : []);
 }
 
 // ---- Разминочные подходы ----
@@ -3787,7 +3787,7 @@ function PrNext(props) {
     return (
       <div key="done" className="app-anim" style={{ flex: 1, minWidth: 0, animation: "menuFade 0.25s ease-out" }}>
         <div style={Object.assign({ fontSize: 14, fontWeight: 700, color: "var(--tx-00d4aa)" }, cut)}>Отдых окончен</div>
-        <div style={Object.assign({ fontSize: 13, color: "var(--tx-ccc)", marginTop: 2 }, cut)}>{other ? t[1] : t[0] + (t[1] ? ", " + t[1] : "")}</div>
+        <div style={Object.assign({ fontSize: 13, color: "var(--tx-ccc)", marginTop: 2 }, cut)}>{other ? t[1] : t.filter(Boolean).join(", ")}</div>
       </div>
     );
   }
@@ -3798,6 +3798,7 @@ function PrNext(props) {
       {t[1] && <div style={Object.assign({ marginTop: 1, fontWeight: 600, color: "var(--tx-fff)" }, other
         ? { fontSize: 12, lineHeight: 1.25, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }
         : Object.assign({ fontSize: 14 }, cut))}>{t[1]}</div>}
+      {t[2] && <div style={Object.assign({ fontSize: 12, lineHeight: "14px", color: "var(--tx-ccc)" }, cut)}>{t[2]}</div>}
     </div>
   );
 }
@@ -3926,10 +3927,11 @@ function rxAdvice(past, planStr) {
 }
 // То же для карточки основной версии: прошлый раз этой тренировки (day), иначе любой другой. res - запись, которую
 // сейчас дополняют: "прошлый раз" тогда то, что было ДО неё
-function rxTip(data, day, exId, planStr, today, res) {
+function rxPastOf(data, day, exId, today, res) {
   const own = ((data.history || {})[day] || []).filter(function (e) { return e && (!res || e.date < res.date); });
-  return rxAdvice(rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null)), planStr);
+  return rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null));
 }
+function rxTip(data, day, exId, planStr, today, res) { return rxAdvice(rxPastOf(data, day, exId, today, res), planStr); }
 
 // ---- Правка повторов в записи журнала ----
 // Забытые повторы вписываются в сохранённую запись; вес, отметки и состав не меняются, для них есть "Дополнить".
@@ -4078,6 +4080,82 @@ function rxE1Line(prog) {
   });
 }
 
+// Прежние оценки упражнения по записям entries: { prior - лучшая, from - дата первой, top - наибольший вес, blind - тренировки
+// с весом, но без оценки: [{ t, w }] }. Гантели в другом режиме (одна или пара) не сравниваются
+const RX_E1_MIN = 0.5;     // кг: меньший рост оценки - шум формулы
+function rxE1Past(entries, exId, name, mode) {
+  const out = { prior: 0, from: "", top: 0, blind: [] }, pair = /гантел/i.test(String(name || ""));
+  entries.forEach(function (e) {
+    if (pair && (e.dbMode || "single") !== (mode || "single")) return;
+    (e.detail || []).forEach(function (x) {
+      if (!x || x.id !== exId) return;
+      const sets = (x.sets || []).filter(function (s) { return s && s.done; }), b = rxBest(x.name, x.reps, sets);
+      let w = 0;
+      sets.forEach(function (s) { w = Math.max(w, parseFloat(String(s.w).replace(",", ".")) || 0); });
+      if (w > out.top) out.top = w;
+      if (b) {
+        if (b.e1 > out.prior) out.prior = b.e1;
+        if (!out.from || e.date < out.from) out.from = e.date;
+      } else if (w > 0) out.blind.push({ t: e.date, w: w });
+    });
+  });
+  return out;
+}
+// Тренировка с этим или большим весом, но без повторов, уже после начала их записи: там мог быть результат лучше
+function rxE1Blind(p, w) { return p.blind.some(function (x) { return x.t >= p.from && x.w >= w; }); }
+// На сколько подход now ({ e1, w }) лучше прежней оценки; 0 - не лучше или сравнение было бы нечестным
+function rxE1Gain(p, now) {
+  if (!now || !(p.prior > 0) || p.top >= now.e1 || rxE1Blind(p, now.w)) return 0;
+  const gain = Math.round((now.e1 - p.prior) * 10) / 10;
+  return gain >= RX_E1_MIN ? gain : 0;
+}
+
+// ---- Цель на подход ----
+// Сколько повторов нужно сейчас: на один больше прошлого раза, но не выше верха диапазона (дальше прибавляют вес);
+// вес стал больше - низ диапазона; сравнить не с чем - весь диапазон. was - тот же подход прошлого раза { w, r },
+// up - верх взят во всех подходах, а вес прежний: тогда ещё один повтор сверх диапазона
+function rxGoal(was, plan, w, up, name) {
+  const range = plan.lo === plan.hi ? String(plan.lo) : plan.lo + "-" + plan.hi;
+  if (!was || was.r === null) return range;
+  const old = parseFloat(String(was.w).replace(",", ".")) || 0, now = parseFloat(String(w).replace(",", ".")) || old;
+  if (now !== old && /с помощью|гравитрон/i.test(String(name || ""))) return range;   // там больше вес - легче
+  if (now > old) return String(plan.lo);
+  return String(was.r < plan.hi || (up && now === old) ? was.r + 1 : was.r);
+}
+// Прежние оценки для идущей тренировки; ответ помнится, пока журнал тот же объект (карточки спрашивают при каждом нажатии)
+let rxMemo = { history: null, found: {} };
+function rxE1Base(data, day, ex, today, res) {
+  const mode = data.dbMode || "single", key = [ex.id, ex.name, day, today, mode, res ? res.ts : ""].join("|");
+  if (rxMemo.history !== data.history) rxMemo = { history: data.history, found: {} };
+  if (!rxMemo.found[key]) {
+    const list = [];
+    Object.keys(data.history || {}).forEach(function (k) {
+      (data.history[k] || []).forEach(function (e) { if (e && (res ? e.date < res.date : e.date < today || (e.date === today && k !== day))) list.push(e); });
+    });
+    rxMemo.found[key] = rxE1Past(list, ex.id, ex.name, mode);
+  }
+  return rxMemo.found[key];
+}
+// Строка о расчётном максимуме для веса w: те же правила, что в итоге тренировки (uxE1Grown). null - оценок раньше не было
+function rxGrowText(base, name, planStr, sets, w) {
+  if (!(base.prior > 0) || rxOwnWeight(name)) return null;
+  const did = rxBest(name, planStr, sets.filter(function (s) { return s.done; }).map(function (s) { return { w: s.weight, r: s.reps }; }));
+  if (rxE1Gain(base, did) > 0) return "Расчётный максимум уже вырос";
+  const kg = parseFloat(String(w).replace(",", ".")) || 0;
+  if (!(kg > 0) || rxE1Blind(base, kg)) return "";
+  for (let r = 1; r <= RX_E1_MAX; r++) {
+    if (rxE1Gain(base, { e1: rxE1(kg, r), w: kg }) > 0) return "С " + r + (r === 1 ? " повтора" : " повторов") + " вырастет расчётный максимум";
+  }
+  return "Для роста максимума нужен вес больше";
+}
+// Всё для показа: { no, goal, was, grow } или null, если повторы прошлого раза неизвестны. i - подход, w - его вес
+function rxAim(past, name, planStr, sets, i, w, base) {
+  const plan = rxPlan(planStr);
+  if (!plan || i < 0 || !past || !past.sets.some(function (s) { return s.r !== null; })) return null;
+  const was = past.sets[i], adv = rxAdvice(past, planStr);
+  return { no: i + 1, goal: rxGoal(was, plan, w, !!(adv && adv.up), name), was: was ? was.w + (was.r !== null ? " x " + was.r : "") : "", grow: rxGrowText(base, name, planStr, sets, w) };
+}
+
 // ---- Интерфейс ----
 // Основная версия; в бете вид свой - RxAsk и RxSheet в src/beta/reps.jsx.
 // Ряд чисел в панели отдыха: сколько повторов было в только что отмеченном подходе
@@ -4099,6 +4177,20 @@ function RpAsk(props) {
         })}
         <button onClick={props.onMore} aria-label="Другое число повторов" style={Object.assign({}, cell, { background: "none", color: "var(--tx-999)" })}>...</button>
       </div>
+    </div>
+  );
+}
+
+// Цель следующего подхода в карточке. Высота постоянная: меняется текст, а кнопки под ним не сдвигаются
+function RpGoal(props) {
+  const a = props.aim;
+  return (
+    <div style={{ padding: "0 14px 10px" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, fontSize: 14, lineHeight: "20px", color: "var(--tx-ccc)", whiteSpace: "nowrap" }}>
+        <span key={a.no + "|" + a.goal} className="app-anim" style={{ animation: "menuFade 0.25s ease-out" }}>Подход {a.no}: цель <span style={{ fontWeight: 700, color: "var(--tx-fff)" }}>{a.goal}</span> повт.</span>
+        {a.was && <span style={{ fontSize: 12, color: "var(--tx-888)", overflow: "hidden", textOverflow: "ellipsis" }}>было {a.was}</span>}
+      </div>
+      {a.grow !== null && <div style={{ fontSize: 12, lineHeight: "18px", minHeight: 18, color: "var(--tx-888)" }}>{a.grow}</div>}
     </div>
   );
 }
@@ -4246,7 +4338,6 @@ function splAdd(day, afterId, newId, altIds) {
 
 const UX_DUR_MAX = 240;        // минут: дольше - тренировку забыли закончить, время не показываем
 const UX_RECORDS_SHOWN = 4;    // сколько рекордов перечислять в итоге
-const UX_E1_MIN = 0.5;         // кг: меньший рост оценки максимума - шум формулы
 
 // ---- Рекорды ----
 function uxFlat(history) {
@@ -4380,26 +4471,13 @@ function uxDur(min) {
 // весом, но без повторов; гантели записаны в другом режиме (одна или пара).
 function uxE1Grown(entry, before, records) {
   if (typeof rxBest !== "function") return [];
-  const out = [], doneOf = function (d) { return (d.sets || []).filter(function (s) { return s && s.done; }); };
+  const out = [];
   (entry.detail || []).forEach(function (d) {
     if (!d || records.some(function (r) { return r.id === d.id; })) return;
-    const now = rxBest(d.name, d.reps, doneOf(d));
+    const now = rxBest(d.name, d.reps, (d.sets || []).filter(function (s) { return s && s.done; }));
     if (!now) return;
-    let prior = 0, from = "";
-    const blind = [], same = before.filter(function (e) { return !/гантел/i.test(d.name) || (e.dbMode || "single") === (entry.dbMode || "single"); });
-    same.forEach(function (e) {
-      (e.detail || []).forEach(function (x) {
-        if (!x || x.id !== d.id) return;
-        const b = rxBest(x.name, x.reps, doneOf(x));
-        if (b) {
-          if (b.e1 > prior) prior = b.e1;
-          if (!from || e.date < from) from = e.date;
-        } else if (uxPriorBest([e], d.id) >= now.w) blind.push(e.date);
-      });
-    });
-    const gain = Math.round((now.e1 - prior) * 10) / 10;
-    if (!(prior > 0) || gain < UX_E1_MIN || uxPriorBest(same, d.id) >= now.e1 || blind.some(function (t) { return t >= from; })) return;
-    out.push({ id: d.id, name: d.name, e1: now.e1, prior: prior, gain: gain, from: now.w + " кг x " + now.r });
+    const past = rxE1Past(before, d.id, d.name, entry.dbMode), gain = rxE1Gain(past, now);
+    if (gain > 0) out.push({ id: d.id, name: d.name, e1: now.e1, prior: past.prior, gain: gain, from: now.w + " кг x " + now.r });
   });
   return out.sort(function (a, b) { return b.gain - a.gain; });
 }
@@ -6006,7 +6084,7 @@ function FxTimer(props) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="nx-num" style={{ fontSize: done ? 18 : 26, lineHeight: 1.1, fontWeight: 700 }}>{done ? "Отдых окончен" : Math.floor(timer.left / 60) + ":" + String(timer.left % 60).padStart(2, "0")}</div>
             <div className="nx-xs nx-cut" style={{ marginTop: 2, color: "var(--nx-t2)" }}>
-              {next ? "Далее подход " + next.set + (next.weight ? ", " + String(next.weight).replace(".", ",") + " " + (props.unitOf ? props.unitOf(next.name) : "кг") : "") : "Все подходы сделаны"}
+              {next ? (next.goal ? "Подход " : "Далее подход ") + next.set + (next.weight ? ", " + String(next.weight).replace(".", ",") + " " + (props.unitOf ? props.unitOf(next.name) : "кг") : "") + (next.goal ? ", цель " + next.goal : "") : "Все подходы сделаны"}
             </div>
           </div>
           {done ? (
@@ -7832,6 +7910,17 @@ function RxAsk(props) {
   );
 }
 
+// Цель подхода под таблицей (rxAim). Вторая строка держит место: кнопки веса ниже не прыгают
+function RxGoal(props) {
+  const a = props.aim;
+  return (
+    <div style={{ padding: "10px 16px 0" }}>
+      <div style={{ fontSize: 16, lineHeight: "22px" }}>Подход {a.no}: цель <span className="nx-num" style={{ fontWeight: 700 }}>{a.goal}</span> повт.</div>
+      {a.grow !== null && <div className="nx-xs" style={{ lineHeight: "18px", minHeight: 18 }}>{a.grow}</div>}
+    </div>
+  );
+}
+
 // Окно выбора: все числа; диапазон программы светлее остальных
 function RxSheet(props) {
   const p = props.pick;
@@ -8046,7 +8135,7 @@ function NxSets(props) {
   }, [panel]);
   const res = kpRes(data, x.sessionKey), today = todayKey();
   // при правке старой записи "было" - то, что было ДО неё
-  const past = rxPast(((data.history || {})[x.activeDay] || []).filter(e => !res || e.date < res.date), ex.id, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, ex.id, today, null));
+  const past = rxPastOf(data, x.activeDay, ex.id, today, res);
   // Советы стоят до первой отметки: исчезни они от первого нажатия на "+", подходы под пальцем уехали бы вверх
   const fresh = it.sets.every(s => !s.done) && it.sets.some(s => !s.weight);
   const tip = fresh ? rxAdvice(past, ex.reps) : null;
@@ -8055,6 +8144,7 @@ function NxSets(props) {
   let next = -1;
   it.sets.forEach((s, i) => { if (next < 0 && !s.done) next = i; });
   const act = sel !== null && it.sets[sel] && !it.sets[sel].done ? sel : next;
+  const aim = act < 0 ? null : rxAim(past, ex.name, ex.reps, it.sets, act, it.sets[act].weight || x.suggest(ex.id, act), rxE1Base(data, x.activeDay, ex, today, res));
   const how = wtOf(data, ex.id, ex.name);
   const step = (to, up) => { x.updateSet(ex.id, act, "weight", to); mvBump(root.current && root.current.querySelectorAll(".nx-set input")[act], up); };
   const work = next >= 0 ? it.sets[next].weight || x.suggest(ex.id, next) : "";
@@ -8097,7 +8187,8 @@ function NxSets(props) {
       })}
 
       {/* одно место на все подходы: после отметки кнопки остаются под пальцем и переходят к следующему */}
-      {plan && act >= 0 && <NxWeight how={how} no={act + 1} value={it.sets[act].weight || x.suggest(ex.id, act) || ""} unit={props.unit} onSet={step} />}
+      {aim && <RxGoal aim={aim} />}
+      {plan && act >= 0 && <NxWeight how={how} titled={!!aim} no={act + 1} value={it.sets[act].weight || x.suggest(ex.id, act) || ""} unit={props.unit} onSet={step} />}
 
       <div style={{ display: "flex", gap: 14, padding: "4px 14px 0" }}>
         <button className="nx-link" onClick={() => x.setExSets(it.id, it.n + 1)}><NxIcon name="plus" size={18} />Подход</button>
@@ -8151,7 +8242,7 @@ function NxWeight(props) {
   return (
     <div role="group" aria-label={"Вес подхода " + props.no} style={{ padding: "10px 14px 6px" }}>
       <div className="nx-xs" style={{ display: "flex", justifyContent: "space-between", gap: 10, minHeight: 18, marginBottom: 6 }}>
-        <span style={{ whiteSpace: "nowrap" }}>Подход {props.no}</span><span className="nx-cut nx-num">{side}</span>
+        <span style={{ whiteSpace: "nowrap" }}>{props.titled ? "Вес" : "Подход " + props.no}</span><span className="nx-cut nx-num">{side}</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <button className="nx-ic" style={{ background: "var(--nx-2)", color: "var(--nx-t1)", opacity: cur > 0 ? 1 : 0.4 }} disabled={!(cur > 0)} aria-label={"Подход " + props.no + ": убавить" + (less ? " до " + nxNum(less) : "")} onClick={() => props.onSet(less, false)}><NxIcon name="minus" /></button>
@@ -10710,6 +10801,13 @@ function App() {
     return same;
   }
 
+  // Цель следующего подхода по прошлому разу (rxAim, src/features/reps.jsx); null - повторы раньше не записаны или всё сделано
+  function getAim(ex, n) {
+    if (!ex) return null;
+    const sets = Array.from({ length: n }, (_, i) => getSetData(ex.id, i)), i = sets.findIndex(s => !s.done), res = kpRes(data, sessionKey);
+    return i < 0 ? null : rxAim(rxPastOf(data, activeDay, ex.id, todayKey(), res), ex.name, ex.reps, sets, i, sets[i].weight || getSuggestedWeight(ex.id, i), rxE1Base(data, activeDay, ex, todayKey(), res));
+  }
+
   // Get last N sessions weights for an exercise: [{date, sets: [weights]}]
   function getExHistory(exId, n = 4) {
     return getPastExSets(exId).slice(0, n).map(p => {
@@ -10854,6 +10952,7 @@ function App() {
   const fxNow = fxItems ? fxCurrent(fxItems, lastEx) : null;
   const fxAfter = fxItems ? fxNext(fxItems, lastEx) : null;
   const fxTimerNext = fxAfter ? Object.assign({}, fxAfter, { weight: fxAfter.weight || getSuggestedWeight(fxAfter.exId, fxAfter.set - 1) || "" }) : null;
+  if (fxTimerNext && timer && fxAfter.exId === lastEx) fxTimerNext.goal = (getAim(getExercise(fxAfter.id), fxAfter.of) || {}).goal;
 
   // Всё, что новым экранам тестовой версии нужно от App, одним объектом (в основной сборке их нет и nx - null)
   const nxGo = tab => { setActiveTab(tab); setJournalEx(null); window.scrollTo(0, 0); };
@@ -11052,6 +11151,7 @@ function App() {
               const repTip = hintOn && typeof rxTip === "function" ? rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey)) : null;
               const progHint = hintOn && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
               const allDone = exProg.done === getExSets(baseEx.id);
+              const aim = skipped || editMode ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
               const canSwap = hasAlts(baseEx.id);
               // Выполненное упражнение сворачивается в строку с результатом; нажатие на строку открывает и закрывает любую карточку
               const foldKey = sessionKey + "|" + baseEx.id;
@@ -11128,7 +11228,7 @@ function App() {
                   </MvOpen>
 
                   {/* Прошлые тренировки: наибольший вес каждой. Не менялся - одно число */}
-                  {!skipped && !editMode && lastMax > 0 && !exHist.some(h => h.maxW !== exHist[0].maxW) && (
+                  {!skipped && !editMode && lastMax > 0 && !(aim && !exHist[0].from) && !exHist.some(h => h.maxW !== exHist[0].maxW) && (
                     <div style={{ padding: "0 14px 10px", fontSize: 12, color: "var(--tx-888)" }}>
                       {exHist[0].from ? "Из другой тренировки" + (getWorkout(exHist[0].from) ? " (" + getWorkout(exHist[0].from).name + ")" : "") + ": " : "В прошлый раз: "}<span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{lastMax}</span> {weightUnit(ex.name)}
                     </div>
@@ -11138,12 +11238,6 @@ function App() {
                       Прошлые веса: {exHist.map((h, hi) => <span key={hi} style={hi === exHist.length - 1 ? { color: "var(--tx-ccc)", fontWeight: 600 } : undefined}>{hi ? " - " : ""}{h.maxW}</span>)} {weightUnit(ex.name)}
                     </div>
                   )}
-
-                  <MvOpen open={!skipped && !editMode && !!repTip && !repTip.up}>{repTip && (
-                    <div style={{ padding: "0 14px 10px", fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)" }}>
-                      В прошлый раз повторов <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{repTip.reps}</span>. Сначала {repTip.goal} в каждом подходе, потом прибавка веса.
-                    </div>
-                  )}</MvOpen>
 
                   <MvOpen open={!skipped && !editMode && !!progHint}>{progHint && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", borderRadius: 10 }}>
@@ -11162,6 +11256,8 @@ function App() {
                       Разминочные подходы: <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{prWarmLine(warm, weightUnit(ex.name))}</span>
                     </div>
                   </MvOpen>
+
+                  <MvOpen open={!!aim}>{aim && <RpGoal aim={aim} />}</MvOpen>
 
                   {/* Sets  -  hidden when skipped or in edit mode */}
                   {!skipped && !editMode && (

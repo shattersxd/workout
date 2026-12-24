@@ -27,6 +27,17 @@ function RxAsk(props) {
   );
 }
 
+// Цель подхода под таблицей (rxAim). Вторая строка держит место: кнопки веса ниже не прыгают
+function RxGoal(props) {
+  const a = props.aim;
+  return (
+    <div style={{ padding: "10px 16px 0" }}>
+      <div style={{ fontSize: 16, lineHeight: "22px" }}>Подход {a.no}: цель <span className="nx-num" style={{ fontWeight: 700 }}>{a.goal}</span> повт.</div>
+      {a.grow !== null && <div className="nx-xs" style={{ lineHeight: "18px", minHeight: 18 }}>{a.grow}</div>}
+    </div>
+  );
+}
+
 // Окно выбора: все числа; диапазон программы светлее остальных
 function RxSheet(props) {
   const p = props.pick;

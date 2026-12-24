@@ -3047,6 +3047,13 @@ export default function App() {
     return same;
   }
 
+  // Цель следующего подхода по прошлому разу (rxAim, src/features/reps.jsx); null - повторы раньше не записаны или всё сделано
+  function getAim(ex, n) {
+    if (!ex) return null;
+    const sets = Array.from({ length: n }, (_, i) => getSetData(ex.id, i)), i = sets.findIndex(s => !s.done), res = kpRes(data, sessionKey);
+    return i < 0 ? null : rxAim(rxPastOf(data, activeDay, ex.id, todayKey(), res), ex.name, ex.reps, sets, i, sets[i].weight || getSuggestedWeight(ex.id, i), rxE1Base(data, activeDay, ex, todayKey(), res));
+  }
+
   // Get last N sessions weights for an exercise: [{date, sets: [weights]}]
   function getExHistory(exId, n = 4) {
     return getPastExSets(exId).slice(0, n).map(p => {
@@ -3191,6 +3198,7 @@ export default function App() {
   const fxNow = fxItems ? fxCurrent(fxItems, lastEx) : null;
   const fxAfter = fxItems ? fxNext(fxItems, lastEx) : null;
   const fxTimerNext = fxAfter ? Object.assign({}, fxAfter, { weight: fxAfter.weight || getSuggestedWeight(fxAfter.exId, fxAfter.set - 1) || "" }) : null;
+  if (fxTimerNext && timer && fxAfter.exId === lastEx) fxTimerNext.goal = (getAim(getExercise(fxAfter.id), fxAfter.of) || {}).goal;
 
   // Всё, что новым экранам тестовой версии нужно от App, одним объектом (в основной сборке их нет и nx - null)
   const nxGo = tab => { setActiveTab(tab); setJournalEx(null); window.scrollTo(0, 0); };
@@ -3389,6 +3397,7 @@ export default function App() {
               const repTip = hintOn && typeof rxTip === "function" ? rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey)) : null;
               const progHint = hintOn && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
               const allDone = exProg.done === getExSets(baseEx.id);
+              const aim = skipped || editMode ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
               const canSwap = hasAlts(baseEx.id);
               // Выполненное упражнение сворачивается в строку с результатом; нажатие на строку открывает и закрывает любую карточку
               const foldKey = sessionKey + "|" + baseEx.id;
@@ -3465,7 +3474,7 @@ export default function App() {
                   </MvOpen>
 
                   {/* Прошлые тренировки: наибольший вес каждой. Не менялся - одно число */}
-                  {!skipped && !editMode && lastMax > 0 && !exHist.some(h => h.maxW !== exHist[0].maxW) && (
+                  {!skipped && !editMode && lastMax > 0 && !(aim && !exHist[0].from) && !exHist.some(h => h.maxW !== exHist[0].maxW) && (
                     <div style={{ padding: "0 14px 10px", fontSize: 12, color: "var(--tx-888)" }}>
                       {exHist[0].from ? "Из другой тренировки" + (getWorkout(exHist[0].from) ? " (" + getWorkout(exHist[0].from).name + ")" : "") + ": " : "В прошлый раз: "}<span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{lastMax}</span> {weightUnit(ex.name)}
                     </div>
@@ -3475,12 +3484,6 @@ export default function App() {
                       Прошлые веса: {exHist.map((h, hi) => <span key={hi} style={hi === exHist.length - 1 ? { color: "var(--tx-ccc)", fontWeight: 600 } : undefined}>{hi ? " - " : ""}{h.maxW}</span>)} {weightUnit(ex.name)}
                     </div>
                   )}
-
-                  <MvOpen open={!skipped && !editMode && !!repTip && !repTip.up}>{repTip && (
-                    <div style={{ padding: "0 14px 10px", fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)" }}>
-                      В прошлый раз повторов <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{repTip.reps}</span>. Сначала {repTip.goal} в каждом подходе, потом прибавка веса.
-                    </div>
-                  )}</MvOpen>
 
                   <MvOpen open={!skipped && !editMode && !!progHint}>{progHint && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", borderRadius: 10 }}>
@@ -3499,6 +3502,8 @@ export default function App() {
                       Разминочные подходы: <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{prWarmLine(warm, weightUnit(ex.name))}</span>
                     </div>
                   </MvOpen>
+
+                  <MvOpen open={!!aim}>{aim && <RpGoal aim={aim} />}</MvOpen>
 
                   {/* Sets  -  hidden when skipped or in edit mode */}
                   {!skipped && !editMode && (

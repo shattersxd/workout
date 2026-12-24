@@ -120,10 +120,11 @@ function rxAdvice(past, planStr) {
 }
 // То же для карточки основной версии: прошлый раз этой тренировки (day), иначе любой другой. res - запись, которую
 // сейчас дополняют: "прошлый раз" тогда то, что было ДО неё
-function rxTip(data, day, exId, planStr, today, res) {
+function rxPastOf(data, day, exId, today, res) {
   const own = ((data.history || {})[day] || []).filter(function (e) { return e && (!res || e.date < res.date); });
-  return rxAdvice(rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null)), planStr);
+  return rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null));
 }
+function rxTip(data, day, exId, planStr, today, res) { return rxAdvice(rxPastOf(data, day, exId, today, res), planStr); }
 
 // ---- Правка повторов в записи журнала ----
 // Забытые повторы вписываются в сохранённую запись; вес, отметки и состав не меняются, для них есть "Дополнить".
@@ -272,6 +273,82 @@ function rxE1Line(prog) {
   });
 }
 
+// Прежние оценки упражнения по записям entries: { prior - лучшая, from - дата первой, top - наибольший вес, blind - тренировки
+// с весом, но без оценки: [{ t, w }] }. Гантели в другом режиме (одна или пара) не сравниваются
+const RX_E1_MIN = 0.5;     // кг: меньший рост оценки - шум формулы
+function rxE1Past(entries, exId, name, mode) {
+  const out = { prior: 0, from: "", top: 0, blind: [] }, pair = /гантел/i.test(String(name || ""));
+  entries.forEach(function (e) {
+    if (pair && (e.dbMode || "single") !== (mode || "single")) return;
+    (e.detail || []).forEach(function (x) {
+      if (!x || x.id !== exId) return;
+      const sets = (x.sets || []).filter(function (s) { return s && s.done; }), b = rxBest(x.name, x.reps, sets);
+      let w = 0;
+      sets.forEach(function (s) { w = Math.max(w, parseFloat(String(s.w).replace(",", ".")) || 0); });
+      if (w > out.top) out.top = w;
+      if (b) {
+        if (b.e1 > out.prior) out.prior = b.e1;
+        if (!out.from || e.date < out.from) out.from = e.date;
+      } else if (w > 0) out.blind.push({ t: e.date, w: w });
+    });
+  });
+  return out;
+}
+// Тренировка с этим или большим весом, но без повторов, уже после начала их записи: там мог быть результат лучше
+function rxE1Blind(p, w) { return p.blind.some(function (x) { return x.t >= p.from && x.w >= w; }); }
+// На сколько подход now ({ e1, w }) лучше прежней оценки; 0 - не лучше или сравнение было бы нечестным
+function rxE1Gain(p, now) {
+  if (!now || !(p.prior > 0) || p.top >= now.e1 || rxE1Blind(p, now.w)) return 0;
+  const gain = Math.round((now.e1 - p.prior) * 10) / 10;
+  return gain >= RX_E1_MIN ? gain : 0;
+}
+
+// ---- Цель на подход ----
+// Сколько повторов нужно сейчас: на один больше прошлого раза, но не выше верха диапазона (дальше прибавляют вес);
+// вес стал больше - низ диапазона; сравнить не с чем - весь диапазон. was - тот же подход прошлого раза { w, r },
+// up - верх взят во всех подходах, а вес прежний: тогда ещё один повтор сверх диапазона
+function rxGoal(was, plan, w, up, name) {
+  const range = plan.lo === plan.hi ? String(plan.lo) : plan.lo + "-" + plan.hi;
+  if (!was || was.r === null) return range;
+  const old = parseFloat(String(was.w).replace(",", ".")) || 0, now = parseFloat(String(w).replace(",", ".")) || old;
+  if (now !== old && /с помощью|гравитрон/i.test(String(name || ""))) return range;   // там больше вес - легче
+  if (now > old) return String(plan.lo);
+  return String(was.r < plan.hi || (up && now === old) ? was.r + 1 : was.r);
+}
+// Прежние оценки для идущей тренировки; ответ помнится, пока журнал тот же объект (карточки спрашивают при каждом нажатии)
+let rxMemo = { history: null, found: {} };
+function rxE1Base(data, day, ex, today, res) {
+  const mode = data.dbMode || "single", key = [ex.id, ex.name, day, today, mode, res ? res.ts : ""].join("|");
+  if (rxMemo.history !== data.history) rxMemo = { history: data.history, found: {} };
+  if (!rxMemo.found[key]) {
+    const list = [];
+    Object.keys(data.history || {}).forEach(function (k) {
+      (data.history[k] || []).forEach(function (e) { if (e && (res ? e.date < res.date : e.date < today || (e.date === today && k !== day))) list.push(e); });
+    });
+    rxMemo.found[key] = rxE1Past(list, ex.id, ex.name, mode);
+  }
+  return rxMemo.found[key];
+}
+// Строка о расчётном максимуме для веса w: те же правила, что в итоге тренировки (uxE1Grown). null - оценок раньше не было
+function rxGrowText(base, name, planStr, sets, w) {
+  if (!(base.prior > 0) || rxOwnWeight(name)) return null;
+  const did = rxBest(name, planStr, sets.filter(function (s) { return s.done; }).map(function (s) { return { w: s.weight, r: s.reps }; }));
+  if (rxE1Gain(base, did) > 0) return "Расчётный максимум уже вырос";
+  const kg = parseFloat(String(w).replace(",", ".")) || 0;
+  if (!(kg > 0) || rxE1Blind(base, kg)) return "";
+  for (let r = 1; r <= RX_E1_MAX; r++) {
+    if (rxE1Gain(base, { e1: rxE1(kg, r), w: kg }) > 0) return "С " + r + (r === 1 ? " повтора" : " повторов") + " вырастет расчётный максимум";
+  }
+  return "Для роста максимума нужен вес больше";
+}
+// Всё для показа: { no, goal, was, grow } или null, если повторы прошлого раза неизвестны. i - подход, w - его вес
+function rxAim(past, name, planStr, sets, i, w, base) {
+  const plan = rxPlan(planStr);
+  if (!plan || i < 0 || !past || !past.sets.some(function (s) { return s.r !== null; })) return null;
+  const was = past.sets[i], adv = rxAdvice(past, planStr);
+  return { no: i + 1, goal: rxGoal(was, plan, w, !!(adv && adv.up), name), was: was ? was.w + (was.r !== null ? " x " + was.r : "") : "", grow: rxGrowText(base, name, planStr, sets, w) };
+}
+
 // ---- Интерфейс ----
 // Основная версия; в бете вид свой - RxAsk и RxSheet в src/beta/reps.jsx.
 // Ряд чисел в панели отдыха: сколько повторов было в только что отмеченном подходе
@@ -293,6 +370,20 @@ function RpAsk(props) {
         })}
         <button onClick={props.onMore} aria-label="Другое число повторов" style={Object.assign({}, cell, { background: "none", color: "var(--tx-999)" })}>...</button>
       </div>
+    </div>
+  );
+}
+
+// Цель следующего подхода в карточке. Высота постоянная: меняется текст, а кнопки под ним не сдвигаются
+function RpGoal(props) {
+  const a = props.aim;
+  return (
+    <div style={{ padding: "0 14px 10px" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, fontSize: 14, lineHeight: "20px", color: "var(--tx-ccc)", whiteSpace: "nowrap" }}>
+        <span key={a.no + "|" + a.goal} className="app-anim" style={{ animation: "menuFade 0.25s ease-out" }}>Подход {a.no}: цель <span style={{ fontWeight: 700, color: "var(--tx-fff)" }}>{a.goal}</span> повт.</span>
+        {a.was && <span style={{ fontSize: 12, color: "var(--tx-888)", overflow: "hidden", textOverflow: "ellipsis" }}>было {a.was}</span>}
+      </div>
+      {a.grow !== null && <div style={{ fontSize: 12, lineHeight: "18px", minHeight: 18, color: "var(--tx-888)" }}>{a.grow}</div>}
     </div>
   );
 }

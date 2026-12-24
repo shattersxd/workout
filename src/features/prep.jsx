@@ -40,11 +40,11 @@ function fxNext(items, last) {
   }
   return null;
 }
-// Две строки для панели отдыха. last - упражнение последнего подхода: оно же и дальше - номер и вес, другое - его название
+// Строки для панели отдыха: подход, вес и цель (rxAim, reps.jsx), если она известна. last - упражнение последнего подхода: оно же и дальше - номер и вес, другое - его название
 function prNextText(next, last, unit) {
   if (!next) return ["Всё сделано", ""];
   if (next.exId !== last) return ["Дальше", next.name];
-  return ["Подход " + next.set, next.weight ? next.weight + " " + unit : ""];
+  return ["Подход " + next.set, next.weight ? next.weight + " " + unit : ""].concat(next.goal ? ["цель " + next.goal] : []);
 }
 
 // ---- Разминочные подходы ----
@@ -125,7 +125,7 @@ function PrNext(props) {
     return (
       <div key="done" className="app-anim" style={{ flex: 1, minWidth: 0, animation: "menuFade 0.25s ease-out" }}>
         <div style={Object.assign({ fontSize: 14, fontWeight: 700, color: "var(--tx-00d4aa)" }, cut)}>Отдых окончен</div>
-        <div style={Object.assign({ fontSize: 13, color: "var(--tx-ccc)", marginTop: 2 }, cut)}>{other ? t[1] : t[0] + (t[1] ? ", " + t[1] : "")}</div>
+        <div style={Object.assign({ fontSize: 13, color: "var(--tx-ccc)", marginTop: 2 }, cut)}>{other ? t[1] : t.filter(Boolean).join(", ")}</div>
       </div>
     );
   }
@@ -136,6 +136,7 @@ function PrNext(props) {
       {t[1] && <div style={Object.assign({ marginTop: 1, fontWeight: 600, color: "var(--tx-fff)" }, other
         ? { fontSize: 12, lineHeight: 1.25, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }
         : Object.assign({ fontSize: 14 }, cut))}>{t[1]}</div>}
+      {t[2] && <div style={Object.assign({ fontSize: 12, lineHeight: "14px", color: "var(--tx-ccc)" }, cut)}>{t[2]}</div>}
     </div>
   );
 }

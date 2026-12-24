@@ -70,7 +70,7 @@ function FxTimer(props) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="nx-num" style={{ fontSize: done ? 18 : 26, lineHeight: 1.1, fontWeight: 700 }}>{done ? "Отдых окончен" : Math.floor(timer.left / 60) + ":" + String(timer.left % 60).padStart(2, "0")}</div>
             <div className="nx-xs nx-cut" style={{ marginTop: 2, color: "var(--nx-t2)" }}>
-              {next ? "Далее подход " + next.set + (next.weight ? ", " + String(next.weight).replace(".", ",") + " " + (props.unitOf ? props.unitOf(next.name) : "кг") : "") : "Все подходы сделаны"}
+              {next ? (next.goal ? "Подход " : "Далее подход ") + next.set + (next.weight ? ", " + String(next.weight).replace(".", ",") + " " + (props.unitOf ? props.unitOf(next.name) : "кг") : "") + (next.goal ? ", цель " + next.goal : "") : "Все подходы сделаны"}
             </div>
           </div>
           {done ? (

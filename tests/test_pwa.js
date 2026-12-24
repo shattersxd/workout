@@ -6438,7 +6438,7 @@ test('Rest timer: restored after the app was unloaded (both versions), large con
   const tm = fxUi.slice(fxUi.indexOf('function FxTimer('));
   ['onClick={() => props.onAdd(-30)} aria-label="Убавить 30 секунд"', 'onClick={() => props.onAdd(30)} aria-label="Добавить 30 секунд"', 'onClick={props.onStop} aria-label="Пропустить отдых"', '>Готово</button>'].forEach(t => assert(tm.includes(t), 'timer control: ' + t));
   assert(/const btn = \{ width: 48, height: 44,/.test(tm) && (tm.match(/style=\{btn\}|Object\.assign\(\{\}, btn,/g) || []).length === 4, 'every timer button is 44pt');
-  assert(tm.includes('"Далее подход " + next.set + (next.weight ? ", " + String(next.weight).replace(".", ",")') && tm.includes('nx-cut') && tm.includes('"Все подходы сделаны"'), 'the hint names the next set and its weight on one line');
+  assert(tm.includes('(next.goal ? "Подход " : "Далее подход ") + next.set + (next.weight ? ", " + String(next.weight).replace(".", ",")') && tm.includes('nx-cut') && tm.includes('"Все подходы сделаны"'), 'the hint names the next set and its weight on one line');
   assert(tm.includes('role="timer"') && tm.includes('className={"nx" + (done && props.doneClass ? " " + props.doneClass : "")}') && src.includes('doneClass={typeof uxRestDoneClass === "string" ? uxRestDoneClass : undefined}'), 'the rest-done wave of the sound module still applies');
   assert(src.includes('const fxTimerNext = fxAfter ? Object.assign({}, fxAfter, { weight: fxAfter.weight || getSuggestedWeight(fxAfter.exId, fxAfter.set - 1) || "" }) : null;'), 'the hint shows the typed weight or the suggested one');
   info('early restore before persist; -30 / +30 / skip, 44pt; "Далее подход N, вес"');
@@ -6511,7 +6511,7 @@ const rxMark = rxFile.indexOf('// ---- Интерфейс ----');
 const rxPure = rxFile.slice(0, rxMark), rpUi = rxFile.slice(rxMark);   // rpUi - вид основной версии
 const rxBeta = betaRead('reps.jsx'), rxUi = rxBeta.slice(rxBeta.indexOf('// ---- Интерфейс ----'));
 function loadRx() {
-  const names = 'RX_MAX, RX_ASK_H, RX_E1_MAX, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
+  const names = 'RX_MAX, RX_ASK_H, RX_E1_MAX, rxPastOf, rxE1Past, rxE1Gain, rxGoal, rxGrowText, rxAim, rxE1Base, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
   const lv = loadLv();
   return new Function('lvFind', 'lvKeyOf', pwSrc + rxPure + '; return { ' + names + ' };')(lv.lvFind, lv.lvKeyOf);
 }
@@ -6604,7 +6604,7 @@ test('Reps: advice before the exercise - add weight only after the top of the ra
   assert(rx.rxAdvice({ date: 'x', sets: [{ w: '50', r: 12 }, { w: '50', r: 11 }] }, '8-10').up === true, 'above the top counts as reached');
   // в приложении: пока верх не взят, прибавка веса не предлагается
   const ses = betaRead('session.jsx');
-  assert(ses.includes('const past = rxPast(((data.history || {})[x.activeDay] || []).filter(e => !res || e.date < res.date), ex.id, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, ex.id, today, null));') && ses.includes('const tip = fresh ? rxAdvice(past, ex.reps) : null;'), 'the advice uses the journal of this day, minus today and the resumed entry');
+  assert(ses.includes('const past = rxPastOf(data, x.activeDay, ex.id, today, res);') && rxFile.includes('.filter(function (e) { return e && (!res || e.date < res.date); });') && rxFile.includes('return rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null));') && ses.includes('const tip = fresh ? rxAdvice(past, ex.reps) : null;'), 'the advice uses the journal of this day, minus today and the resumed entry');
   assert(ses.includes('const hint = fresh && !(tip && !tip.up) ? x.progHint(ex.id, ex.name) : null;'), 'the "+2.5" hint waits for the top of the range');
   assert(ses.includes('Сначала {tip.goal} в каждом подходе, потом прибавка веса') && ses.includes('верх диапазона взят') && ses.includes('Можно прибавить {nxNum(hint.step)}'), 'both messages');
   info('hold: ' + hold.reps + ' of ' + hold.goal + '; up: ' + up.reps);
@@ -6621,7 +6621,7 @@ test('Reps advice in the main version: last time of this workout, otherwise of a
   assert(rx.rxTip({ history: { push: [e('2026-12-14', 2, 'bench', [[82.5, 9], [82.5]])] } }, 'push', 'bench', '8-10', '2026-12-21', null) === null, 'reps unknown in one set - no advice');
   assert(rx.rxTip({}, 'push', 'bench', '8-10', '2026-12-21', null) === null && rx.rxTip(data, 'push', 'bench', '30 сек', '2026-12-21', null) === null, 'no journal or a timed exercise');
   assert(src.includes('rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey))'), 'the card asks with the resumed entry');
-  assert(src.includes('Сначала {repTip.goal} в каждом подходе, потом прибавка веса.') && src.includes('верх диапазона взят'), 'both messages');
+  assert(src.includes('<MvOpen open={!!aim}>{aim && <RpGoal aim={aim} />}</MvOpen>') && src.includes('верх диапазона взят'), 'reps still to add - the goal of the set; the top is taken - the advice to add weight');
   info('9, 8 of 10 - hold; 10, 10 - up');
 });
 
@@ -6766,6 +6766,44 @@ test('Summary: the estimated maximum grew - only when the comparison is honest',
   assert(s.grown.length === 1 && s.records.length === 0, 'the summary carries it');
   assert(loadUx().uxSummary(now, { push: [e('2026-09-30', [[70, 6]])] }, SCHED).grown.length === 0, 'without the reps module there is simply no block');
   info('70 x 8 after 70 x 6: 84 -> 88.7');
+});
+
+test('Goal of the set: one rep more up to the top of the range, a heavier weight starts from the bottom', () => {
+  const rx = loadRx(), plan = rx.rxPlan('4-6'), g = (w0, r, w, up, name) => rx.rxGoal(r === undefined ? undefined : { w: String(w0), r: r }, plan, w, up, name);
+  assert(g(70, 5, 70) === '6' && g(70, 5, '') === '6' && g(70, 3, 70) === '4', 'one more than last time');
+  assert(g(70, 6, 70) === '6' && g(70, 8, 70) === '8', 'at the top: hold it while other sets catch up');
+  assert(g(70, 6, 70, true) === '7' && g(70, 6, 72.5, true) === '4' && g('72,5', 3, '72.5') === '4', 'the top is taken in every set: one over it, or a heavier weight from the bottom');
+  assert(g(70, 5, 65) === '6' && g(70, 6, 65) === '6', 'a lighter weight is not a reason to do less');
+  assert(g(70, null, 70) === '4-6' && g() === '4-6' && rx.rxGoal(undefined, rx.rxPlan('5'), 70) === '5', 'nothing to compare with: the range itself');
+  assert(g(30, 5, 35, false, 'Подтягивания в тренажёре (с помощью)') === '4-6', 'more help is easier, not heavier');
+  const past = rxFreeze({ sets: [{ w: '70', r: 6 }, { w: '70', r: 5 }] }), none = { prior: 0, from: '', top: 0, blind: [] };
+  const sets = rxFreeze([{ weight: '70', reps: 6, done: true }, { weight: '', done: false }, { weight: '', done: false }]);
+  const a = (i, w, b, p) => rx.rxAim(p || past, 'Жим', '4-6', sets, i, w, b || none);
+  assert(JSON.stringify(a(1, '70')) === '{"no":2,"goal":"6","was":"70 x 5","grow":null}' && a(2, '70').goal === '4-6' && a(2, '70').was === '', JSON.stringify(a(1, '70')));
+  assert(a(-1, '70') === null && a(1, '70', none, { sets: [{ w: '70', r: null }] }) === null && rx.rxAim(null, 'Жим', '4-6', sets, 1, '70', none) === null && rx.rxAim(past, 'Планка', '30 сек', sets, 1, '70', none) === null, 'no reps known - no goal, nothing is invented');
+  info('70 x 5 -> 6; 72.5 -> 4');
+});
+
+test('Goal of the set: the promise about the estimated maximum always agrees with the summary', () => {
+  const rx = loadRx(), g = new Function('APP_VARIANT', rxPure + '\n' + uxPure + '; return { uxE1Grown };')('prod');
+  const e = (date, sets, more) => Object.assign({ date, ts: Date.parse(date), workout: 'push', dbMode: 'single', detail: [{ id: 'b', name: 'Жим', reps: '4-6', sets: sets.map(s => Object.assign({ w: String(s[0]), done: true }, s[1] ? { r: s[1] } : {})) }] }, more || {});
+  const ex = { id: 'b', name: 'Жим' }, T = '2026-12-24';
+  const journals = [[e('2026-12-21', [[70, 6], [70, 5]])], [e('2026-12-21', [[70, 12]])], [e('2026-12-21', [[70]]), e('2026-12-14', [[65, 6]])], [e('2026-12-21', [[60, 8]]), e('2026-01-01', [[80]])]];
+  let said = 0;
+  journals.forEach((list, j) => [55, 62.5, 70, 72.5, 82.5].forEach(w => {
+    const data = rxFreeze({ history: { push: list }, dbMode: 'single' }), base = rx.rxE1Base(data, 'push', ex, T, null);
+    const t = rx.rxGrowText(base, 'Жим', '4-6', [], String(w)), m = /^С (\d+) повтор(а|ов) вырастет/.exec(t), need = m ? +m[1] : 0;
+    for (let r = 1; r <= 12; r++) {
+      const grown = g.uxE1Grown(e(T, [[w, r]]), list, []).length === 1;
+      assert(grown === (need > 0 && r >= need), 'journal ' + j + ', ' + w + ' x ' + r + ': said "' + t + '", the summary ' + (grown ? 'shows' : 'does not show') + ' growth');
+    }
+    if (need) { said++; assert(rx.rxGrowText(base, 'Жим', '4-6', [{ weight: String(w), reps: need, done: true }], String(w)) === 'Расчётный максимум уже вырос', 'once reached it says so'); }
+  }));
+  assert(said >= 8, 'the check is not empty: ' + said);
+  const d = rxFreeze({ history: { push: journals[0].concat([e(T, [[70, 9]])]), pull: [e(T, [[70, 7]])] }, dbMode: 'single' });
+  assert(rx.rxE1Base(d, 'push', ex, T, null).prior === 86.3 && rx.rxE1Base(d, 'push', ex, T, { ts: 1, date: '2026-12-21' }).prior === 0, "today's own entry is not the past, another workout of the day is; an entry being edited looks only before itself");
+  assert(rx.rxGrowText({ prior: 0, from: '', top: 0, blind: [] }, 'Жим', '4-6', [], '70') === null && rx.rxGrowText({ prior: 90, from: 'x', top: 70, blind: [] }, 'Подтягивания', '4-6', [], '70') === null, 'no estimate - no line');
+  info(said + ' promises checked against the summary');
 });
 
 test('Lifted weight: weight x reps, only when every weighted set has reps; timed sets and one dumbbell', () => {
@@ -7589,6 +7627,7 @@ test('Rest bar (main version): names the next set or the next exercise', () => {
   assert(fx.prNextText(Object.assign({}, n, { weight: '' }), 'bench', 'кг').join('|') === 'Подход 3|', 'no weight known - nothing invented');
   assert(fx.prNextText(n, 'squat', 'кг').join('|') === 'Дальше|Жим штанги лёжа' && fx.prNextText(n, '', 'кг')[1] === 'Жим штанги лёжа', 'another exercise, or the app was reopened: its name');
   assert(fx.prNextText(null, 'bench', 'кг').join('|') === 'Всё сделано|', 'nothing left');
+  assert(fx.prNextText(Object.assign({ goal: '6' }, n), 'bench', 'кг').join('|') === 'Подход 3|72.5 кг|цель 6' && fx.prNextText(Object.assign({ goal: '6' }, n), 'squat', 'кг').length === 2, 'the goal of the next set, if known');
   assert(src.includes('<PrNext next={fxTimerNext} last={lastEx}') && src.includes('- 270 - (askNotif ? 52 : 0)') && prUi.includes('if (props.room < 64) return'), 'on a narrow screen the bar keeps only the ring and the buttons');
   const texts = [...prUi.replace(/\/\/.*$/gm, '').matchAll(/"([^"\n]*[А-Яа-яЁё][^"\n]*)"/g)].map(m => m[1]).concat([...prUi.matchAll(/>([^<>{}\n]*[А-Яа-яЁё][^<>{}\n]*)</g)].map(m => m[1]));
   assert(texts.length >= 4 && !texts.some(t => /(?<![А-Яа-яЁё])(вы|вам|ваш|ты|тебе|твой|впиши|запиши|нажми)/i.test(t)), 'shared texts are neutral: ' + texts.join(' | '));

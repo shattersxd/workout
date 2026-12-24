@@ -13,7 +13,6 @@
 
 const UX_DUR_MAX = 240;        // минут: дольше - тренировку забыли закончить, время не показываем
 const UX_RECORDS_SHOWN = 4;    // сколько рекордов перечислять в итоге
-const UX_E1_MIN = 0.5;         // кг: меньший рост оценки максимума - шум формулы
 
 // ---- Рекорды ----
 function uxFlat(history) {
@@ -147,26 +146,13 @@ function uxDur(min) {
 // весом, но без повторов; гантели записаны в другом режиме (одна или пара).
 function uxE1Grown(entry, before, records) {
   if (typeof rxBest !== "function") return [];
-  const out = [], doneOf = function (d) { return (d.sets || []).filter(function (s) { return s && s.done; }); };
+  const out = [];
   (entry.detail || []).forEach(function (d) {
     if (!d || records.some(function (r) { return r.id === d.id; })) return;
-    const now = rxBest(d.name, d.reps, doneOf(d));
+    const now = rxBest(d.name, d.reps, (d.sets || []).filter(function (s) { return s && s.done; }));
     if (!now) return;
-    let prior = 0, from = "";
-    const blind = [], same = before.filter(function (e) { return !/гантел/i.test(d.name) || (e.dbMode || "single") === (entry.dbMode || "single"); });
-    same.forEach(function (e) {
-      (e.detail || []).forEach(function (x) {
-        if (!x || x.id !== d.id) return;
-        const b = rxBest(x.name, x.reps, doneOf(x));
-        if (b) {
-          if (b.e1 > prior) prior = b.e1;
-          if (!from || e.date < from) from = e.date;
-        } else if (uxPriorBest([e], d.id) >= now.w) blind.push(e.date);
-      });
-    });
-    const gain = Math.round((now.e1 - prior) * 10) / 10;
-    if (!(prior > 0) || gain < UX_E1_MIN || uxPriorBest(same, d.id) >= now.e1 || blind.some(function (t) { return t >= from; })) return;
-    out.push({ id: d.id, name: d.name, e1: now.e1, prior: prior, gain: gain, from: now.w + " кг x " + now.r });
+    const past = rxE1Past(before, d.id, d.name, entry.dbMode), gain = rxE1Gain(past, now);
+    if (gain > 0) out.push({ id: d.id, name: d.name, e1: now.e1, prior: past.prior, gain: gain, from: now.w + " кг x " + now.r });
   });
   return out.sort(function (a, b) { return b.gain - a.gain; });
 }
