@@ -5518,7 +5518,8 @@ test('Add-exercise window: new exercises sit in sensible groups, new groups go b
   assert(plain.length === idsOf(baseEx).size && !plain.some(e => ['Бёдра', 'Пресс и кор', 'Предплечья и хват'].includes(e._group)), 'without the module the list is unchanged');
   const prodList = runGetAll(prodEx, true);
   assert(prodList.length === plain.length + 25 && NEW_EXTRA.every(e => prodList.find(x => x.id === e.id)._group !== 'Другое'), 'the main version lists the 25 new exercises in real groups');
-  assert(betaEx.EXTRA_GROUP_ORDER.length === 3 && Object.keys(betaEx.EXTRA_EXERCISE_GROUPS).length === 25, 'groups cover all 25 exercises');
+  assert(betaEx.EXTRA_GROUP_ORDER.length === 3 && NEW_EXTRA.every(e => betaEx.EXTRA_EXERCISE_GROUPS[e.id]), 'groups cover all 25 exercises');
+  assert(Object.keys(betaEx.EXTRA_EXERCISE_GROUPS).every(id => idsOf(betaEx).has(id) || idsOf(prodEx).has(id)), 'no group for an exercise that does not exist');
   info('Groups: ' + [...new Set(list.map(e => e._group))].join(' | '));
 });
 
@@ -6901,13 +6902,15 @@ section('32 · REDESIGNED SCREENS: TODAY, WORKOUT, JOURNAL, PROGRESS, MORE (test
 const NX_FILES = ['look.jsx', 'home.jsx', 'session.jsx', 'log.jsx', 'stats.jsx', 'more.jsx', 'plan.jsx'];
 const nxParts = NX_FILES.map(f => { const t = betaRead(f), m = t.indexOf('// ---- Интерфейс ----'); return { f: f, all: t, pure: t.slice(0, m), ui: t.slice(m), mark: m }; });
 const nxUi = nxParts.map(p => p.ui).join('\n');
+const muFile = fs.readFileSync(path.join(ROOT, 'src', 'features', 'muscles.jsx'), 'utf8').replace(/\r\n/g, '\n');
+const muPure = muFile.slice(0, muFile.indexOf('// ---- Интерфейс ----'));
 function loadNx() {
   const pure = nxParts.map(p => p.pure).join('\n');
   const names = [...pure.matchAll(/^(?:function|const) (\w+)/gm)].map(m => m[1]);
   // функции liveedit собраны через loadLv: у них свои данные программы
   const lv = loadLv();
   const lvNames = Object.keys(lv);
-  return new Function('lv', 'const APP_VARIANT = "beta"; const { ' + lvNames.join(', ') + ' } = lv;\n' + fxPure + '\n' + pwSrc + '\n' + rxPure + '\n' + kpSrc + '\n' + pure + '; return { ' + kpNames.join(', ') + ', ' + names.join(', ') + ' };')(lv);
+  return new Function('lv', 'const APP_VARIANT = "beta"; const { ' + lvNames.join(', ') + ' } = lv;\n' + fxPure + '\n' + pwSrc + '\n' + rxPure + '\n' + kpSrc + '\n' + muPure + '\n' + pure + '; return { MU_GROUPS, MU_LO, MU_HI, muGroupMap, muLoad, ' + kpNames.join(', ') + ', ' + names.join(', ') + ' };')(lv);
 }
 // запись журнала: sets - [[вес, повторы], ...]
 const nxRec = (date, workout, exs, more) => Object.assign({
@@ -7015,17 +7018,35 @@ test('Journal: sets in one line, lifted weight only when all reps are known, mon
   info('105 кг: 6, 6, 4');
 });
 
+test('Muscle load: one count for both versions, every exercise of the program has a muscle', () => {
+  const nx = loadNx(), d = loadExercises(3);
+  const block = src.slice(src.indexOf('const MUSCLE_GROUPS = {'), src.indexOf('};', src.indexOf('const MUSCLE_GROUPS = {')));
+  const group = {}; [...block.matchAll(/^\s*"([^"]+)":\s*"([^"]+)"/gm)].forEach(m => { group[m[1]] = m[2]; });
+  Object.assign(group, d.EXTRA_EXERCISE_GROUPS);
+  const pool = [].concat.apply([], Object.keys(d.PROGRAM).map(k => d.PROGRAM[k].exercises)).concat([].concat.apply([], Object.values(d.ALTERNATIVES))).map(e => Object.assign({ _group: group[e.id] }, e));
+  const map = nx.muGroupMap(pool), lost = {};
+  const keyOf = loadLv().lvKeyOf;
+  pool.forEach(e => { if (!(map[e.id] || map['n:' + keyOf(e.name)])) lost[e.id] = e.name; });
+  assert(!Object.keys(lost).length, 'without a muscle: ' + JSON.stringify(lost));
+  const week = nx.muLoad({ push: [nxRec('2026-12-21', 'push', { bench: { sets: [[70], [70]] } }), nxRec('2026-12-14', 'push', { bench: { sets: [[70]] } })], legs: [nxRec('2026-12-25', 'legs', {})] }, '2026-12-28', { bench: 'Грудь' });
+  assert(week.all === 2 && week.rows[0].n === 2 && week.rows.length === 8, 'exactly seven days, the eighth is out: ' + JSON.stringify(week));
+  assert(nx.muLoad({}, '2026-12-28', {}).all === 0 && nx.muLoad(null, '2026-12-28', {}).rows.every(r => r.n === 0), 'an empty week');
+  assert(src.includes('<MuLoad load={muLoad(data.history, todayKey(), muGroupMap(getAllExercises()))}') && betaRead('stats.jsx').includes('muLoad(data.history, today, muGroupMap(x.pool()))'), 'both screens use the same count');
+  assert(muFile.includes('За последние 7 дней подходов нет') && muFile.includes('здесь это не посчитано'), 'an empty week and the limits of the count are said in words');
+  info('program exercises: ' + pool.length + ' in the pool');
+});
+
 test('Progress: weeks, muscle groups, estimated maximum, trend and the chart line', () => {
   const nx = loadNx();
   const e = (d, n) => nxRec(d, 'push', { bench: { sets: Array.from({ length: n }, () => [90, 6]) } });
   const wk = nx.nxWeeks({ push: [e('2026-12-14', 4), e('2026-12-16', 3), e('2026-12-21', 5), e('2026-01-05', 9)] }, '2026-12-23', 3);
   assert(wk.map(w => w.from + ' ' + w.sets + '/' + w.days).join('|') === '2026-12-07 0/0|2026-12-14 7/2|2026-12-21 5/1', JSON.stringify(wk));
-  const map = nx.nxGroupMap([{ id: 'bench', name: 'Жим штанги лёжа', _group: 'Грудь' }, { id: 'pulldown', name: 'Тяга блока', _group: 'Широчайшие' }, { id: 'zzz', name: 'Нечто', _group: 'Неизвестная' }]);
-  const m = nx.nxMuscles({ x: [nxRec('2026-12-16', 'x', { bench: { sets: [[90], [90]] } }), nxRec('2026-12-21', 'x', { fb_bench: { name: 'Жим штанги лёжа', sets: [[90]] }, pulldown: { sets: [[50]] }, own: { name: 'Своё', sets: [[5], [5]] } })] }, '2026-12-23', map);
+  const map = nx.muGroupMap([{ id: 'bench', name: 'Жим штанги лёжа', _group: 'Грудь' }, { id: 'pulldown', name: 'Тяга блока', _group: 'Широчайшие' }, { id: 'zzz', name: 'Нечто', _group: 'Неизвестная' }]);
+  const m = nx.muLoad({ x: [nxRec('2026-12-16', 'x', { bench: { sets: [[90], [90]] } }), nxRec('2026-12-21', 'x', { fb_bench: { name: 'Жим штанги лёжа', sets: [[90]] }, pulldown: { sets: [[50]] }, own: { name: 'Своё', sets: [[5], [5]] } })] }, '2026-12-23', map);
   const by = {}; m.rows.forEach(r => { by[r.name] = r.n; });
   assert(by['Грудь'] === 3 && by['Спина'] === 1 && m.other === 2 && m.rows.length === 8, 'by id and by name, own exercises are counted apart; before today\'s workout the window ends yesterday: ' + JSON.stringify(m));
   // все группы из списка приложения известны экрану
-  const known = [].concat.apply([], nx.NX_MUSCLES.map(g => g[1]));
+  const known = [].concat.apply([], nx.MU_GROUPS.map(g => g[1]));
   const block = src.slice(src.indexOf('const MUSCLE_GROUPS = {'), src.indexOf('};', src.indexOf('const MUSCLE_GROUPS = {')));
   const groups = [...new Set([...block.matchAll(/^\s*"[^"]+":\s*"([^"]+)"/gm)].map(x => x[1]))];
   assert(groups.length >= 8 && groups.every(g => known.includes(g)), 'groups without a line on the screen: ' + groups.filter(g => !known.includes(g)).join());

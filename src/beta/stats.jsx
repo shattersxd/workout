@@ -4,47 +4,7 @@
 // максимумом. Всё считается по журналу, ничего не хранится.
 // Тексты без "ты" и "вы". Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже).
 
-const NX_SETS_LO = 10, NX_SETS_HI = 20;    // ориентир: столько рабочих подходов на мышцу в неделю
-// группы из getAllExercises (App) -> короткие названия на экране; порядок - порядок строк
-const NX_MUSCLES = [["Грудь", ["Грудь"]], ["Спина", ["Спина", "Широчайшие"]], ["Плечи", ["Плечи", "Осанка"]], ["Бицепс", ["Бицепс"]], ["Трицепс", ["Трицепс"]],
-  ["Квадрицепс", ["Квадрицепс"]], ["Бёдра сзади", ["ЗПБ"]], ["Икры", ["Икры"]], ["Бёдра", ["Бёдра"]], ["Пресс", ["Пресс и кор"]], ["Предплечья", ["Предплечья и хват"]]];
-const NX_MUSCLES_MAIN = 8;                 // первые восемь видны всегда, остальные - когда есть подходы
-
-// Указатель "упражнение -> группа" по id и по названию (у фулбади свои id тех же упражнений)
-function nxGroupMap(pool) {
-  const m = {};
-  const short = {};
-  NX_MUSCLES.forEach(function (g) { g[1].forEach(function (x) { short[x] = g[0]; }); });
-  pool.forEach(function (e) {
-    const g = short[e._group];
-    if (!g) return;
-    m[e.id] = g;
-    const k = "n:" + lvKeyOf(e.name);
-    if (!m[k]) m[k] = g;
-  });
-  return m;
-}
-function nxGroupOf(map, d) { return map[d.id] || map["n:" + lvKeyOf(d.name)] || null; }
-
-// Сделанные подходы по группам за последние 7 дней (пока сегодня тренировки не было - по вчерашний день, иначе с утра
-// пропадала бы такая же тренировка прошлой недели): [{ name, n }]; other - подходы без группы (свои упражнения)
-function nxMuscles(history, today, map) {
-  const now = nxEntries(history).some(function (e) { return e.date === today; });
-  const to = nxDn(today) - (now ? 0 : 1), by = {};
-  let other = 0;
-  nxEntries(history).forEach(function (e) {
-    const d = nxDn(e.date);
-    if (d > to || d <= to - 7) return;
-    (e.detail || []).forEach(function (x) {
-      const n = ((x && x.sets) || []).filter(function (s) { return s && s.done; }).length;
-      if (!n) return;
-      const g = nxGroupOf(map, x);
-      if (g) by[g] = (by[g] || 0) + n; else other += n;
-    });
-  });
-  const rows = NX_MUSCLES.map(function (g) { return { name: g[0], n: by[g[0]] || 0 }; });
-  return { rows: rows.filter(function (r, i) { return i < NX_MUSCLES_MAIN || r.n > 0; }), other: other };
-}
+// Нагрузка на мышцы - src/features/muscles.jsx, общая с основной версией.
 
 // Подходы и дни по неделям, старые первыми; последняя - текущая: [{ from, sets, days }]
 function nxWeeks(history, today, count) {
@@ -115,7 +75,7 @@ function NxStats(props) {
     const found = list.filter(e => e.id === x.exercise.id)[0];
     return <NxExerciseStats key={x.exercise.id} x={x} ex={found || Object.assign({ runs: [] }, x.exercise)} />;
   }
-  const mus = nxMuscles(data.history, today, nxGroupMap(x.pool()));
+  const mus = muLoad(data.history, today, muGroupMap(x.pool()));
   const weeks = nxWeeks(data.history, today, 8);
   const maxW = Math.max.apply(null, weeks.map(w => w.sets).concat([1]));
   const needle = normText(q);
@@ -148,8 +108,8 @@ function NxStats(props) {
               <div key={r.name} className="nx-mus" role="img" aria-label={r.name + ": " + nxSets(r.n)}>
                 <span style={{ fontSize: 15 }}>{r.name}</span>
                 <span className="nx-mus-t">
-                  <span className="nx-mus-z" style={{ left: NX_SETS_LO / 24 * 100 + "%", width: (NX_SETS_HI - NX_SETS_LO) / 24 * 100 + "%" }} />
-                  <span className="nx-mus-f" style={{ width: Math.min(100, r.n / 24 * 100) + "%" }} />
+                  <span className="nx-mus-z" style={{ left: MU_LO / MU_MAX * 100 + "%", width: (MU_HI - MU_LO) / MU_MAX * 100 + "%" }} />
+                  <span className="nx-mus-f" style={{ width: Math.min(100, r.n / MU_MAX * 100) + "%" }} />
                 </span>
                 <span className="nx-num" style={{ textAlign: "right", fontWeight: 700, color: r.n ? "var(--nx-t1)" : "var(--nx-t3)" }}>{r.n}</span>
               </div>

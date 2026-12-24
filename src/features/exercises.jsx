@@ -108,6 +108,15 @@ const EXTRA_EXERCISE_GROUPS = {
   db_curl: "Бицепс", zottman_curl: "Бицепс", drag_curl: "Бицепс",
   reverse_curl: "Предплечья и хват", wrist_curl: "Предплечья и хват", farmers_walk: "Предплечья и хват",
   tricep_kickback: "Трицепс", single_arm_pushdown: "Трицепс", cable_overhead_ext: "Трицепс",
+  // фулбади и редкие замены: группы не было, их подходы не попадали в "Мышцы за 7 дней", а сами они лежали в "Другом"
+  fb_bench_alt3: "Грудь", fb_chest_fly_c: "Грудь", fb_incline_alt1: "Грудь", fb_incline_alt2: "Грудь", fb_fly_alt1: "Грудь", fb_fly_alt2: "Грудь",
+  fb_dead_alt1: "Спина", fb_dead_alt2: "Спина", fb_row_alt2: "Спина",
+  fb_pullup_b2: "Широчайшие", fb_pullups_alt1: "Широчайшие", fb_pullups_alt2: "Широчайшие", fb_pullups_alt3: "Широчайшие", fb_lat_alt2: "Широчайшие", fb_row_c_alt1: "Широчайшие",
+  fb_lateral_alt1: "Плечи", fb_lateral_alt2: "Плечи", fb_face_alt1: "Плечи",
+  fb_curl_alt1: "Бицепс", fb_tricep_b: "Трицепс", fb_tricep_alt2: "Трицепс", fb_tricep_alt3: "Трицепс",
+  fb_goblet_c: "Квадрицепс", fb_goblet_alt1: "Квадрицепс", fb_squat_alt1: "Квадрицепс", fb_legpress_alt2: "Квадрицепс", fb_legpress_alt3: "Квадрицепс", somersault_squat: "Квадрицепс",
+  fb_rdl_a: "ЗПБ", fb_ham_alt3: "ЗПБ", fb_hip_alt1: "ЗПБ", fb_hip_alt2: "ЗПБ", fb_calf_alt2: "Икры",
+  fb_plank_alt1: "Пресс и кор", fb_plank_alt2: "Пресс и кор", fb_plank_alt3: "Пресс и кор",
 };
 // Новые группы встают перед "Другое" в этом порядке
 const EXTRA_GROUP_ORDER = ["Бёдра", "Пресс и кор", "Предплечья и хват"];

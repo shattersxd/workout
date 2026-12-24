@@ -4209,6 +4209,8 @@ export default function App() {
                         </>
                       )}
 
+                      <MuLoad load={muLoad(data.history, todayKey(), muGroupMap(getAllExercises()))} color={w.color} />
+
                       {groups.map(g => (
                         <div key={g.key} style={{ marginBottom: 20 }}>
                           <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8, paddingBottom: 6, borderBottom: `1px solid ${g.color}30`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>

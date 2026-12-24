@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = 'f3cf171a2676';
+var APP_BUILD = 'cc5b511acdd8';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -2187,6 +2187,15 @@ const EXTRA_EXERCISE_GROUPS = {
   db_curl: "Бицепс", zottman_curl: "Бицепс", drag_curl: "Бицепс",
   reverse_curl: "Предплечья и хват", wrist_curl: "Предплечья и хват", farmers_walk: "Предплечья и хват",
   tricep_kickback: "Трицепс", single_arm_pushdown: "Трицепс", cable_overhead_ext: "Трицепс",
+  // фулбади и редкие замены: группы не было, их подходы не попадали в "Мышцы за 7 дней", а сами они лежали в "Другом"
+  fb_bench_alt3: "Грудь", fb_chest_fly_c: "Грудь", fb_incline_alt1: "Грудь", fb_incline_alt2: "Грудь", fb_fly_alt1: "Грудь", fb_fly_alt2: "Грудь",
+  fb_dead_alt1: "Спина", fb_dead_alt2: "Спина", fb_row_alt2: "Спина",
+  fb_pullup_b2: "Широчайшие", fb_pullups_alt1: "Широчайшие", fb_pullups_alt2: "Широчайшие", fb_pullups_alt3: "Широчайшие", fb_lat_alt2: "Широчайшие", fb_row_c_alt1: "Широчайшие",
+  fb_lateral_alt1: "Плечи", fb_lateral_alt2: "Плечи", fb_face_alt1: "Плечи",
+  fb_curl_alt1: "Бицепс", fb_tricep_b: "Трицепс", fb_tricep_alt2: "Трицепс", fb_tricep_alt3: "Трицепс",
+  fb_goblet_c: "Квадрицепс", fb_goblet_alt1: "Квадрицепс", fb_squat_alt1: "Квадрицепс", fb_legpress_alt2: "Квадрицепс", fb_legpress_alt3: "Квадрицепс", somersault_squat: "Квадрицепс",
+  fb_rdl_a: "ЗПБ", fb_ham_alt3: "ЗПБ", fb_hip_alt1: "ЗПБ", fb_hip_alt2: "ЗПБ", fb_calf_alt2: "Икры",
+  fb_plank_alt1: "Пресс и кор", fb_plank_alt2: "Пресс и кор", fb_plank_alt3: "Пресс и кор",
 };
 // Новые группы встают перед "Другое" в этом порядке
 const EXTRA_GROUP_ORDER = ["Бёдра", "Пресс и кор", "Предплечья и хват"];
@@ -3605,6 +3614,93 @@ function mvBump(el, up) {
   el.classList.remove("app-anim", "mv-up", "mv-down");
   void el.offsetWidth;
   el.classList.add("app-anim", up ? "mv-up" : "mv-down");
+}
+
+
+// ---- src/features/muscles.jsx ----
+// ==== НАГРУЗКА НА МЫШЦЫ (обе версии) ====
+// Сколько рабочих подходов пришлось на каждую мышцу за последние 7 дней, рядом - ориентир для роста. Считается по журналу,
+// ничего не хранится. Группы упражнений - из getAllExercises (App). Вид беты - в src/beta/stats.jsx, основной - ниже.
+// Всё, что тесты исполняют, лежит выше разделителя "Интерфейс".
+
+const MU_LO = 10, MU_HI = 20, MU_MAX = 24;    // ориентир подходов на мышцу в неделю и длина шкалы
+// группы из getAllExercises -> короткие названия на экране; порядок - порядок строк
+const MU_GROUPS = [["Грудь", ["Грудь"]], ["Спина", ["Спина", "Широчайшие"]], ["Плечи", ["Плечи", "Осанка"]], ["Бицепс", ["Бицепс"]], ["Трицепс", ["Трицепс"]],
+  ["Квадрицепс", ["Квадрицепс"]], ["Бёдра сзади", ["ЗПБ"]], ["Икры", ["Икры"]], ["Бёдра", ["Бёдра"]], ["Пресс", ["Пресс и кор"]], ["Предплечья", ["Предплечья и хват"]]];
+const MU_MAIN = 8;                 // первые восемь видны всегда, остальные - когда есть подходы
+
+// Указатель "упражнение -> группа" по id и по названию (у фулбади свои id тех же упражнений)
+function muGroupMap(pool) {
+  const m = {}, short = {};
+  MU_GROUPS.forEach(function (g) { g[1].forEach(function (x) { short[x] = g[0]; }); });
+  pool.forEach(function (e) {
+    const g = short[e._group];
+    if (!g) return;
+    m[e.id] = g;
+    const k = "n:" + lvKeyOf(e.name);
+    if (!m[k]) m[k] = g;
+  });
+  return m;
+}
+function muGroupOf(map, d) { return map[d.id] || map["n:" + lvKeyOf(d.name)] || null; }
+
+// Сделанные подходы по группам за последние 7 дней (пока сегодня тренировки не было - по вчерашний день, иначе с утра
+// пропадала бы такая же тренировка прошлой недели): [{ name, n }]; other - подходы без группы (свои упражнения), all - всего
+function muLoad(history, today, map) {
+  const dn = function (s) { const p = String(s).split("-"); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000); };
+  const list = [];
+  Object.keys(history || {}).forEach(function (k) { (history[k] || []).forEach(function (e) { if (e && e.date) list.push(e); }); });
+  const to = dn(today) - (list.some(function (e) { return e.date === today; }) ? 0 : 1), by = {};
+  let other = 0, all = 0;
+  list.forEach(function (e) {
+    const t = dn(e.date);
+    if (t > to || t <= to - 7) return;
+    (e.detail || []).forEach(function (x) {
+      const n = ((x && x.sets) || []).filter(function (s) { return s && s.done; }).length;
+      if (!n) return;
+      const g = muGroupOf(map, x);
+      all += n;
+      if (g) by[g] = (by[g] || 0) + n; else other += n;
+    });
+  });
+  const rows = MU_GROUPS.map(function (g) { return { name: g[0], n: by[g[0]] || 0 }; });
+  return { rows: rows.filter(function (r, i) { return i < MU_MAIN || r.n > 0; }), other: other, all: all };
+}
+
+// ---- Интерфейс ----
+// Основная версия: блок в "Прогрессии". load - muLoad(), color - цвет полосок
+function MuLoad(props) {
+  const m = props.load, at = function (n) { return Math.min(100, n / MU_MAX * 100) + "%"; };
+  const grid = { display: "grid", gridTemplateColumns: "92px 1fr 24px", gap: 10, alignItems: "center" };
+  return (
+    <div style={{ marginBottom: 24 }}>
+      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>МЫШЦЫ ЗА 7 ДНЕЙ, ПОДХОДЫ</div>
+      <div style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "14px 16px" }}>
+        {!m.all ? <div style={{ fontSize: 13, color: "var(--tx-999)" }}>За последние 7 дней подходов нет</div> : (
+          <>
+            {m.rows.map(r => (
+              <div key={r.name} role="img" aria-label={r.name + ": подходов " + r.n} style={Object.assign({ height: 26 }, grid)}>
+                <span style={{ fontSize: 13, color: "var(--tx-ccc)", whiteSpace: "nowrap" }}>{r.name}</span>
+                <span style={{ position: "relative", height: 10, borderRadius: 3, background: "var(--bg-1a1a22)", overflow: "hidden" }}>
+                  <span style={{ position: "absolute", top: 0, bottom: 0, left: at(MU_LO), width: at(MU_HI - MU_LO), background: "var(--bg-2a2a3a)" }} />
+                  <span style={{ position: "absolute", top: 2, bottom: 2, left: 0, width: at(r.n), borderRadius: 3, background: props.color }} />
+                </span>
+                <span style={{ fontSize: 13, fontWeight: 700, textAlign: "right", color: r.n ? "var(--tx-fff)" : "var(--tx-888)" }}>{r.n}</span>
+              </div>
+            ))}
+            <div aria-hidden="true" style={Object.assign({ fontSize: 11, color: "var(--tx-888)" }, grid)}>
+              <span /><span style={{ position: "relative", height: 16 }}>
+                {[MU_LO, MU_HI].map(n => <span key={n} style={{ position: "absolute", left: at(n), transform: "translateX(-50%)" }}>{n}</span>)}
+              </span><span />
+            </div>
+            <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", marginTop: 8 }}>
+              Выделены {MU_LO}-{MU_HI} подходов в неделю - ориентир для роста. Бицепс и трицепс работают ещё в тягах и жимах, здесь это не посчитано.{m.other ? " Без группы: " + m.other + "." : ""}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 
@@ -7678,6 +7774,8 @@ function App() {
                           {bars.list.some(b => b.v === null) && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", marginBottom: 24 }}>? - повторы записаны не у всех подходов недели</div>}
                         </>
                       )}
+
+                      <MuLoad load={muLoad(data.history, todayKey(), muGroupMap(getAllExercises()))} color={w.color} />
 
                       {groups.map(g => (
                         <div key={g.key} style={{ marginBottom: 20 }}>

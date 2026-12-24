@@ -54,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 484/484
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 485/485
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -62,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **484/484 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **485/485 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -201,7 +201,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 32 секции, 484 теста. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 32 секции, 485 тестов. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 
@@ -215,6 +215,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 | `WARMUP` / `ALTERNATIVES` / `PROGRAM`, полями `data`, `localStorage` | `docs/claude/data.md` |
 | тренировкой, подходами, таймером, журналом, прогрессией, wake lock | `docs/claude/workout-logic.md` |
 | `src/features/keep.jsx`, правкой записи журнала («Дополнить»), автосохранением | `docs/claude/workout-logic.md` |
+| `src/features/muscles.jsx` (мышцы за 7 дней: «Прогрессия» основной и «Прогресс» беты) | `docs/claude/beta-redesign.md` |
 | ачивками и праздником | `docs/claude/achievements.md` |
 | меню, «Настройками», резервной копией | `docs/claude/menu-backup.md` |
 | цветами, темой, токенами, плавностью (`src/features/motion.jsx`) | `docs/claude/theme.md` |
