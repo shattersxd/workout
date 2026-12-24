@@ -174,7 +174,7 @@ function NxStats(props) {
                 return (
                   <button key={e.id} className="nx-row" onClick={() => x.openExercise(e)}>
                     <span className="nx-grow">
-                      <span className="nx-cut" style={{ display: "block" }}>{e.name}</span>
+                      <span style={{ display: "block" }}>{e.name}</span>
                       <span className="nx-xs">{!t ? nxCount(e.runs.length, "тренировка", "тренировки", "тренировок") : t.delta === 0 ? "Без изменений за " + nxCount(t.weeks, "неделю", "недели", "недель") : (t.delta > 0 ? "+" : "") + nxNum(t.delta) + " за " + nxCount(t.weeks, "неделю", "недели", "недель")}</span>
                     </span>
                     <NxSpark runs={e.runs} />

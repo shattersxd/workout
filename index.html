@@ -207,7 +207,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '95181f04b0d7';
+var APP_BUILD = '994e090fd18d';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -7348,9 +7348,9 @@ function App() {
                     </span>}
               </div>
             </div>
-            {/* Text */}
+            {/* Text. На узком экране слово не влезает рядом с кнопками, а время и так в кольце */}
             <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: done ? 700 : 400, color: done ? "var(--tx-00d4aa)" : "var(--tx-888)", overflow: "hidden", whiteSpace: "nowrap" }}>
-              {done ? "Отдых окончен" : askNotif ? "" : "Отдых"}
+              {done ? "Отдых окончен" : askNotif || window.innerWidth < 360 ? "" : "Отдых"}
             </div>
             {!done && <button onClick={() => addTime(30)} style={btn}>+30 с</button>}
             {!done && <button onClick={() => addTime(60)} style={btn}>+1 мин</button>}

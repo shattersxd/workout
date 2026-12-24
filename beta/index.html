@@ -207,7 +207,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '7b82e5e6a710';
+var APP_BUILD = '5cfcc064fcb8';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -5725,7 +5725,7 @@ function NxHome(props) {
             {records.map(r => (
               <button key={r.id} className="nx-row" onClick={() => x.openExercise({ id: r.id, name: r.name })}>
                 <span className="nx-grow">
-                  <span className="nx-cut" style={{ display: "block" }}>{r.name}</span>
+                  <span style={{ display: "block" }}>{r.name}</span>
                   <span className="nx-xs">{nxAgo(r.date, today)}, прибавка {nxNum(r.gain)}</span>
                 </span>
                 <span className="nx-num" style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{nxNum(r.w)} {x.unit(r.name, r.mode)}</span>
@@ -6197,8 +6197,8 @@ const NX_CSS = [
   ".nx-full-top{position:sticky;top:0;z-index:5;background:var(--nx-bg);margin:0 -20px;padding:8px 20px 10px}",
   ".nx-foot{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--nx-bg);border-top:1px solid var(--nx-line);padding:10px 20px calc(10px + env(safe-area-inset-bottom))}",
   // графики
-  ".nx-bars{display:flex;align-items:flex-end;gap:2px;height:96px}",
-  ".nx-bars button{flex:1;height:100%;min-width:0;border:0;padding:0 2px;background:none;display:flex;align-items:flex-end;justify-content:center}",
+  ".nx-bars{display:flex;align-items:flex-end;margin:0 -8px;height:96px}",
+  ".nx-bars button{flex:1;height:100%;min-width:0;border:0;padding:0 3px;background:none;display:flex;align-items:flex-end;justify-content:center}",
   ".nx-bars i{display:block;width:100%;max-width:24px;border-radius:4px 4px 0 0;background:var(--nx-3)}",
   ".nx-bars button[aria-pressed=true] i{background:var(--c)}",
   ".nx-mus{display:grid;grid-template-columns:112px minmax(0,1fr) 30px;gap:10px;align-items:center;min-height:36px}",
@@ -8524,7 +8524,7 @@ function SpotifyPanel(props) {
             1. На developer.spotify.com/dashboard создайте приложение (Web API).<br />
             2. В Redirect URIs добавьте этот адрес ровно как есть:
           </div>
-          <input readOnly value={uri} onFocus={e => e.target.select()}
+          <input readOnly value={uri} aria-label="Адрес для Redirect URIs" onFocus={e => e.target.select()}
             style={{ width: "100%", boxSizing: "border-box", minHeight: 44, background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "10px 12px", color: "var(--tx-f7a844)", fontFamily: "inherit", marginBottom: 12 }} />
           <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.7, marginBottom: 8 }}>3. Вставьте Client ID приложения:</div>
           <input value={clientId} onChange={e => setClientId(e.target.value)} placeholder="Client ID" autoCapitalize="off" autoCorrect="off" spellCheck="false"
@@ -8872,7 +8872,7 @@ function NxStats(props) {
                 return (
                   <button key={e.id} className="nx-row" onClick={() => x.openExercise(e)}>
                     <span className="nx-grow">
-                      <span className="nx-cut" style={{ display: "block" }}>{e.name}</span>
+                      <span style={{ display: "block" }}>{e.name}</span>
                       <span className="nx-xs">{!t ? nxCount(e.runs.length, "тренировка", "тренировки", "тренировок") : t.delta === 0 ? "Без изменений за " + nxCount(t.weeks, "неделю", "недели", "недель") : (t.delta > 0 ? "+" : "") + nxNum(t.delta) + " за " + nxCount(t.weeks, "неделю", "недели", "недель")}</span>
                     </span>
                     <NxSpark runs={e.runs} />
@@ -11882,9 +11882,9 @@ function App() {
                     </span>}
               </div>
             </div>
-            {/* Text */}
+            {/* Text. На узком экране слово не влезает рядом с кнопками, а время и так в кольце */}
             <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: done ? 700 : 400, color: done ? "var(--tx-00d4aa)" : "var(--tx-888)", overflow: "hidden", whiteSpace: "nowrap" }}>
-              {done ? "Отдых окончен" : askNotif ? "" : "Отдых"}
+              {done ? "Отдых окончен" : askNotif || window.innerWidth < 360 ? "" : "Отдых"}
             </div>
             {!done && <button onClick={() => addTime(30)} style={btn}>+30 с</button>}
             {!done && <button onClick={() => addTime(60)} style={btn}>+1 мин</button>}

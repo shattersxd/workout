@@ -190,7 +190,7 @@ function NxHome(props) {
             {records.map(r => (
               <button key={r.id} className="nx-row" onClick={() => x.openExercise({ id: r.id, name: r.name })}>
                 <span className="nx-grow">
-                  <span className="nx-cut" style={{ display: "block" }}>{r.name}</span>
+                  <span style={{ display: "block" }}>{r.name}</span>
                   <span className="nx-xs">{nxAgo(r.date, today)}, прибавка {nxNum(r.gain)}</span>
                 </span>
                 <span className="nx-num" style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{nxNum(r.w)} {x.unit(r.name, r.mode)}</span>

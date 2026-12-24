@@ -4615,9 +4615,9 @@ export default function App() {
                     </span>}
               </div>
             </div>
-            {/* Text */}
+            {/* Text. На узком экране слово не влезает рядом с кнопками, а время и так в кольце */}
             <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: done ? 700 : 400, color: done ? "var(--tx-00d4aa)" : "var(--tx-888)", overflow: "hidden", whiteSpace: "nowrap" }}>
-              {done ? "Отдых окончен" : askNotif ? "" : "Отдых"}
+              {done ? "Отдых окончен" : askNotif || window.innerWidth < 360 ? "" : "Отдых"}
             </div>
             {!done && <button onClick={() => addTime(30)} style={btn}>+30 с</button>}
             {!done && <button onClick={() => addTime(60)} style={btn}>+1 мин</button>}

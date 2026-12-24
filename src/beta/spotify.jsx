@@ -352,7 +352,7 @@ function SpotifyPanel(props) {
             1. На developer.spotify.com/dashboard создайте приложение (Web API).<br />
             2. В Redirect URIs добавьте этот адрес ровно как есть:
           </div>
-          <input readOnly value={uri} onFocus={e => e.target.select()}
+          <input readOnly value={uri} aria-label="Адрес для Redirect URIs" onFocus={e => e.target.select()}
             style={{ width: "100%", boxSizing: "border-box", minHeight: 44, background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "10px 12px", color: "var(--tx-f7a844)", fontFamily: "inherit", marginBottom: 12 }} />
           <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.7, marginBottom: 8 }}>3. Вставьте Client ID приложения:</div>
           <input value={clientId} onChange={e => setClientId(e.target.value)} placeholder="Client ID" autoCapitalize="off" autoCorrect="off" spellCheck="false"

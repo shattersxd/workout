@@ -194,8 +194,8 @@ const NX_CSS = [
   ".nx-full-top{position:sticky;top:0;z-index:5;background:var(--nx-bg);margin:0 -20px;padding:8px 20px 10px}",
   ".nx-foot{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--nx-bg);border-top:1px solid var(--nx-line);padding:10px 20px calc(10px + env(safe-area-inset-bottom))}",
   // графики
-  ".nx-bars{display:flex;align-items:flex-end;gap:2px;height:96px}",
-  ".nx-bars button{flex:1;height:100%;min-width:0;border:0;padding:0 2px;background:none;display:flex;align-items:flex-end;justify-content:center}",
+  ".nx-bars{display:flex;align-items:flex-end;margin:0 -8px;height:96px}",
+  ".nx-bars button{flex:1;height:100%;min-width:0;border:0;padding:0 3px;background:none;display:flex;align-items:flex-end;justify-content:center}",
   ".nx-bars i{display:block;width:100%;max-width:24px;border-radius:4px 4px 0 0;background:var(--nx-3)}",
   ".nx-bars button[aria-pressed=true] i{background:var(--c)}",
   ".nx-mus{display:grid;grid-template-columns:112px minmax(0,1fr) 30px;gap:10px;align-items:center;min-height:36px}",
