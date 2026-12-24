@@ -4119,14 +4119,14 @@ export default function App() {
 
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>ЭТА НЕДЕЛЯ К ПРОШЛОЙ</div>
                       <div style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "16px 16px", marginBottom: 16 }}>
-                        <div style={{ display: "flex", alignItems: "flex-end", gap: 12, marginBottom: 14 }}>
+                        <div style={{ display: "flex", alignItems: "flex-end", gap: 12, marginBottom: ov.curWeek.workouts > 0 ? 14 : 0 }}>
                           <div style={{ flex: 1 }}>
                             <div style={{ fontSize: 22, fontWeight: 700, color: "var(--tx-fff)", lineHeight: 1.2 }}>
-                              {big[0]} <span style={{ fontSize: 13, color: "var(--tx-888)" }}>{big[1]}</span>
+                              {ov.curWeek.workouts > 0 ? <>{big[0]} <span style={{ fontSize: 13, color: "var(--tx-888)" }}>{big[1]}</span></> : <span style={{ fontSize: 15 }}>На этой неделе тренировок пока нет</span>}
                             </div>
-                            <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 4 }}>
-                              {wv.byTons ? "поднято" : "сумма весов без повторов"}, к этому дню прошлой недели было {kgText(wv.prev)}
-                            </div>
+                            {(ov.curWeek.workouts > 0 || ov.prevWeek.workouts > 0) && <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 4 }}>
+                              {rxWeekNote(wv, ov.curWeek, ov.prevWeek, kgText)}
+                            </div>}
                           </div>
                           {ov.curWeek.workouts > 0 && !Math.round(wv.delta) && <div style={{ fontSize: 13, color: "var(--tx-999)" }}>столько же</div>}
                           {ov.curWeek.workouts > 0 && !!Math.round(wv.delta) && <div style={{ textAlign: "right" }}>
@@ -4140,12 +4140,12 @@ export default function App() {
                             )}
                           </div>}
                         </div>
-                        <div style={{ display: "flex", gap: 16, fontSize: 11, color: "var(--tx-888)", paddingTop: 12, borderTop: "1px solid var(--bd-1a1a22)" }}>
+                        {ov.curWeek.workouts > 0 && <div style={{ display: "flex", gap: 16, fontSize: 11, color: "var(--tx-888)", paddingTop: 12, borderTop: "1px solid var(--bd-1a1a22)" }}>
                           <span>тренировок: <span style={{ color: "var(--tx-aaa)" }}>{ov.curWeek.workouts}</span>
-                            {ov.curWeek.workouts > 0 && ov.deltaWorkouts !== 0 && <span style={{ color: ov.deltaWorkouts > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)" }}> ({ov.deltaWorkouts > 0 ? "+" : ""}{ov.deltaWorkouts})</span>}
+                            {ov.deltaWorkouts !== 0 && <span style={{ color: ov.deltaWorkouts > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)" }}> ({ov.deltaWorkouts > 0 ? "+" : ""}{ov.deltaWorkouts})</span>}
                           </span>
                           <span>подходов: <span style={{ color: "var(--tx-aaa)" }}>{ov.curWeek.sets}</span></span>
-                        </div>
+                        </div>}
                         {!wv.byTons && ov.curWeek.tons > 0 && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", marginTop: 8 }}>С повторами поднято <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{rxTonText(ov.curWeek.tons)}</span>. Сравнение перейдёт на это число, когда повторы будут за обе недели.</div>}
                         {ov.todayOpen.volume > 0 && <div style={{ fontSize: 12, color: "var(--tx-888)", marginTop: 8 }}>{todayKg > 0 ? "Сегодня ещё " + kgText(todayKg) + " - войдут" : "Сегодняшние подходы войдут"} в сравнение, когда сохранишь тренировку</div>}
                       </div>

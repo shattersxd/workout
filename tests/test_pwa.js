@@ -6511,7 +6511,7 @@ const rxMark = rxFile.indexOf('// ---- Интерфейс ----');
 const rxPure = rxFile.slice(0, rxMark), rpUi = rxFile.slice(rxMark);   // rpUi - вид основной версии
 const rxBeta = betaRead('reps.jsx'), rxUi = rxBeta.slice(rxBeta.indexOf('// ---- Интерфейс ----'));
 function loadRx() {
-  const names = 'rxHit, RX_MAX, RX_ASK_H, RX_E1_MAX, rxPastOf, rxE1Past, rxE1Gain, rxGoal, rxGrowText, rxAim, rxE1Base, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
+  const names = 'rxHit, RX_MAX, RX_ASK_H, RX_E1_MAX, rxPastOf, rxE1Past, rxE1Gain, rxGoal, rxGrowText, rxAim, rxE1Base, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekNote, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
   const lv = loadLv();
   return new Function('lvFind', 'lvKeyOf', pwSrc + rxPure + '; return { ' + names + ' };')(lv.lvFind, lv.lvKeyOf);
 }
@@ -7295,8 +7295,20 @@ test('Week comparison: the previous week is taken up to the same weekday', () =>
   assert(mon.cur.workouts === 0 && mon.prev.workouts === 0, 'Monday morning: nothing to compare yet, last week is not passed off as this one');
   assert(m.weekToDate([rec('2026-12-31', 50), rec('2027-01-01', 60)], '2027-01-01', true).cur.volume === 110, 'a week across the new year');
   const fn = src.slice(src.indexOf('function getOverallProgress'), src.indexOf('function getExerciseWeekDelta'));
-  assert(fn.includes('weekToDate(recs, today, ') && !fn.includes('weeks[1]') && src.includes('к этому дню прошлой недели было'), 'the screen uses it and says what is compared');
+  assert(fn.includes('weekToDate(recs, today, ') && !fn.includes('weeks[1]') && src.includes('{rxWeekNote(wv, ov.curWeek, ov.prevWeek, kgText)}'), 'the screen uses it and says what is compared');
   info('Wed 205 vs 190, not vs 490');
+});
+
+test('Week comparison: an empty week says so instead of "0 kg, was 0 kg"', () => {
+  const rx = loadRx(), kg = v => v + ' кг';
+  const w = (volume, workouts) => ({ tons: null, volume: volume, workouts: workouts, sets: 10 });
+  const note = (a, b) => rx.rxWeekNote(rx.rxWeekView(a, b), a, b, kg);
+  assert(note(w(900, 2), w(1000, 2)) === 'сумма весов без повторов, к этому дню прошлой недели было 1000 кг', note(w(900, 2), w(1000, 2)));
+  assert(note(w(0, 0), w(1000, 2)) === 'К этому дню прошлой недели было 1000 кг (сумма весов без повторов)', 'nothing yet this week: last week still says what the number is');
+  assert(note(w(0, 0), w(0, 0)) === '' && note(w(900, 1), w(0, 0)) === 'сумма весов без повторов, к этому дню прошлой недели тренировок не было', 'nothing last week: no zero either');
+  const at = src.indexOf('ЭТА НЕДЕЛЯ К ПРОШЛОЙ'), box = src.slice(at, at + 3500);
+  assert(box.includes('На этой неделе тренировок пока нет') && box.includes('{ov.curWeek.workouts > 0 && <div style={{ display: "flex", gap: 16'), 'the screen: words instead of zeros, no row of zeros below');
+  info('Monday morning: words, not zeros');
 });
 
 test('Lifted weight on the progress screen: weeks are never compared in different units', () => {

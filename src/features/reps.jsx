@@ -236,6 +236,12 @@ function rxWeekView(cur, prev) {
   const a = byTons ? cur.tons : cur.volume, b = byTons ? prev.tons : prev.volume;
   return { byTons: byTons, cur: a, prev: b, delta: a - b, pct: cur.workouts > 0 && b > 0 ? Math.round((a - b) / b * 100) : null };
 }
+// Подпись под числом недели. Пустая неделя (утро понедельника) - не "0 кг": числа и сравнивать нечего
+function rxWeekNote(v, cur, prev, text) {
+  const what = v.byTons ? "поднято" : "сумма весов без повторов", at = " этому дню прошлой недели ";
+  if (cur.workouts > 0) return what + ", к" + at + (prev.workouts > 0 ? "было " + text(v.prev) : "тренировок не было");
+  return prev.workouts > 0 ? "К" + at + "было " + text(v.prev) + " (" + what + ")" : "";
+}
 // Столбики по неделям: поднятый вес, как только он известен хотя бы у двух недель; у остальных тогда null ("?")
 function rxWeekBars(weeks) {
   const byTons = weeks.filter(function (w) { return w.tons > 0; }).length >= 2;
