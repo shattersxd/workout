@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '36ee7bd07e0d';
+var APP_BUILD = 'c54f9505eb63';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -4156,18 +4156,28 @@ function rxAim(past, name, planStr, sets, i, w, base) {
   return { no: i + 1, goal: rxGoal(was, plan, w, !!(adv && adv.up), name), was: was ? was.w + (was.r !== null ? " x " + was.r : "") : "", grow: rxGrowText(base, name, planStr, sets, w) };
 }
 
+// Конец строки "Подход 1: ..." на панели отдыха: { text, ok } - взята ли цель goal (rxAim). Не вопрос и не упрёк: недобор
+// показан просто числом. Диапазон вместо цели (сравнить было не с чем) не отмечается - null
+function rxHit(goal, reps) {
+  if (!/^\d+$/.test(String(goal || ""))) return null;
+  if (!rxValid(reps)) return { text: " Цель " + goal, ok: false };
+  return reps >= Number(goal) ? { text: ", цель " + goal + " взята", ok: true } : { text: ", цель " + goal, ok: false };
+}
+
 // ---- Интерфейс ----
 // Основная версия; в бете вид свой - RxAsk и RxSheet в src/beta/reps.jsx.
 // Ряд чисел в панели отдыха: сколько повторов было в только что отмеченном подходе
 function RpAsk(props) {
   const plan = rxPlan(props.plan);
   if (!plan) return null;
-  const chips = rxChips(plan), known = rxValid(props.reps);
+  const chips = rxChips(plan), known = rxValid(props.reps), hit = rxHit(props.goal, props.reps);
   const cell = { flex: 1, minWidth: 0, height: 44, padding: 0, borderRadius: 10, border: "1px solid transparent", fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", transition: "background 0.15s" };
   return (
     <div style={{ padding: "2px 2px 10px" }}>
-      <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {(props.name ? props.name + ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}
+      <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, display: "flex", overflow: "hidden", whiteSpace: "nowrap" }}>
+        {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name}</span>}
+        <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}{hit && (hit.ok
+          ? <span key="ok" className="app-anim" style={{ animation: "menuFade 0.25s ease-out", color: "var(--tx-00d4aa)", fontWeight: 600 }}>{hit.text}</span> : hit.text)}</span>
       </div>
       <div role="group" aria-label="Повторы" style={{ display: "flex", gap: 3 }}>
         {chips.map(n => {
@@ -7891,12 +7901,14 @@ function RxAsk(props) {
   const plan = rxPlan(props.plan);
   if (!plan) return null;
   const chips = rxChips(plan);
-  const known = rxValid(props.reps);
+  const known = rxValid(props.reps), hit = rxHit(props.goal, props.reps);
   const cell = { minHeight: 44, border: 0, borderRadius: 11, fontSize: 17, fontWeight: 700, padding: 0, background: "var(--nx-3)", color: "var(--nx-t1)" };
   return (
     <div style={{ marginTop: 10, marginLeft: -6 }}>
-      <div className="nx-s" style={{ marginBottom: 6, paddingLeft: 6 }}>
-        {(props.name ? props.name + ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}
+      <div className="nx-s" style={{ marginBottom: 6, paddingLeft: 6, display: "flex", overflow: "hidden", whiteSpace: "nowrap" }}>
+        {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name}</span>}
+        <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}{hit && (hit.ok
+          ? <span key="ok" className="app-anim" style={{ animation: "menuFade 0.25s ease-out", color: "var(--nx-good)", fontWeight: 600 }}>{hit.text}</span> : hit.text)}</span>
       </div>
       <div className="nx-num" style={{ display: "grid", gridTemplateColumns: "repeat(" + (chips.length + 1) + ", 1fr)", gap: 5 }}>
         {chips.map(n => {
@@ -10808,6 +10820,12 @@ function App() {
     return i < 0 ? null : rxAim(rxPastOf(data, activeDay, ex.id, todayKey(), res), ex.name, ex.reps, sets, i, sets[i].weight || getSuggestedWeight(ex.id, i), rxE1Base(data, activeDay, ex, todayKey(), res));
   }
 
+  // Цель подхода, о котором спрашивает панель отдыха: он уже отмечен, но его вес и прошлый раз те же
+  function getAskGoal(ask) {
+    const past = rxPastOf(data, activeDay, ask.exId, todayKey(), kpRes(data, sessionKey));
+    return (rxAim(past, ask.name, ask.plan, [], ask.setIdx, getSetData(ask.exId, ask.setIdx).weight, rxE1Past([], ask.exId, ask.name)) || {}).goal;
+  }
+
   // Get last N sessions weights for an exercise: [{date, sets: [weights]}]
   function getExHistory(exId, n = 4) {
     return getPastExSets(exId).slice(0, n).map(p => {
@@ -12522,7 +12540,7 @@ function App() {
       {/* ===== TIMER ===== */}
       {/* крупные кнопки и подсказка "дальше": FxTimer есть только в тестовой сборке (src/beta/focus.jsx) */}
       {timer && typeof FxTimer === "function" && <FxTimer timer={timer} lift={navLift} color={w.color} ink={ink} next={fxTimerNext} unitOf={weightUnit} onAdd={addTime} onStop={stopTimer} doneClass={typeof uxRestDoneClass === "string" ? uxRestDoneClass : undefined}
-        extra={rxAsk && typeof RxAsk === "function" ? <RxAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} color={w.color} ink={ink} onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} /> : null} />}
+        extra={rxAsk && typeof RxAsk === "function" ? <RxAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color} ink={ink} onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} /> : null} />}
       {timer && typeof FxTimer !== "function" && (() => {
         const pct = timer.total > 0 ? (timer.left / timer.total) * 100 : 0;
         const mins = Math.floor(timer.left / 60);
@@ -12536,7 +12554,7 @@ function App() {
             background: done ? "var(--bg-0e1a13)" : "var(--bg-111)", border: `1px solid ${done ? "#00d4aa50" : "var(--bd-2a2a35)"}`,
             borderRadius: 16, padding: 8, boxShadow: "var(--shadow-pop)", transition: "border-color 0.3s" }}>
             {/* сколько повторов было: ряд сверху, кнопки отдыха остаются на своём месте */}
-            {rxAsk && typeof RpAsk === "function" && <RpAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} color={w.color}
+            {rxAsk && typeof RpAsk === "function" && <RpAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color}
               onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} />}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {/* Ring */}

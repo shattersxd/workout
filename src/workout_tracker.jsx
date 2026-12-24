@@ -3054,6 +3054,12 @@ export default function App() {
     return i < 0 ? null : rxAim(rxPastOf(data, activeDay, ex.id, todayKey(), res), ex.name, ex.reps, sets, i, sets[i].weight || getSuggestedWeight(ex.id, i), rxE1Base(data, activeDay, ex, todayKey(), res));
   }
 
+  // Цель подхода, о котором спрашивает панель отдыха: он уже отмечен, но его вес и прошлый раз те же
+  function getAskGoal(ask) {
+    const past = rxPastOf(data, activeDay, ask.exId, todayKey(), kpRes(data, sessionKey));
+    return (rxAim(past, ask.name, ask.plan, [], ask.setIdx, getSetData(ask.exId, ask.setIdx).weight, rxE1Past([], ask.exId, ask.name)) || {}).goal;
+  }
+
   // Get last N sessions weights for an exercise: [{date, sets: [weights]}]
   function getExHistory(exId, n = 4) {
     return getPastExSets(exId).slice(0, n).map(p => {
@@ -4768,7 +4774,7 @@ export default function App() {
       {/* ===== TIMER ===== */}
       {/* крупные кнопки и подсказка "дальше": FxTimer есть только в тестовой сборке (src/beta/focus.jsx) */}
       {timer && typeof FxTimer === "function" && <FxTimer timer={timer} lift={navLift} color={w.color} ink={ink} next={fxTimerNext} unitOf={weightUnit} onAdd={addTime} onStop={stopTimer} doneClass={typeof uxRestDoneClass === "string" ? uxRestDoneClass : undefined}
-        extra={rxAsk && typeof RxAsk === "function" ? <RxAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} color={w.color} ink={ink} onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} /> : null} />}
+        extra={rxAsk && typeof RxAsk === "function" ? <RxAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color} ink={ink} onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} /> : null} />}
       {timer && typeof FxTimer !== "function" && (() => {
         const pct = timer.total > 0 ? (timer.left / timer.total) * 100 : 0;
         const mins = Math.floor(timer.left / 60);
@@ -4782,7 +4788,7 @@ export default function App() {
             background: done ? "var(--bg-0e1a13)" : "var(--bg-111)", border: `1px solid ${done ? "#00d4aa50" : "var(--bd-2a2a35)"}`,
             borderRadius: 16, padding: 8, boxShadow: "var(--shadow-pop)", transition: "border-color 0.3s" }}>
             {/* сколько повторов было: ряд сверху, кнопки отдыха остаются на своём месте */}
-            {rxAsk && typeof RpAsk === "function" && <RpAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} color={w.color}
+            {rxAsk && typeof RpAsk === "function" && <RpAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color}
               onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} />}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {/* Ring */}

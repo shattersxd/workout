@@ -6511,7 +6511,7 @@ const rxMark = rxFile.indexOf('// ---- Интерфейс ----');
 const rxPure = rxFile.slice(0, rxMark), rpUi = rxFile.slice(rxMark);   // rpUi - вид основной версии
 const rxBeta = betaRead('reps.jsx'), rxUi = rxBeta.slice(rxBeta.indexOf('// ---- Интерфейс ----'));
 function loadRx() {
-  const names = 'RX_MAX, RX_ASK_H, RX_E1_MAX, rxPastOf, rxE1Past, rxE1Gain, rxGoal, rxGrowText, rxAim, rxE1Base, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
+  const names = 'rxHit, RX_MAX, RX_ASK_H, RX_E1_MAX, rxPastOf, rxE1Past, rxE1Gain, rxGoal, rxGrowText, rxAim, rxE1Base, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
   const lv = loadLv();
   return new Function('lvFind', 'lvKeyOf', pwSrc + rxPure + '; return { ' + names + ' };')(lv.lvFind, lv.lvKeyOf);
 }
@@ -6782,6 +6782,15 @@ test('Goal of the set: one rep more up to the top of the range, a heavier weight
   assert(JSON.stringify(a(1, '70')) === '{"no":2,"goal":"6","was":"70 x 5","grow":null}' && a(2, '70').goal === '4-6' && a(2, '70').was === '', JSON.stringify(a(1, '70')));
   assert(a(-1, '70') === null && a(1, '70', none, { sets: [{ w: '70', r: null }] }) === null && rx.rxAim(null, 'Жим', '4-6', sets, 1, '70', none) === null && rx.rxAim(past, 'Планка', '30 сек', sets, 1, '70', none) === null, 'no reps known - no goal, nothing is invented');
   info('70 x 5 -> 6; 72.5 -> 4');
+});
+
+test('Goal of the set: the rest bar says when it is reached, a miss is just a number', () => {
+  const rx = loadRx(), h = (g, r) => { const x = rx.rxHit(g, r); return x && x.text + '|' + x.ok; };
+  assert(h('6', 7) === ', цель 6 взята|true' && h('6', 6) === ', цель 6 взята|true' && h('6', 5) === ', цель 6|false' && h('6') === ' Цель 6|false', [h('6', 7), h('6', 5), h('6')].join());
+  assert(h('12', 9) === ', цель 12|false' && h('9', 12) === ', цель 9 взята|true', 'numbers, not strings');
+  assert(h('4-6', 6) === null && h(undefined, 6) === null && h('', 6) === null, 'a range is not a goal: there was nothing to compare with');
+  assert((src.match(/goal=\{getAskGoal\(rxAsk\)\}/g) || []).length === 2 && [rpUi, rxUi].every(t => t.includes('hit = rxHit(props.goal, props.reps)') && t.includes('<span style={{ flexShrink: 0, whiteSpace: "pre" }}>')), 'both looks show it, a long exercise name is cut instead of the mark');
+  info('"Подход 1: записано 7, цель 6 взята"');
 });
 
 test('Goal of the set: the promise about the estimated maximum always agrees with the summary', () => {

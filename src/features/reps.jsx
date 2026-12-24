@@ -349,18 +349,28 @@ function rxAim(past, name, planStr, sets, i, w, base) {
   return { no: i + 1, goal: rxGoal(was, plan, w, !!(adv && adv.up), name), was: was ? was.w + (was.r !== null ? " x " + was.r : "") : "", grow: rxGrowText(base, name, planStr, sets, w) };
 }
 
+// Конец строки "Подход 1: ..." на панели отдыха: { text, ok } - взята ли цель goal (rxAim). Не вопрос и не упрёк: недобор
+// показан просто числом. Диапазон вместо цели (сравнить было не с чем) не отмечается - null
+function rxHit(goal, reps) {
+  if (!/^\d+$/.test(String(goal || ""))) return null;
+  if (!rxValid(reps)) return { text: " Цель " + goal, ok: false };
+  return reps >= Number(goal) ? { text: ", цель " + goal + " взята", ok: true } : { text: ", цель " + goal, ok: false };
+}
+
 // ---- Интерфейс ----
 // Основная версия; в бете вид свой - RxAsk и RxSheet в src/beta/reps.jsx.
 // Ряд чисел в панели отдыха: сколько повторов было в только что отмеченном подходе
 function RpAsk(props) {
   const plan = rxPlan(props.plan);
   if (!plan) return null;
-  const chips = rxChips(plan), known = rxValid(props.reps);
+  const chips = rxChips(plan), known = rxValid(props.reps), hit = rxHit(props.goal, props.reps);
   const cell = { flex: 1, minWidth: 0, height: 44, padding: 0, borderRadius: 10, border: "1px solid transparent", fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", transition: "background 0.15s" };
   return (
     <div style={{ padding: "2px 2px 10px" }}>
-      <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {(props.name ? props.name + ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}
+      <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, display: "flex", overflow: "hidden", whiteSpace: "nowrap" }}>
+        {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name}</span>}
+        <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}{hit && (hit.ok
+          ? <span key="ok" className="app-anim" style={{ animation: "menuFade 0.25s ease-out", color: "var(--tx-00d4aa)", fontWeight: 600 }}>{hit.text}</span> : hit.text)}</span>
       </div>
       <div role="group" aria-label="Повторы" style={{ display: "flex", gap: 3 }}>
         {chips.map(n => {
