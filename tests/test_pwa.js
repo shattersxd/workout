@@ -718,6 +718,9 @@ const pwSrc = fs.readFileSync(path.join(ROOT, 'src', 'features', 'past.jsx'), 'u
 // Настоящие веса: ряды гантелей, блины (src/features/weights.jsx); грифы - в localStorage
 const wtFile = fs.readFileSync(path.join(ROOT, 'src', 'features', 'weights.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const wtPure = wtFile.slice(0, wtFile.indexOf('// ---- Интерфейс ----')), wtUi = wtFile.slice(wtFile.indexOf('// ---- Интерфейс ----'));
+// Что дальше, разминочные подходы, заметки (src/features/prep.jsx)
+const prFile = fs.readFileSync(path.join(ROOT, 'src', 'features', 'prep.jsx'), 'utf8').replace(/\r\n/g, '\n');
+const prPure = prFile.slice(0, prFile.indexOf('// ---- Интерфейс ----')), prUi = prFile.slice(prFile.indexOf('// ---- Интерфейс ----'));
 const wtEnv = 'const APP_VARIANT = "prod", localStorage = { getItem: function () { return null; }, setItem: function () {} };\n';
 // в основной версии модуля повторов нет: здесь функции работают без него
 function loadKp() {
@@ -6287,7 +6290,7 @@ const nvMark = nvFile.indexOf('// ---- Интерфейс ----');
 const nvPure = nvFile.slice(0, nvMark), nvUi = nvFile.slice(nvMark);
 const fxFile = fs.readFileSync(path.join(BETA_SRC_DIR, 'focus.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const fxMark = fxFile.indexOf('// ---- Интерфейс ----');
-const fxPure = wtPure + fxFile.slice(0, fxMark), fxUi = fxFile.slice(fxMark);
+const fxPure = wtPure + prPure + fxFile.slice(0, fxMark), fxUi = fxFile.slice(fxMark);
 
 function loadNv() {
   return new Function(nvPure + '; return { NV_H, nvLabel, nvLine };')();
@@ -6299,7 +6302,7 @@ function loadFx(env) {
     getItem: k => { if (env.lsThrows) throw new Error('blocked'); return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
     setItem: (k, v) => { if (env.lsThrows) throw new Error('blocked'); store[k] = String(v); },
   };
-  const names = 'FX_NOTE_MAX, FX_BARS, FX_PLATES, FX_BAR_KEY, fxWeight, fxNum, fxDone, fxCurrent, fxNext, fxSummary, fxNoteClean, fxNoteSet, fxIsBarbell, fxBarDefault, fxBarGet, fxBarSet, fxPlates';
+  const names = 'FX_NOTE_MAX, FX_BARS, FX_PLATES, FX_BAR_KEY, fxWeight, fxNum, fxDone, fxCurrent, fxNext, fxSummary, fxNoteClean, fxNoteSet, fxIsBarbell, fxBarDefault, fxBarGet, fxBarSet, fxPlates, prNextText, prWarm, prWarmLine, wtOf';
   const api = new Function('localStorage', 'APP_VARIANT', fxPure + '; return { ' + names + ' };')(ls, env.variant || 'beta');
   api.store = store;
   return api;
@@ -6367,7 +6370,10 @@ test('Focus: notes stay with the exercise and travel in the backup', () => {
   assert(fx.fxNoteSet({ history: {} }, 'bench', 'x').notes.bench === 'x', 'works when there were no notes yet');
   // заметка привязана к упражнению, которое реально делается (id замены, а не слота)
   const ses = betaRead('session.jsx');
-  assert(ses.includes('<FxNote value={data.notes && data.notes[ex.id]} onSave={text => x.setData(prev => fxNoteSet(prev, ex.id, text))} />'), 'notes are keyed by the performed exercise');
+  assert(ses.includes('<FxNote cls="nx-input" value={data.notes && data.notes[ex.id]} onSave={text => x.setData(prev => fxNoteSet(prev, ex.id, text))} />'), 'notes are keyed by the performed exercise');
+  assert(src.includes('<FxNote key={ex.id} auto value={note} onSave={text => setData(prev => fxNoteSet(prev, ex.id, text))} />') && src.includes('const note = data.notes && data.notes[ex.id];'), 'the same in the main version');
+  // поле убрали с экрана вместе с курсором - blur не придёт: сохраняет и само закрытие, и пауза в наборе
+  assert(prUi.includes('return function () { now.current.save(now.current.text); }; }, []);') && prUi.includes('setTimeout(function () { props.onSave(text); }, PR_NOTE_WAIT_MS)') && prUi.includes('onBlur={() => props.onSave(text)}'), 'a note is saved while typing, on blur and when the field is closed');
   const { buildBackup, parseBackup, mergeBackup } = loadBackupFns();
   const parsed = parseBackup(buildBackup({ history: { push: [] }, notes: { bench: 'хват 81' } }));
   assert(!parsed.error && parsed.data.notes.bench === 'хват 81' && JSON.stringify(parseBackup(JSON.stringify({ history: {} })).data.notes) === '{}', 'the backup carries notes; an old file loads cleanly');
@@ -6442,6 +6448,7 @@ test('Navigation and focus seams: guarded by typeof, the production page is unch
     for (const m of l.matchAll(/\b(nv[A-Z]\w*|Nv[A-Z]\w*|NV_[A-Z]\w*|fx[A-Z]\w*|Fx[A-Z]\w*|FX_[A-Z]\w*)\b/g)) {
       const name = m[1];
       if (['fxItems', 'fxNow', 'fxAfter', 'fxTimerNext'].includes(name)) continue;   // переменные основного кода
+      if (new RegExp('^(function|const) ' + name + '\\b', 'm').test(prFile)) { used[name] = (used[name] || 0) + 1; continue; }   // общий модуль: есть в обеих версиях
       if (new RegExp('typeof ' + name + '\\b').test(l)) { used[name] = (used[name] || 0) + 1; continue; }
       const near = lines.slice(Math.max(0, i - 4), i + 1).join('\n');
       const guarded = new RegExp('typeof ' + name + ' ===').test(near)
@@ -6478,14 +6485,14 @@ test('Navigation and focus visuals: 44pt targets, layers, safe areas, theme colo
   buttons.forEach((b, i) => assert(/className="nx-chip/.test(b) || /(minHeight|height|minWidth): (4[4-9]|[5-9]\d)\b/.test(b) || /style=\{btn\}|Object\.assign\(\{\}, btn,/.test(b), 'focus button #' + (i + 1) + ' is shorter than 44pt: ' + b.slice(0, 110).replace(/\s+/g, ' ')));
   // поля ввода 16px: без автозума
   const fields = [...fxUi.matchAll(/<(input|textarea)\b/g)].map(m => fxUi.slice(m.index, fxUi.indexOf('/>', m.index)));
-  assert(fields.length === 2 && fields.every(f => /fontSize: (1[6-9]|2\d)\b/.test(f)), 'note and weight fields are 16px or larger');
-  assert(fxUi.includes('inputMode="decimal"') && fxUi.includes('maxLength={FX_NOTE_MAX}') && fxUi.includes('onBlur={() => props.onSave(text)}'), 'decimal keypad for the weight; the note is saved on blur and limited');
+  assert(fields.length === 1 && fields.every(f => /fontSize: (1[6-9]|2\d)\b/.test(f)) && /<textarea[^]*?fontSize: 16 \}/.test(prUi), 'note and weight fields are 16px or larger');
+  assert(fxUi.includes('inputMode="decimal"') && prUi.includes('maxLength={FX_NOTE_MAX}'), 'decimal keypad for the weight; the note is saved on blur and limited');
   // цвета: токены темы, цвет дня, бирюзовый "отдых окончен" и чёрный текст на цвете (как у прежнего таймера)
   const bare = (nvUi + fxUi).replace(/\/\/.*$/gm, '').replace(/#00d4aa(50)?\b|#000\b/g, '');
   assertNot(/#[0-9a-fA-F]{3,8}\b/.test(bare), 'no bare colours');
   [...(nvUi + fxUi).matchAll(/var\((--[a-z]+-[0-9a-z]+)\)/g)].forEach(m => assert((m[1].startsWith('--nx-') ? betaRead('look.jsx') : headSrc).includes(m[1] + ':'), 'unknown theme token ' + m[1]));
   // тексты
-  const code = (nvFile + '\n' + fxFile).replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[^]*?\*\/\}/g, '');
+  const code = (nvFile + '\n' + fxFile + '\n' + prFile).replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[^]*?\*\/\}/g, '');
   const texts = [...code.matchAll(/"([^"\n]*[А-Яа-яЁё][^"\n]*)"/g)].map(m => m[1]).concat([...code.matchAll(/>\s*([^<>{}\n]*[А-Яа-яЁё][^<>{}\n]*)\s*</g)].map(m => m[1]));
   const hits = texts.filter(t => /(?<![А-Яа-яЁё])(Вы|вы|Вам|вам|Ваш|ваш|ты|Ты|тебе|твой|твоя)(?![А-Яа-яЁё])/.test(t) || /(?<![А-Яа-яЁё])(Выбери|Выберите|Нажми|Нажмите|Сделай|Сделайте|Впиши|Впишите|Запиши|Запишите)(?![А-Яа-яЁё])/.test(t));
   assert(texts.length >= 18 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
@@ -6748,12 +6755,6 @@ test('Today: expected duration and fresh records', () => {
 
 test('Workout: warm-up sets, last time, result line, removing a set', () => {
   const nx = loadNx();
-  const w = (kg, bb, bar) => nx.nxWarmSets(kg, bb, bar).map(s => s.kg + 'x' + s.reps).join(' ');
-  assert(w('100', true, 20) === '20x10 50x6 70x4 85x2', 'barbell 100: ' + w('100', true, 20));
-  assert(w('40', true, 20) === '20x10 27.5x4', 'barbell 40, always heavier than the previous one: ' + w('40', true, 20));
-  assert(w('25', true, 20) === '' && w('', true, 20) === '' && w(undefined, true, 20) === '' && w('8', false) === '', 'a light weight needs no warm-up');
-  assert(w('32,5', false) === '16x10 24x5', 'dumbbells: ' + w('32,5', false));
-  for (let kg = 20; kg <= 250; kg += 2.5) nx.nxWarmSets(kg, true, 20).forEach((s, i, a) => assert(s.kg < kg && s.kg >= 20 && s.kg % 2.5 === 0 && (!i || s.kg > a[i - 1].kg), 'warm-up for ' + kg + ' must grow in plates that exist: ' + JSON.stringify(a)));
   const past = { sets: [{ w: '62.5', r: 8 }, { w: '60', r: null }] };
   assert(nx.nxPrev(past, 0) === '62,5 x 8' && nx.nxPrev(past, 1) === '60' && nx.nxPrev(past, 2) === '' && nx.nxPrev(null, 0) === '', 'last time, set by set');
   const s = [{ done: true, weight: '95', reps: 8 }, { done: true, weight: '95', reps: 7 }];
@@ -6762,7 +6763,8 @@ test('Workout: warm-up sets, last time, result line, removing a set', () => {
   const fin = src.slice(src.indexOf('function finishWorkout'), src.indexOf('function finishWorkout') + 1500);
   const ses = fs.readFileSync(path.join(__dirname, '..', 'src', 'beta', 'session.jsx'), 'utf8');
   assert(fin.includes('prog.exDone < prog.need') && ses.includes('const can = prog.exDone >= prog.need;') && ses.includes('const left = prog.need - prog.exDone;') && !/NX_NEED/.test(ses), 'the button takes the rule from the same place as finishWorkout');
-  info('100 kg: ' + w('100', true, 20));
+  assert(ses.includes('prWarm(work, ex.name, wtOf(data, ex.id, ex.name))'), 'warm-up sets come from the shared module');
+  info(nx.nxDoneLine(s, 2, 'кг'));
 });
 
 test('Journal: sets in one line, lifted weight only when all reps are known, months, marks', () => {
@@ -7304,6 +7306,38 @@ test('A finished day: the card instead of empty sets, the tick on the day button
   const fin = src.slice(src.indexOf('  function finishWorkout() {'), src.indexOf('stopTimer();   // тренировка сохранена'));
   assert(fin.includes('setAgainKey(null);'), 'after the second workout the day is finished again');
   info('Monday to Sunday, repeats counted, unfinished ignored');
+});
+
+test('Warm-up sets: from the empty bar, by weights that exist in the gym', () => {
+  const fx = loadFx();
+  const w = (kg, name, o) => fx.prWarmLine(fx.prWarm(kg, name, Object.assign({ kind: 'bar', row: '2', total: false, bar: 20 }, o)));
+  assert(w('100', 'Жим штанги лёжа') === '20 x 10, 50 x 6, 70 x 4, 85 x 2', 'barbell 100: ' + w('100', 'Жим штанги лёжа'));
+  assert(w('40', 'Жим штанги лёжа') === '20 x 10, 27.5 x 4', 'barbell 40, always heavier than the previous one: ' + w('40', 'Жим штанги лёжа'));
+  assert(w('25', 'Жим штанги лёжа') === '' && w('', 'x') === '' && w(undefined, 'x') === '' && w('8', 'x', { kind: 'db' }) === '', 'a light weight needs no warm-up');
+  [20, 15, 12.5, 10].forEach(bar => { for (let kg = 20; kg <= 250; kg += 2.5) fx.prWarm(kg, 'x', { kind: 'bar', bar: bar }).forEach((s, i, a) => assert(s.kg < kg && s.kg >= bar && (s.kg - bar) % 2.5 === 0 && (!i || s.kg > a[i - 1].kg), 'warm-up for ' + kg + ' on ' + bar + ' must grow in plates that exist: ' + JSON.stringify(a))); });
+  assert(fx.prWarmLine(fx.prWarm(40, 'x', { kind: 'bar', bar: 20 }), 'кг') === '20 кг x 10, 27.5 x 4', 'the unit is said once');
+  // гантели - из ряда в зале, пара - чётным весом пары, блок - по 2.5
+  assert(w('30', 'Жим гантелей', { kind: 'db' }) === '14 x 10, 22 x 5' && w('30', 'Жим гантелей', { kind: 'db', row: '2.5' }) === '15 x 10, 22.5 x 5', 'the rack: ' + w('30', 'Жим гантелей', { kind: 'db' }) + ' / ' + w('30', 'Жим гантелей', { kind: 'db', row: '2.5' }));
+  assert(w('48', 'Жим гантелей', { kind: 'db', total: true }) === '24 x 10, 36 x 5' && w('16', 'Жим гантелей', { kind: 'db', total: true }) === '', 'a pair: ' + w('48', 'Жим гантелей', { kind: 'db', total: true }));
+  assert(w('52.5', 'Тяга верхнего блока', { kind: '' }) === '27.5 x 10, 40 x 5', 'a cable: ' + w('52.5', 'Тяга верхнего блока', { kind: '' }));
+  ['Подтягивания широким хватом', 'Отжимания на брусьях', 'Подтягивания в тренажёре (с помощью)'].forEach(n => assert(w('20', n, { kind: '' }) === '', 'an added or assisting weight says nothing about the warm-up: ' + n));
+  // в основной версии - строкой у текущего упражнения, пока оно не начато, и не при правке старой записи
+  assert(src.includes('const warm = fxNow === baseEx.id && exProg.done === 0 && (prog.done === 0 || wtHow.kind === "bar") && !kpRes(data, sessionKey)') && src.includes('Разминочные подходы: <span'), 'one line on the current card only');
+  info('100 kg: ' + w('100', 'Жим штанги лёжа'));
+});
+
+test('Rest bar (main version): names the next set or the next exercise', () => {
+  const fx = loadFx();
+  const n = { id: 'a', exId: 'bench', name: 'Жим штанги лёжа', set: 3, of: 4, weight: '72.5' };
+  assert(fx.prNextText(n, 'bench', 'кг').join('|') === 'Подход 3|72.5 кг', 'the same exercise: set and weight');
+  assert(fx.prNextText(Object.assign({}, n, { weight: '' }), 'bench', 'кг').join('|') === 'Подход 3|', 'no weight known - nothing invented');
+  assert(fx.prNextText(n, 'squat', 'кг').join('|') === 'Дальше|Жим штанги лёжа' && fx.prNextText(n, '', 'кг')[1] === 'Жим штанги лёжа', 'another exercise, or the app was reopened: its name');
+  assert(fx.prNextText(null, 'bench', 'кг').join('|') === 'Всё сделано|', 'nothing left');
+  assert(src.includes('<PrNext next={fxTimerNext} last={lastEx}') && src.includes('- 270 - (askNotif ? 52 : 0)') && prUi.includes('if (props.room < 64) return'), 'on a narrow screen the bar keeps only the ring and the buttons');
+  const texts = [...prUi.replace(/\/\/.*$/gm, '').matchAll(/"([^"\n]*[А-Яа-яЁё][^"\n]*)"/g)].map(m => m[1]).concat([...prUi.matchAll(/>([^<>{}\n]*[А-Яа-яЁё][^<>{}\n]*)</g)].map(m => m[1]));
+  assert(texts.length >= 4 && !texts.some(t => /(?<![А-Яа-яЁё])(вы|вам|ваш|ты|тебе|твой|впиши|запиши|нажми)/i.test(t)), 'shared texts are neutral: ' + texts.join(' | '));
+  assertNot(/#[0-9a-fA-F]{3,8}\b/.test(prUi), 'theme tokens only');
+  info('"Подход 3, 72.5 кг"; "Дальше: Жим штанги лёжа"');
 });
 
 test('Warmup: items can be ticked, ticks belong to the day and the workout', () => {

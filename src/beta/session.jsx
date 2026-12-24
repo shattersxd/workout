@@ -15,28 +15,6 @@ function nxPrev(past, i) {
   return String(s.w).replace(".", ",") + (s.r ? " x " + s.r : "");
 }
 
-// Разминочные подходы к рабочему весу. barbell: начинаем с пустого грифа (bar), вес кратен 2.5;
-// иначе - половина и три четверти рабочего, шаг 1 кг. Лёгкому весу разминка не нужна - пусто.
-function nxWarmSets(work, barbell, bar) {
-  const w = parseFloat(String(work === undefined || work === null ? "" : work).replace(",", "."));
-  if (!(w > 0)) return [];
-  const out = [];
-  const push = function (kg, reps) { if (kg > 0 && kg < w && (!out.length || kg > out[out.length - 1].kg)) out.push({ kg: kg, reps: reps }); };
-  if (barbell) {
-    if (w < bar * 1.5) return [];
-    const near = function (k) { return Math.max(bar, Math.round(w * k / 2.5) * 2.5); };
-    push(bar, 10);
-    push(near(0.5), 6);
-    push(near(0.7), 4);
-    if (w >= bar * 3) push(near(0.85), 2);
-    return out;
-  }
-  if (w < 10) return [];
-  push(Math.round(w * 0.5), 10);
-  push(Math.round(w * 0.75), 5);
-  return out;
-}
-
 // Строка выполненного: "4 x 95 кг, повторы 8, 8, 7" (функции fx и rx - focus.jsx и reps.jsx)
 function nxDoneLine(sets, n, unit) {
   const w = fxSummary(sets, n);
@@ -213,7 +191,7 @@ function NxSets(props) {
   it.sets.forEach((s, i) => { if (next < 0 && !s.done) next = i; });
   const work = next >= 0 ? it.sets[next].weight || x.suggest(ex.id, next) : "";
   const barbell = fxIsBarbell(ex.name);
-  const warm = props.first || barbell ? nxWarmSets(work, barbell, fxBarGet(ex.id, ex.name)) : [];
+  const warm = props.first || barbell ? prWarm(work, ex.name, wtOf(data, ex.id, ex.name)) : [];
   const tabs = [["how", "Техника"], ["note", "Заметка"]].concat(barbell ? [["plates", "Блины"]] : []).concat(warm.length && fxDone(it) === 0 ? [["warm", "Разминочные подходы"]] : []);
   const drop = nxCanDrop(it.sets, it.n);
   return (
@@ -267,7 +245,7 @@ function NxSets(props) {
               {ex.danger && <div style={{ marginTop: 12 }}><div style={{ fontWeight: 600, color: "var(--nx-bad)" }}>Частые ошибки</div><div className="nx-s" style={{ marginTop: 3 }}>{ex.danger}</div></div>}
             </>
           )}
-          {panel === "note" && <FxNote value={data.notes && data.notes[ex.id]} onSave={text => x.setData(prev => fxNoteSet(prev, ex.id, text))} />}
+          {panel === "note" && <FxNote cls="nx-input" value={data.notes && data.notes[ex.id]} onSave={text => x.setData(prev => fxNoteSet(prev, ex.id, text))} />}
           {panel === "plates" && <FxPlates key={"pl-" + ex.id} exId={ex.id} name={ex.name} weight={work || x.lastWeight(ex.id)} color={props.color} />}
           {panel === "warm" && (
             <>

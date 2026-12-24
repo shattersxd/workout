@@ -1352,7 +1352,7 @@ function scheduledDay(sched) {
 // Формат: { app, version, exportedAt, data }. Загрузка только ДОБАВЛЯЕТ недостающее
 // (журнал по ts, сессии и пр. по ключу), локальные данные не перезаписываются.
 const BACKUP_APP = "workout-tracker";
-// planSwaps - запомненные замены по дням (src/features/liveedit.jsx), notes - заметки к упражнениям (src/beta/focus.jsx):
+// planSwaps - запомненные замены по дням (src/features/liveedit.jsx), notes - заметки к упражнениям (src/features/prep.jsx):
 // это часть плана, поэтому они идут в файл копии
 const BACKUP_BUCKETS = ["sessions", "customSets", "addedEx", "skipped", "swaps", "customWorkouts", "planSwaps", "notes"];
 
@@ -1720,6 +1720,7 @@ export default function App() {
   const [expandedEx, setExpandedEx] = useState(null);
   const [foldEx, setFoldEx] = useState({});        // свёрнутость карточек: "сессия|упражнение" -> true/false; нет ключа - свёрнуто, если выполнено
   const [justSet, setJustSet] = useState(null);    // подход, на который только что нажали: анимация только у него
+  const [noteEx, setNoteEx] = useState(null);   // у какого упражнения открыто поле заметки
   const [wtOpen, setWtOpen] = useState(null);      // у какого подхода открыта лента весов: "сессия|упражнение|номер"
   const [againKey, setAgainKey] = useState(null);  // сделанную сегодня тренировку решили записать ещё раз: ключ сессии
   const foldTimers = useRef({});
@@ -1762,7 +1763,7 @@ export default function App() {
   const notifTimerRef = useRef(null);
   const endsAtRef = useRef(null); // mirror of timer.endsAt for setInterval closure
   const importRef = useRef(null); // скрытый input[type=file] для загрузки копии
-  const lastExRef = useRef("");   // "ключ тренировки|упражнение" последнего отмеченного подхода (src/beta/focus.jsx)
+  const lastExRef = useRef("");   // "ключ тренировки|упражнение" последнего отмеченного подхода (src/features/prep.jsx)
 
   useEffect(() => { saveData(data); }, [data]);
 
@@ -3093,7 +3094,7 @@ export default function App() {
   const navLift = typeof NV_H === "number" ? NV_H : 0;
   // Карточка отдыха выше на ряд чисел, пока она спрашивает о повторах (src/beta/reps.jsx, только в тестовой сборке)
   const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;
-  // Текущее упражнение и "что дальше" для таймера (src/beta/focus.jsx, только в тестовой сборке)
+  // Текущее упражнение и "что дальше" для панели отдыха (src/features/prep.jsx)
   const fxItems = typeof fxCurrent === "function" ? getSessionExercises().filter(e => !isSkipped(e.id)).map(e => { const x = getExercise(e.id); const n = getExSets(e.id); return { id: e.id, exId: x.id, name: x.name, n: n, sets: Array.from({ length: n }, (_, i) => getSetData(x.id, i)) }; }) : null;
   const lastEx = lastExRef.current.indexOf(sessionKey + "|") === 0 ? lastExRef.current.slice(sessionKey.length + 1) : "";
   const fxNow = fxItems ? fxCurrent(fxItems, lastEx) : null;
@@ -3286,6 +3287,10 @@ export default function App() {
               const flip = () => { setFoldEx(prev => ({ ...prev, [foldKey]: !folded })); if (!folded) setExpandedEx(null); };
               const lastMax = exHist.length ? exHist[exHist.length - 1].maxW : 0;
               const wtHow = wtOf(data, ex.id, ex.name);
+              const note = data.notes && data.notes[ex.id];
+              // Разминочные подходы: у упражнения, с которого начинается тренировка, и у штанги - пока ни один подход не отмечен
+              const warm = fxNow === baseEx.id && exProg.done === 0 && (prog.done === 0 || wtHow.kind === "bar") && !kpRes(data, sessionKey)
+                ? prWarm(getSetData(ex.id, 0).weight || getSuggestedWeight(ex.id, 0), ex.name, wtHow) : [];
               const setsLine = getExSets(baseEx.id) + " x " + repsText(ex.reps);
 
               // In edit mode show skipped cards dimmed with toggle
@@ -3343,6 +3348,10 @@ export default function App() {
                   <div style={{ display: "grid", gridTemplateRows: bodyOff ? "0fr" : "1fr", visibility: bodyOff ? "hidden" : "visible", transition: "grid-template-rows 0.28s ease, visibility 0.28s" }}>
                   <div style={{ minHeight: 0, overflow: "hidden" }}>
 
+                  {!skipped && !editMode && note && noteEx !== baseEx.id && (
+                    <div style={{ margin: "0 14px 10px", padding: "1px 0 1px 10px", borderLeft: `2px solid ${w.color}80`, fontSize: 14, lineHeight: 1.4, color: "var(--tx-ccc)", overflowWrap: "anywhere" }}>{note}</div>
+                  )}
+
                   {/* Прошлые тренировки: наибольший вес каждой. Не менялся - одно число */}
                   {!skipped && !editMode && lastMax > 0 && !exHist.some(h => h.maxW !== exHist[0].maxW) && (
                     <div style={{ padding: "0 14px 10px", fontSize: 12, color: "var(--tx-888)" }}>
@@ -3364,6 +3373,12 @@ export default function App() {
                         style={{ minHeight: 44, padding: "0 14px", borderRadius: 8, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "var(--tx-7fc79a)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
                         ВЗЯТЬ
                       </button>
+                    </div>
+                  )}
+
+                  {!skipped && !editMode && warm.length > 0 && (
+                    <div style={{ padding: "0 14px 10px", fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)" }}>
+                      Разминочные подходы: <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{prWarmLine(warm, weightUnit(ex.name))}</span>
                     </div>
                   )}
 
@@ -3405,14 +3420,22 @@ export default function App() {
                         </div>
                       );
                     })}
-                    <div style={{ display: "flex", alignItems: "center", gap: 4, paddingLeft: 18, marginTop: -2 }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", paddingLeft: 8, marginTop: -2 }}>
                       <button onClick={() => { holdFold(foldKey, null); setExSets(baseEx.id, getExSets(baseEx.id) - 1); }} disabled={getExSets(baseEx.id) <= 1} aria-label="Убрать подход" style={{ ...cardBtn, opacity: getExSets(baseEx.id) <= 1 ? 0.4 : 1 }}>- подход</button>
                       <button onClick={() => setExSets(baseEx.id, getExSets(baseEx.id) + 1)} aria-label="Добавить подход" style={cardBtn}>+ подход</button>
                       <span style={{ flex: 1 }} />
+                      <button onClick={() => setNoteEx(noteEx === baseEx.id ? null : baseEx.id)} aria-expanded={noteEx === baseEx.id} aria-label={"Заметка: " + ex.name}
+                        style={{ ...cardBtn, color: noteEx === baseEx.id ? ink(w.color) : "var(--tx-999)" }}>Заметка</button>
                       <button onClick={() => setExpandedEx(isExpanded ? null : baseEx.id)} aria-expanded={isExpanded} aria-label={"Техника: " + ex.name}
                         style={{ ...cardBtn, color: isExpanded ? ink(w.color) : "var(--tx-999)" }}>Техника</button>
                     </div>
                   </div>
+                  )}
+
+                  {noteEx === baseEx.id && !skipped && !editMode && (
+                    <div className="app-anim" style={{ padding: "0 14px 14px", animation: "achIn 0.25s ease-out" }}>
+                      <FxNote key={ex.id} auto value={note} onSave={text => setData(prev => fxNoteSet(prev, ex.id, text))} />
+                    </div>
                   )}
 
                   {/* Техника */}
@@ -4615,10 +4638,8 @@ export default function App() {
                     </span>}
               </div>
             </div>
-            {/* Text. На узком экране слово не влезает рядом с кнопками, а время и так в кольце */}
-            <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: done ? 700 : 400, color: done ? "var(--tx-00d4aa)" : "var(--tx-888)", overflow: "hidden", whiteSpace: "nowrap" }}>
-              {done ? "Отдых окончен" : askNotif || window.innerWidth < 360 ? "" : "Отдых"}
-            </div>
+            {/* Что дальше: PrNext в src/features/prep.jsx. room - что остаётся от панели без кольца, кнопок и зазоров */}
+            <PrNext next={fxTimerNext} last={lastEx} unit={fxTimerNext ? weightUnit(fxTimerNext.name) : ""} done={done} room={Math.min(window.innerWidth - 24, 520) - 270 - (askNotif ? 52 : 0)} />
             {!done && <button onClick={() => addTime(30)} style={btn}>+30 с</button>}
             {!done && <button onClick={() => addTime(60)} style={btn}>+1 мин</button>}
             {askNotif && <button onClick={requestNotifPermission} aria-label="Включить уведомления" title="Включить уведомления" style={btn}>🔔</button>}

@@ -1,47 +1,12 @@
 // ==== ФОКУС НА ТРЕНИРОВКЕ (тестовая версия) ====
 // Детали экрана тренировки (сам экран - session.jsx):
-//   1. текущее упражнение: начатое, а если такого нет - первое несделанное;
-//   2. заметка к упражнению ("сиденье 4, хват шире плеч"): хранится по id упражнения и видна каждый раз;
-//   3. таймер отдыха с крупными кнопками (-30, +30, пропустить) и строкой "Далее подход 3, 95 кг";
-//   4. блины на штангу: сколько вешать на каждую сторону для нужного веса.
+//   1. таймер отдыха с крупными кнопками (-30, +30, пропустить) и строкой "Далее подход 3, 95 кг";
+//   2. блины на штангу: сколько вешать на каждую сторону для нужного веса.
+// Текущее упражнение, "что дальше" и заметки - общие для обеих версий: src/features/prep.jsx
 // Тексты без "ты" и "вы". Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже) и
 // написано обычным JS.
 
-const FX_NOTE_MAX = 240;
 // Блины, грифы и числа веса (FX_BARS, fxPlates, fxWeight...) - общие для обеих версий: src/features/weights.jsx
-
-// ---- Текущее упражнение ----
-// items - видимые упражнения по порядку: [{ id (слот), exId (что делается), name, n, sets: [{ done, weight }] }]
-function fxDone(it) {
-  let d = 0;
-  for (let i = 0; i < it.n; i++) if (it.sets[i] && it.sets[i].done) d++;
-  return d;
-}
-// Начатое, но не законченное; если такого нет - первое незаконченное; всё сделано - null.
-// last - id упражнения, где отмечен последний подход: из нескольких начатых текущее - оно (станок заняли, сделали
-// подход другого - дальше идёт другое, а не первое начатое)
-function fxCurrent(items, last) {
-  let first = null, started = null, recent = null;
-  (items || []).forEach(function (it) {
-    const d = fxDone(it);
-    if (d >= it.n) return;
-    if (first === null) first = it.id;
-    if (started === null && d > 0) started = it.id;
-    if (last && d > 0 && it.exId === last) recent = it.id;
-  });
-  return recent !== null ? recent : started !== null ? started : first;
-}
-// Что делать после отдыха: { id, exId, name, set, of, weight } - следующий неотмеченный подход текущего упражнения
-function fxNext(items, last) {
-  const id = fxCurrent(items, last);
-  if (id === null) return null;
-  let it = null;
-  items.forEach(function (x) { if (x.id === id) it = x; });
-  for (let i = 0; i < it.n; i++) {
-    if (!(it.sets[i] && it.sets[i].done)) return { id: it.id, exId: it.exId, name: it.name, set: i + 1, of: it.n, weight: it.sets[i] && it.sets[i].weight ? String(it.sets[i].weight) : "" };
-  }
-  return null;
-}
 
 // Веса выполненного упражнения одной строкой: "4 x 95" при одинаковых, иначе "95 / 95 / 92.5"
 // Все без веса (упражнение на время) - пустая строка
@@ -54,35 +19,7 @@ function fxSummary(sets, n) {
   return ws.join(" / ");
 }
 
-// ---- Заметки ----
-function fxNoteClean(text) {
-  return String(text === undefined || text === null ? "" : text).replace(/\s+/g, " ").trim().slice(0, FX_NOTE_MAX);
-}
-// Новая копия data с заметкой упражнения; пустая заметка убирается; без изменений - тот же объект
-function fxNoteSet(data, exId, text) {
-  const clean = fxNoteClean(text);
-  const cur = (data.notes && data.notes[exId]) || "";
-  if (clean === cur) return data;
-  const notes = Object.assign({}, data.notes || {});
-  if (clean) notes[exId] = clean; else delete notes[exId];
-  return Object.assign({}, data, { notes: notes });
-}
-
 // ---- Интерфейс ----
-// Поле заметки. Сохраняется, когда поле теряет фокус.
-function FxNote(props) {
-  const [text, setText] = useState(props.value || "");
-  useEffect(function () { setText(props.value || ""); }, [props.value]);
-  return (
-    <div>
-      <textarea className="nx-input" value={text} rows={2} maxLength={FX_NOTE_MAX} placeholder="Например: сиденье 4, хват шире плеч" aria-label="Заметка к упражнению"
-        onChange={e => setText(e.target.value)} onBlur={() => props.onSave(text)}
-        style={{ background: "var(--nx-2)", padding: "11px 14px", resize: "vertical", lineHeight: 1.4, fontSize: 16 }} />
-      <div className="nx-xs" style={{ marginTop: 6 }}>Показывается под названием на каждой тренировке</div>
-    </div>
-  );
-}
-
 // Блины на штангу
 function FxPlates(props) {
   const [weight, setWeight] = useState(props.weight ? String(props.weight) : "");
