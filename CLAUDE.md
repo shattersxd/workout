@@ -54,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 470/470
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 473/473
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -62,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **470/470 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **473/473 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -147,6 +147,8 @@ python3 scripts/build.py --check                     # index.html не отст�
   вторая тренировка за день встаёт рядом. Всё это в `src/features/keep.jsx` (обе версии), мимо него журнал не писать.
 - Прошлые веса читаются из журнала (`getPastExSets`), а не только из `sessions`:
   `finishWorkout` удаляет сессию после сохранения. Нет в этой тренировке - берутся из другой (`src/features/past.jsx`, обе версии).
+- Повторы (`src/features/reps.jsx`, обе версии) записываются только по нажатию: значения по умолчанию нет, неизвестное остаётся неизвестным.
+  Прибавка веса не предлагается, пока в прошлый раз верх диапазона взят не во всех подходах.
 - Прогрессия сортируется по строке ISO-даты, не по `ts`.
 - Даты — по местному времени: `todayKey()` без `toISOString()`. «Сегодня» закреплено (`dayPin`) и меняется только в `roll()`:
   iOS держит приложение в памяти сутками. Для данных тренировки не брать `new Date()` в обход `todayKey()`.
@@ -177,7 +179,6 @@ python3 scripts/build.py --check                     # index.html не отст�
 - Бета всегда тёмная (панели на hex). Не обещать звук и музыку при свёрнутом приложении.
 - В бете свои экраны (`look`, `home`, `session`, `log`, `stats`, `more`, `plan`) и вкладки внизу (`nav.jsx`), общей шапки нет; всё прижатое к низу поднимается на `navLift`.
   В `App` они подключены через один объект `nx` (`null` в основной версии); тексты новых экранов - без «ты»/«вы» и обычным регистром.
-- Повторы (`reps.jsx`) записываются только по нажатию: значения по умолчанию нет, неизвестное остаётся неизвестным.
 - Гифки упражнений (`src/features/media.jsx`, есть и в основной версии) принадлежат Gym visual и подключены **по ссылке** на CDN, в репозиторий не
   копируются; подпись «© Gym visual — https://gymvisual.com/» под каждой обязательна, размер не больше 180 пикселей.
   У каждого упражнения основных тренировок беты гифка обязана быть и показывать именно его (тест); в основной
@@ -198,7 +199,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 32 секции, 470 теста. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 32 секции, 473 теста. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 
@@ -225,5 +226,5 @@ python3 scripts/build.py --check                     # index.html не отст�
 | `src/beta/nav.jsx`, `src/beta/focus.jsx`: вкладками внизу, шапкой, таймером отдыха, заметками, блинами | `docs/claude/beta-nav-focus.md` |
 | `src/beta/look.jsx`, `home.jsx`, `session.jsx`, `log.jsx`, `stats.jsx`, `more.jsx`, `plan.jsx`: экранами беты и её оформлением | `docs/claude/beta-redesign.md` |
 | `src/features/weights.jsx` (ряды гантелей, блины, кнопки - и +, лента весов), `src/features/past.jsx`, `src/features/prep.jsx` (что дальше на панели отдыха, разминочные подходы, заметки) | `docs/claude/workout-logic.md` |
-| `src/beta/reps.jsx`, записью повторов, полем `r` в журнале, советом по прогрессии | `docs/claude/beta-reps.md` |
+| `src/features/reps.jsx` (правила и вид основной), `src/beta/reps.jsx` (вид беты), записью повторов, полем `r` в журнале, советом по прогрессии | `docs/claude/beta-reps.md` |
 | `src/features/exercises.jsx`, `src/features/media.jsx`, `src/features/split.jsx`, `src/beta/fullbody.jsx`, гифками, составом push/pull/legs, фулбади | `docs/claude/exercises-media.md` |

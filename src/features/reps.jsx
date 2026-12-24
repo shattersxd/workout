@@ -1,0 +1,176 @@
+// ==== ФАКТИЧЕСКИЕ ПОВТОРЫ (обе версии) ====
+// Раньше в подходе хранился только вес, повторы были диапазоном из программы ("8-10"). Теперь к подходу можно
+// записать, сколько повторов сделано на самом деле:
+//   - после отметки подхода в карточке отдыха появляется ряд чисел: одно нажатие во время отдыха - и повторы
+//     записаны (лишнего шага в самой тренировке нет: отдыхать всё равно надо);
+//   - в строке подхода стоит кнопка: показывает записанное число, по нажатию - окно с числами. В бете она есть всегда,
+//     в основной - у отмеченного подхода, на месте кнопок "-" и "+";
+//   - ничего не выдумывается: если число не выбрано, повторы остаются неизвестными, как раньше;
+//   - запись уходит в журнал (95x8), на свёрнутую выполненную карточку и в подсказку перед следующей тренировкой:
+//     "прошлый раз 8, 8, 7 - сначала 10 во всех подходах, потом прибавка веса" (двойная прогрессия).
+// У упражнений на время ("30 сек") повторов нет, там всё по-прежнему.
+// Данные: sessions[ключ][id упражнения][номер подхода].reps (число) и поле r у подхода в записи журнала.
+// Тексты без "ты" и "вы". Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже).
+
+const RX_MAX = 200;        // больше в подходе не бывает: защита от опечатки
+const RX_ASK_H = 84;       // на столько вырастает карточка отдыха, когда в ней ряд чисел
+
+// Диапазон из программы: "8-10" -> { lo: 8, hi: 10 }, "12" -> { lo: 12, hi: 12 }, "10-12 на сторону" -> 10..12.
+// Упражнение на время или без чисел - null (повторы не записываются).
+function rxPlan(str) {
+  const s = String(str === undefined || str === null ? "" : str).toLowerCase();
+  if (/сек|мин/.test(s)) return null;
+  const m = s.match(/\d+/g);
+  if (!m) return null;
+  const a = parseInt(m[0], 10), b = m.length > 1 ? parseInt(m[1], 10) : a;
+  if (!(a > 0) || !(b > 0)) return null;
+  return { lo: Math.min(a, b), hi: Math.max(a, b) };
+}
+
+function rxValid(n) {
+  return typeof n === "number" && isFinite(n) && n === Math.floor(n) && n >= 1 && n <= RX_MAX;
+}
+
+// Шесть чисел для быстрого выбора во время отдыха: диапазон программы и соседи
+function rxChips(plan) {
+  if (!plan) return [];
+  let lo = plan.lo - 1, hi = plan.hi + 1;
+  if (hi - lo + 1 > 6) { lo = plan.hi - 5; hi = plan.hi; }      // широкий диапазон: верхние шесть
+  while (hi - lo + 1 < 6) { if (lo > 1) lo--; else hi++; }      // узкий: добираем снизу, потом сверху
+  if (lo < 1) { hi += 1 - lo; lo = 1; }
+  const out = [];
+  for (let i = lo; i <= hi; i++) out.push(i);
+  return out;
+}
+
+// Сколько чисел показать в окне выбора
+function rxGridMax(plan) {
+  return Math.max(20, plan ? plan.hi + 5 : 20);
+}
+
+// Новая копия data с числом повторов у подхода (null - убрать запись); без изменений - тот же объект
+function rxSetReps(data, key, exId, setIdx, reps) {
+  const cur = data.sessions && data.sessions[key] && data.sessions[key][exId] && data.sessions[key][exId][setIdx];
+  const had = cur && cur.reps !== undefined ? cur.reps : null;
+  const next = reps === null || reps === undefined ? null : reps;
+  if (next !== null && !rxValid(next)) return data;
+  if (had === next) return data;
+  const sessions = Object.assign({}, data.sessions || {});
+  const sess = Object.assign({}, sessions[key] || {});
+  const ex = Object.assign({}, sess[exId] || {});
+  const set = Object.assign({ weight: "", done: false }, ex[setIdx] || {});
+  if (next === null) delete set.reps; else set.reps = next;
+  ex[setIdx] = set; sess[exId] = ex; sessions[key] = sess;
+  return Object.assign({}, data, { sessions: sessions });
+}
+
+// Подход для записи журнала и обратно (при "Дополнить")
+function rxDetail(sd) {
+  const out = { w: (sd && sd.weight) || "", done: !!(sd && sd.done) };
+  if (sd && rxValid(sd.reps)) out.r = sd.reps;
+  return out;
+}
+function rxRestore(s) {
+  const out = { weight: (s && s.w) || "", done: !!(s && s.done) };
+  if (s && rxValid(s.r)) out.reps = s.r;
+  return out;
+}
+
+// Подпись подхода в журнале: "95x8", без повторов - как раньше ("OK" - сделан без веса, упражнение на время)
+function rxLabel(s) {
+  if (!s) return "-";
+  if (!s.w) return !s.done ? "-" : rxValid(s.r) ? "x" + s.r : "OK";
+  return rxValid(s.r) ? s.w + "x" + s.r : String(s.w);
+}
+
+// Повторы выполненных подходов строкой "8, 8, 7"; неизвестное - "?"; ничего не записано - ""
+function rxList(sets, n) {
+  const out = [];
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    const s = sets && sets[i];
+    if (!s || !s.done) continue;
+    if (rxValid(s.reps)) { out.push(String(s.reps)); any = true; } else out.push("?");
+  }
+  return any ? out.join(", ") : "";
+}
+
+// Повторы подходов записи одной строкой: "8, 8, ?"; ничего не записано - ""
+function rxJoin(list) {
+  return list.some(rxValid) ? list.map(function (r) { return rxValid(r) ? String(r) : "?"; }).join(", ") : "";
+}
+
+// Прошлое выполнение упражнения по записям и по журналу всех дней: поиск общий (src/features/past.jsx), здесь
+// повторы проверяются (мусор из файла копии - "неизвестно")
+function rxClean(p) {
+  return p ? Object.assign({}, p, { sets: p.sets.map(function (s) { return { w: s.w, r: rxValid(s.r) ? s.r : null }; }) }) : null;
+}
+function rxPast(entries, exId, skipDate, skipTs) { return rxClean(pwLast(entries, exId, skipDate, skipTs)); }
+function rxPastOther(history, exId, skipDate, skipTs) { return rxClean(pwOther(history, exId, skipDate, skipTs)); }
+
+// Совет по двойной прогрессии. Нужны повторы ВСЕХ подходов прошлого раза, иначе совета нет.
+// { up: true } - верх диапазона взят во всех подходах, можно прибавлять вес; { up: false } - сначала добрать повторы.
+function rxAdvice(past, planStr) {
+  const plan = rxPlan(planStr);
+  if (!past || !plan || !past.sets.length) return null;
+  if (!past.sets.every(function (s) { return s.r !== null; })) return null;
+  const reps = past.sets.map(function (s) { return s.r; });
+  const up = reps.every(function (r) { return r >= plan.hi; });
+  return { up: up, reps: reps.join(", "), goal: plan.hi };
+}
+// То же для карточки основной версии: прошлый раз этой тренировки (day), иначе любой другой. res - запись, которую
+// сейчас дополняют: "прошлый раз" тогда то, что было ДО неё
+function rxTip(data, day, exId, planStr, today, res) {
+  const own = ((data.history || {})[day] || []).filter(function (e) { return e && (!res || e.date < res.date); });
+  return rxAdvice(rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null)), planStr);
+}
+
+// ---- Интерфейс ----
+// Основная версия; в бете вид свой - RxAsk и RxSheet в src/beta/reps.jsx.
+// Ряд чисел в панели отдыха: сколько повторов было в только что отмеченном подходе
+function RpAsk(props) {
+  const plan = rxPlan(props.plan);
+  if (!plan) return null;
+  const chips = rxChips(plan), known = rxValid(props.reps);
+  const cell = { flex: 1, minWidth: 0, height: 44, padding: 0, borderRadius: 10, border: "1px solid transparent", fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", transition: "background 0.15s" };
+  return (
+    <div style={{ padding: "2px 2px 10px" }}>
+      <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {(props.name ? props.name + ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}
+      </div>
+      <div role="group" aria-label="Повторы" style={{ display: "flex", gap: 3 }}>
+        {chips.map(n => {
+          const sel = props.reps === n, inPlan = n >= plan.lo && n <= plan.hi;
+          return <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel} aria-label={"Повторов " + n}
+            style={Object.assign({}, cell, sel ? { background: props.color, color: "#000" } : inPlan ? { background: "var(--bg-1a1a22)", color: "var(--tx-fff)" } : { background: "none", color: "var(--tx-999)" })}>{n}</button>;
+        })}
+        <button onClick={props.onMore} aria-label="Другое число повторов" style={Object.assign({}, cell, { background: "none", color: "var(--tx-999)" })}>...</button>
+      </div>
+    </div>
+  );
+}
+
+// Окно выбора: все числа, диапазон программы светлее. Стоит выше панели отдыха
+function RpSheet(props) {
+  const p = props.pick, plan = rxPlan(p.plan), nums = [];
+  for (let i = 1; i <= rxGridMax(plan); i++) nums.push(i);
+  const wide = { width: "100%", minHeight: 48, marginTop: 10, borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 13, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
+  return (
+    <div className="app-anim" onClick={props.onClose} style={{ animation: "menuFade 0.18s ease-out", position: "fixed", inset: 0, background: "var(--scrim)", zIndex: 640, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div className="app-anim" role="dialog" aria-modal="true" aria-label={"Повторы, подход " + (p.setIdx + 1)} onClick={e => e.stopPropagation()}
+        style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", borderRadius: "16px 16px 0 0", padding: "20px 20px calc(20px + env(safe-area-inset-bottom))", width: "100%", maxWidth: 560, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch", boxSizing: "border-box" }}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: "var(--tx-fff)" }}>Повторы, подход {p.setIdx + 1}</div>
+        <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)", margin: "4px 0 14px" }}>{p.name}. По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span></div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
+          {nums.map(n => {
+            const sel = props.reps === n, inPlan = plan && n >= plan.lo && n <= plan.hi;
+            return <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel}
+              style={{ minHeight: 48, padding: 0, borderRadius: 10, border: "1px solid " + (sel ? props.color : inPlan ? "var(--bd-333)" : "var(--bd-1a1a22)"), background: sel ? props.color : inPlan ? "var(--bg-1a1a22)" : "none", color: sel ? "#000" : inPlan ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 17, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{n}</button>;
+          })}
+        </div>
+        {rxValid(props.reps) && <button style={wide} onClick={() => props.onPick(null)}>УБРАТЬ ЗАПИСЬ</button>}
+        <button style={wide} onClick={props.onClose}>ЗАКРЫТЬ</button>
+      </div>
+    </div>
+  );
+}

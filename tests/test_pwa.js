@@ -2548,7 +2548,7 @@ test('Progression hint: only after a fully completed exercise, step by equipment
 });
 
 test('Progression hint UI: stays until the first tick while there are empty sets, one tap fills them', () => {
-  assert(src.includes('const progHint = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight) ? getProgressionHint(ex.id, ex.name) : null;'), 'must not vanish at the first press of "+": the buttons below would jump');
+  assert(src.includes('const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);') && src.includes('const progHint = hintOn && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;'), 'must not vanish at the first press of "+": the buttons below would jump');
   assert(src.includes('applyProgression(ex.id, getExSets(baseEx.id), progHint.to)'), 'ВЗЯТЬ must apply the hinted weight');
   const fn = src.slice(src.indexOf('function applyProgression'), src.indexOf('function getLastWeight'));
   assert(fn.includes('!sd.done && !sd.weight'), 'must never overwrite a weight the user typed or a done set');
@@ -4373,8 +4373,8 @@ test('Theme: no raw grey hex left in the app styles (use var(--bg|bd|tx-...))', 
     'return w ? w.color : "#444";',                                                   // запасной цвет дня: к нему
     'color: w ? w.color : "#666",',                                                   // потом дописывают
     'const wColor = wObj ? wObj.color : "#2a2a2a";',                                  // прозрачность (${c}15), var() тут нельзя
-    'const day = PROGRAM[entry.workout] || { color: "#666", name: entry.name, label: "" };',
-    'const day = PROGRAM[entry.workout] || { color: "#555", name: entry.name };',
+    'const day = getWorkout(entry.workout) || { color: "#888888", name: entry.name, label: "" };',
+    'const day = getWorkout(entry.workout) || { color: "#888888", name: entry.name };',
   ];
   const bad = [];
   body.split('\n').forEach((line, i) => {
@@ -6467,7 +6467,7 @@ test('Navigation and focus seams: guarded by typeof, the production page is unch
   assert(betaFiles.includes('nav.jsx') && betaFiles.includes('focus.jsx'), 'both are beta modules');
   // без модулей: вкладки в шапке, шапка прилипает, ничего не поднято, клавиатура прежняя
   assert(/<div style=\{\{ display: "flex", position: "relative", borderBottom: "1px solid var\(--bd-1a1a22\)" \}\}>[\s\S]{0,700}\{mainTabs\.map\(\(\[id, label\]\) => \(/.test(src) && src.indexOf('{!nx && (') < src.indexOf('{mainTabs.map(([id, label]) => ('), 'the tab row stays in the header, and the whole header is absent only in the redesigned beta');
-  assert(src.includes('const navLift = typeof NV_H === "number" ? NV_H : 0;') && src.includes('paddingBottom: (timer ? (nx ? 180 : 120) : 100) + navLift') && src.includes('bottom: `calc(${(timer ? 94 : 50) + navLift}px + env(safe-area-inset-bottom))`') && src.includes('timerOn={!!timer} lift={navLift + rxLift}'), 'page padding, toast and undo bar rise by the bar height, by zero without it');
+  assert(src.includes('const navLift = typeof NV_H === "number" ? NV_H : 0;') && src.includes('paddingBottom: (timer ? (nx ? 180 : 120) : 100) + navLift') && src.includes('bottom: `calc(${(timer ? 94 + rxLift : 50) + navLift}px + env(safe-area-inset-bottom))`') && src.includes('timerOn={!!timer} lift={navLift + rxLift}'), 'page padding, toast and undo bar rise by the bar height, by zero without it');
   assert(betaRead('session.jsx').includes('inputMode="decimal"') && !/inputMode=\{APP_VARIANT/.test(src), 'the decimal keypad for weights is a beta trial; the main version keeps its field');
   assert(src.includes('{typeof NvBar === "function" && <NvBar tabs={mainTabs} active={nxParent(activeTab)} onPick={nxGo} prog={prog} color={w.color} ink={ink} />}'), 'the bar gets the same tabs as the header had');
   info('Guarded seams: ' + Object.keys(used).sort().join(', '));
@@ -6503,15 +6503,17 @@ test('Navigation and focus visuals: 44pt targets, layers, safe areas, theme colo
   info(buttons.length + ' focus buttons 44pt+, ' + fields.length + ' fields 16px, ' + texts.length + ' texts');
 });
 
-// ── SECTION 31: ACTUAL REPS (src/beta/reps.jsx, beta only) ───────────────────────────────────────────────────
-section('31 · ACTUAL REPS (test version)');
+// ── SECTION 31: ACTUAL REPS (src/features/reps.jsx - both versions; src/beta/reps.jsx - the beta look) ───────
+section('31 · ACTUAL REPS');
 
-const rxFile = fs.readFileSync(path.join(BETA_SRC_DIR, 'reps.jsx'), 'utf8').replace(/\r\n/g, '\n');
+const rxFile = fs.readFileSync(path.join(FEATURES_SRC_DIR, 'reps.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const rxMark = rxFile.indexOf('// ---- Интерфейс ----');
-const rxPure = rxFile.slice(0, rxMark), rxUi = rxFile.slice(rxMark);
+const rxPure = rxFile.slice(0, rxMark), rpUi = rxFile.slice(rxMark);   // rpUi - вид основной версии
+const rxBeta = betaRead('reps.jsx'), rxUi = rxBeta.slice(rxBeta.indexOf('// ---- Интерфейс ----'));
 function loadRx() {
-  const names = 'RX_MAX, RX_ASK_H, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxPast, rxAdvice';
-  return new Function(pwSrc + rxPure + '; return { ' + names + ' };')();
+  const names = 'RX_MAX, RX_ASK_H, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
+  const lv = loadLv();
+  return new Function('lvFind', 'lvKeyOf', pwSrc + rxPure + '; return { ' + names + ' };')(lv.lvFind, lv.lvKeyOf);
 }
 const rxFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.keys(o).forEach(k => rxFreeze(o[k])); } return o; };
 
@@ -6570,6 +6572,8 @@ test('Reps: stored with the set, nothing is invented, the journal record carries
   assert(round.weight === '62.5' && round.done === true && round.reps === 12, 'round trip');
   // подписи
   assert(rx.rxLabel({ w: '95', done: true, r: 8 }) === '95x8' && rx.rxLabel({ w: '95', done: true }) === '95' && rx.rxLabel({ w: '', done: false }) === '-' && rx.rxLabel(null) === '-', 'journal label: 95x8, 95, -');
+  assert(rx.rxLabel({ w: '', done: true }) === 'OK' && rx.rxLabel({ w: '', done: true, r: 12 }) === 'x12' && rx.rxLabel({ w: '', done: false, r: 12 }) === '-', 'a set done without a weight is not shown as skipped');
+  assert(rx.rxJoin([8, 8, 7]) === '8, 8, 7' && rx.rxJoin([8, undefined, 'x']) === '8, ?, ?' && rx.rxJoin([undefined]) === '' && rx.rxJoin([]) === '', 'reps of a saved exercise in one line');
   const sets = { 0: { done: true, weight: '95', reps: 8 }, 1: { done: true, weight: '95' }, 2: { done: false, weight: '95', reps: 7 }, 3: { done: true, weight: '90', reps: 7 } };
   assert(rx.rxList(sets, 4) === '8, ?, 7' && rx.rxList(sets, 2) === '8, ?' && rx.rxList({ 0: { done: true, weight: '1' } }, 1) === '' && rx.rxList({}, 3) === '', 'done sets only; unknown is "?"; nothing recorded - empty: ' + rx.rxList(sets, 4));
   info('set, clear, refuse garbage; journal 95x8; list "8, ?, 7"');
@@ -6606,7 +6610,22 @@ test('Reps: advice before the exercise - add weight only after the top of the ra
   info('hold: ' + hold.reps + ' of ' + hold.goal + '; up: ' + up.reps);
 });
 
-test('Reps seams: guarded by typeof, the production page records and shows sets exactly as before', () => {
+test('Reps advice in the main version: last time of this workout, otherwise of another one; the entry being resumed is not counted', () => {
+  const rx = loadRx();
+  const e = (date, ts, id, sets) => ({ date: date, ts: ts, detail: [{ id: id, name: 'Жим', sets: sets.map(x => { const o = { w: String(x[0]), done: true }; if (x[1]) o.r = x[1]; return o; }) }] });
+  const data = rxFreeze({ history: { push: [e('2026-12-07', 1, 'bench', [[80, 10], [80, 10]]), e('2026-12-14', 2, 'bench', [[82.5, 9], [82.5, 8]])], pull: [e('2026-12-16', 3, 'row', [[60, 10], [60, 10]])] } });
+  const tip = rx.rxTip(data, 'push', 'bench', '8-10', '2026-12-21', null);
+  assert(tip.up === false && tip.reps === '9, 8' && tip.goal === 10, JSON.stringify(tip));
+  assert(rx.rxTip(data, 'push', 'bench', '8-10', '2026-12-21', data.history.push[1]).up === true, 'resuming the entry of 14.12: "last time" is 07.12');
+  assert(rx.rxTip(data, 'push', 'bench', '8-10', '2026-12-14', null).reps === '10, 10', 'today is not "last time"');
+  assert(rx.rxTip({ history: { push: [e('2026-12-14', 2, 'bench', [[82.5, 9], [82.5]])] } }, 'push', 'bench', '8-10', '2026-12-21', null) === null, 'reps unknown in one set - no advice');
+  assert(rx.rxTip({}, 'push', 'bench', '8-10', '2026-12-21', null) === null && rx.rxTip(data, 'push', 'bench', '30 сек', '2026-12-21', null) === null, 'no journal or a timed exercise');
+  assert(src.includes('rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey))'), 'the card asks with the resumed entry');
+  assert(src.includes('Сначала {repTip.goal} в каждом подходе, потом прибавка веса.') && src.includes('верх диапазона взят'), 'both messages');
+  info('9, 8 of 10 - hold; 10, 10 - up');
+});
+
+test('Reps seams: guarded by typeof, both versions record reps, each has its own look', () => {
   const lines = src.split('\n');
   const used = {};
   lines.forEach((l, i) => {
@@ -6617,15 +6636,16 @@ test('Reps seams: guarded by typeof, the production page records and shows sets 
       if (new RegExp('typeof ' + name + '\\b').test(l)) { used[name] = (used[name] || 0) + 1; continue; }
       const near = lines.slice(Math.max(0, i - 3), i + 1).join('\n');
       const guarded = new RegExp('typeof ' + name + ' ===').test(near)
-        || (name === 'rxSetReps' && /typeof (RxAsk|RxSheet) ===/.test(near));   // вызывается только внутри защищённой ветки
+        || (name === 'rxSetReps' && /typeof (RxAsk|RxSheet|RpAsk|RpSheet) ===/.test(near));   // вызывается только внутри защищённой ветки
       assert(guarded, 'line ' + (i + 1) + ': ' + name + ' is used without a typeof guard: ' + l.trim().slice(0, 90));
       used[name] = (used[name] || 0) + 1;
     }
   });
   ['rxPlan', 'rxDetail', 'rxLabel', 'RxAsk', 'RxSheet', 'RX_ASK_H'].forEach(n => assert(used[n], n + ' is not wired into the app'));
   assert(!/function (rx|Rx)[A-Z]|const RX_/.test(src), 'the main source defines none of them');
-  ['function rxSetReps', 'function RxSheet', 'const RX_ASK_H'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
-  assert(betaFiles.includes('reps.jsx'), 'reps.jsx is a beta module');
+  ['function rxSetReps', 'function rxTip', 'const RX_ASK_H', 'function RpAsk', 'function RpSheet'].forEach(t => assert(app.includes(t) && betaApp.includes(t), 'both pages need ' + t));
+  ['function RxAsk', 'function RxSheet'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
+  assert(!/^(function|const) rx/im.test(rxBeta.slice(0, rxBeta.indexOf('function RxAsk'))), 'the beta file is only the look: rules live in one place');
   // без модуля: прежняя подпись в строке подхода, прежние записи журнала и восстановление
   assert(src.includes('" x " + repsText(ex.reps)'), 'without the module the card shows the planned range as plain text');
   assert((src.match(/sets\.push\(typeof rxDetail === "function" \? rxDetail\(sd\) : \{ w: sd\.weight \|\| "", done: !!sd\.done \}\);/g) || []).length === 2, 'both the manual save and the autosave build the set through the module, or as before');
@@ -6636,7 +6656,10 @@ test('Reps seams: guarded by typeof, the production page records and shows sets 
   assert(src.includes('useEffect(function() { if (!timer) setRxAsk(null); }, [!timer]);'), 'no rest card - no question');
   assert(/extra=\{rxAsk && typeof RxAsk === "function" \? <RxAsk name=\{[^}]*\} setIdx=\{rxAsk\.setIdx\} plan=\{rxAsk\.plan\} reps=\{getSetData\(rxAsk\.exId, rxAsk\.setIdx\)\.reps\}/.test(src) && fxUi.includes('{props.extra}'), 'the question lives inside the rest card');
   assert(src.includes('const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;') && src.includes('paddingBottom: (timer ? (nx ? 180 : 120) : 100) + navLift + rxLift'), 'the page and the undo bar make room for the taller card');
-  assert(/onPick=\{n => \{ setData\(prev => rxSetReps\(prev, sessionKey, rxPick\.exId, rxPick\.setIdx, n\)\); setRxPick\(null\); \}\}/.test(src), 'the sheet saves and closes');
+  assert((src.match(/onPick=\{n => \{ setData\(prev => rxSetReps\(prev, sessionKey, rxPick\.exId, rxPick\.setIdx, n\)\); setRxPick\(null\); \}\}/g) || []).length === 2, 'both sheets save and close');
+  assert(src.includes('{rxPick && typeof RxSheet !== "function" && typeof RpSheet === "function" && <RpSheet '), 'the beta never opens the main sheet on top of its own');
+  // основная версия: всё, что прижато к низу или прокручивается под панелью отдыха, поднимается вместе с ней
+  assert((src.match(/timer \? \d+ \+ rxLift : \d+/g) || []).length >= 7 && !/\$\{timer \? \d+ : \d+\}px \+ env\(safe-area-inset-bottom\)/.test(src), 'no bottom padding forgets the taller rest bar');
   info('Guarded seams: ' + Object.keys(used).sort().join(', '));
 });
 
@@ -6660,11 +6683,34 @@ test('Reps visuals: one tap during the rest, 44pt cells, the chip fills the set 
   buttons.forEach((b, i) => assert(/className="nx-btn"/.test(b) || /minHeight: (4[4-9]|[5-9]\d)\b/.test(b) || /Object\.assign\(\{\}, cell,/.test(b), 'reps button #' + (i + 1) + ' is shorter than 44pt: ' + b.slice(0, 100).replace(/\s+/g, ' ')));
   assertNot(/#[0-9a-fA-F]{3,8}\b/.test(rxUi.replace(/\/\/.*$/gm, '').replace(/#000\b/g, '')), 'theme tokens and the day colour only (black text on the colour)');
   [...rxUi.matchAll(/var\((--[a-z]+-[0-9a-z]+)\)/g)].forEach(m => assert((m[1].startsWith('--nx-') ? look : headSrc).includes(m[1] + ':'), 'unknown theme token ' + m[1]));
-  const code = rxFile.replace(/^\s*\/\/.*$/gm, '');
+  const code = (rxPure + rpUi + rxUi).replace(/^\s*\/\/.*$/gm, '');
   const texts = [...code.matchAll(/"([^"\n]*[А-Яа-яЁё][^"\n]*)"/g)].map(m => m[1]).concat([...code.matchAll(/>\s*([^<>{}\n]*[А-Яа-яЁё][^<>{}\n]*)\s*</g)].map(m => m[1]));
   const hits = texts.filter(t => /(?<![А-Яа-яЁё])(Вы|вы|Вам|вам|Ваш|ваш|ты|Ты|тебе|твой|твоя)(?![А-Яа-яЁё])/.test(t) || /(?<![А-Яа-яЁё])(Выбери|Выберите|Нажми|Нажмите|Сделай|Сделайте|Впиши|Впишите|Запиши|Запишите)(?![А-Яа-яЁё])/.test(t));
   assert(texts.length >= 8 && hits.length === 0, 'neutral wording expected, found: ' + hits.join(' | '));
   info(buttons.length + ' buttons 44pt+, ' + texts.length + ' texts');
+});
+
+test('Journal and trash: a custom workout keeps its own colour; a deleted one is readable grey', () => {
+  assert((src.match(/const day = getWorkout\(entry\.workout\) \|\| \{ color: "#888888"/g) || []).length === 2 && !/PROGRAM\[entry\.workout\]/.test(src), 'PROGRAM knows only the built-in workouts');
+  const lv = new Function(src.slice(src.indexOf('const THEME_BAR'), src.indexOf('// Локальная дата, не UTC')) + '; return { themeInk, themeContrast, themeRgb };');
+  const t = lv();
+  assert(t.themeContrast(t.themeRgb('#888888'), t.themeRgb('#0f0f12')) >= 4.5 && t.themeContrast(t.themeRgb(t.themeInk('#888888', 'light')), t.themeRgb('#f2f2f7')) >= 4.5, 'grey is readable in both themes');
+  info('custom colour from getWorkout, fallback #888888');
+});
+
+test('Reps visuals, main version: numbers in the rest bar, a button in the done set, theme tokens', () => {
+  assert(/const cell = \{[^}]*height: 44,/.test(rpUi) && rpUi.includes('onClick={() => props.onPick(n)} aria-pressed={sel} aria-label={"Повторов " + n}') && rpUi.includes('aria-label="Другое число повторов"'), 'six numbers and "...", 44pt');
+  assert(rpUi.includes('role="dialog" aria-modal="true"') && /zIndex: 640/.test(rpUi) && rpUi.includes('env(safe-area-inset-bottom)') && rpUi.includes('УБРАТЬ ЗАПИСЬ') && rpUi.includes('onClick={() => props.onPick(null)}'), 'the sheet covers the rest bar, is clear of the home indicator, can clear the record');
+  const buttons = [...rpUi.matchAll(/<button\b/g)].map(m => rpUi.slice(m.index, rpUi.indexOf('>', rpUi.indexOf('style=', m.index)) + 1));
+  assert(buttons.length === 5 && /const wide = \{[^}]*minHeight: 48/.test(rpUi), 'buttons found: ' + buttons.length);
+  buttons.forEach((x, i) => assert(/minHeight: 48\b/.test(x) || /Object\.assign\(\{\}, cell,/.test(x) || /style=\{wide\}/.test(x), 'button #' + (i + 1) + ' is shorter than 44pt: ' + x.slice(0, 90)));
+  assertNot(/#[0-9a-fA-F]{3,8}\b/.test(rpUi.replace(/\/\/.*$/gm, '').replace(/#000\b/g, '')), 'theme tokens and the day colour only');
+  [...rpUi.matchAll(/var\((--[a-z]+-[0-9a-z]+)\)/g)].forEach(m => assert(headSrc.includes(m[1] + ':'), 'unknown theme token ' + m[1]));
+  const sizes = [...rpUi.matchAll(/fontSize: (\d+)/g)].map(m => +m[1]);
+  assert(Math.min.apply(null, sizes) >= 11, 'text is readable');
+  // строка подхода: кнопка вместо "-" и "+" только у сделанного подхода и только если у упражнения есть повторы
+  assert(src.includes('{sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && (') && src.includes('": записать повторы"') && src.includes('sd.reps ? "x " + sd.reps : "повторы"'), 'recorded number or an invitation to record');
+  info(buttons.length + ' buttons, texts from ' + Math.min.apply(null, sizes) + 'px');
 });
 
 // ── SECTION 32: REDESIGNED TEST VERSION (src/beta/look|home|session|log|stats|more.jsx, beta only) ───────────
@@ -6850,7 +6896,7 @@ test('Records: editing an old entry keeps everything that was in it - swaps, ext
   const data = kpData({ history: { pull: [e] }, planSwaps: plan });
   const d = nx.kpResume(data, e, KP_T);
   const want = e.detail.map(x => x.id + ':' + x.sets.map(s => s.w + 'x' + s.r).join(',')).join(' ');
-  assert(kpSaved(nx, d, KP_KEY, base) === want, 'saving right after opening writes the same sets:\n' + kpSaved(nx, d, KP_KEY, base) + '\n' + want);
+  assert(/60x8,60x8,60x7/.test(want) && kpSaved(nx, d, KP_KEY, base) === want, 'saving right after opening writes the same sets:\n' + kpSaved(nx, d, KP_KEY, base) + '\n' + want);
   assert(d.resuming.ts === 5 && d.resuming.date === '2026-12-16' && d.resuming.key === KP_KEY && !d.resuming.own, 'the edit remembers which entry it belongs to');
   assert(data.resuming === null && JSON.stringify(d.history.pull) === JSON.stringify([e]) && JSON.stringify(d.planSwaps) === JSON.stringify(plan), 'the journal and the remembered swaps are untouched by opening');
   assert(nx.kpList({ detail: [null, { id: 'a', sets: [] }, { id: 'a', sets: [{}] }] }).length === 1 && nx.kpList({}).length === 0, 'damaged entries do not break the screen');
@@ -7343,7 +7389,7 @@ test('Motion: blocks open and close by height, only what was pressed moves, tabs
   const mv = fs.readFileSync(path.join(ROOT, 'src', 'features', 'motion.jsx'), 'utf8').replace(/\r\n/g, '\n');
   ['mvOpen', 'rowAdd', 'rowCut', 'numUp', 'numDown'].forEach(k => assert(headSrc.includes('@keyframes ' + k + '{'), '@keyframes ' + k));
   assert(mv.includes('className="app-anim"') && mv.includes('still.current ? undefined'), 'can be switched off; open from the start - no motion');
-  assert((src.match(/<MvOpen/g) || []).length === 8 && (src.match(/<\/MvOpen>/g) || []).length === 8, 'hint, warm-up sets, note, note field, weights, technique, warm-up, journal');
+  assert((src.match(/<MvOpen/g) || []).length === 9 && (src.match(/<\/MvOpen>/g) || []).length === 9, 'reps of last time, hint, warm-up sets, note, note field, weights, technique, warm-up, journal');
   assert(src.includes('<MvOpen rise open={noteEx === baseEx.id'), 'the field is full height at once: iOS scrolls the page to it');
   // толчок числа перезапускается каждым нажатием и помечен app-anim
   const calls = [], el = { offsetWidth: 1, classList: { remove: (...a) => calls.push('-' + a.join()), add: (...a) => calls.push('+' + a.join()) } };

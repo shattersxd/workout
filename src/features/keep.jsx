@@ -49,7 +49,7 @@ function kpHasDone(sess) {
   return Object.keys(sess || {}).some(function (ex) { return Object.keys(sess[ex] || {}).some(function (i) { return sess[ex][i] && sess[ex][i].done; }); });
 }
 
-// Подход записи -> подход на экране (с повторами - rxRestore, src/beta/reps.jsx, только в тестовой сборке)
+// Подход записи -> подход на экране (с повторами - rxRestore, src/features/reps.jsx)
 function kpSet(s) {
   return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };
 }

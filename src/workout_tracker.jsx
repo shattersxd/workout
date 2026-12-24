@@ -1788,7 +1788,7 @@ export default function App() {
   const [swapModal, setSwapModal] = useState(null);
   // Окна правки тренировки на ходу (src/features/liveedit.jsx): null | { sheet, id }
   const [liveEdit, setLiveEdit] = useState(null);
-  // Фактические повторы (src/beta/reps.jsx, только в тестовой сборке): rxAsk - подход, о котором спрашивает карточка
+  // Фактические повторы (src/features/reps.jsx): rxAsk - подход, о котором спрашивает карточка
   // отдыха ({ exId, setIdx, name, plan }), rxPick - подход, для которого открыто окно выбора
   const [rxAsk, setRxAsk] = useState(null);
   const [rxPick, setRxPick] = useState(null);
@@ -1934,7 +1934,7 @@ export default function App() {
     return function() { clearInterval(timerRef.current); };
   }, [timer ? timer.running : false, timer ? timer.endsAt : 0]);
 
-  // Карточка отдыха закрылась - её вопрос о повторах тоже (src/beta/reps.jsx)
+  // Карточка отдыха закрылась - её вопрос о повторах тоже (src/features/reps.jsx)
   useEffect(function() { if (!timer) setRxAsk(null); }, [!timer]);
 
   // Keep endsAtRef in sync when addTime changes endsAt
@@ -2548,7 +2548,7 @@ export default function App() {
       // Каждый закрытый подход начинает отдых заново
       startTimer(restStr);
       lastExRef.current = sessionKey + "|" + exId;
-      // во время отдыха карточка спросит, сколько повторов было (src/beta/reps.jsx, только в тестовой сборке)
+      // во время отдыха карточка спросит, сколько повторов было (src/features/reps.jsx)
       if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);
       // Звук (нужно нажатие), начало тренировки и рекорд: src/features/ux.jsx
       if (typeof uxOnSetDone === "function") uxOnSetDone({ data: data, setData: setData, sessionKey: sessionKey, activeDay: activeDay, session: session, exId: exId, setIdx: setIdx, weight: usedWeight, name: exName, unit: weightUnit(exName), show: setRecordPop });
@@ -2802,11 +2802,11 @@ export default function App() {
     // Старые записи не имели detail - их веса лежат только в sessions.
     // Ключ date|exId, чтобы одна тренировка не посчиталась дважды.
     const byKey = {};
-    const put = (date, ts, exId, name, weights, workout) => {
+    const put = (date, ts, exId, name, weights, workout, reps) => {
       const w = weights.filter(x => x > 0);
       if (!w.length) return;
       const k = date + "|" + exId;
-      const rec = { date: date, ts: ts, id: exId, name: name, workout: workout || "", maxW: Math.max.apply(null, w), volume: w.reduce((a, b) => a + b, 0), sets: w.length };
+      const rec = { date: date, ts: ts, id: exId, name: name, workout: workout || "", reps: typeof rxJoin === "function" ? rxJoin(reps || []) : "", maxW: Math.max.apply(null, w), volume: w.reduce((a, b) => a + b, 0), sets: w.length };
       // Сортируем по дате тренировки: ts у записей журнала - момент сохранения,
       // у сессий - полночь даты. Разные основы дали бы неверный порядок.
       // detail точнее сессии - если уже есть, не перетираем
@@ -2816,8 +2816,8 @@ export default function App() {
     // 1) Журнал с деталями
     Object.values(data.history || {}).flat().forEach(entry => {
       (entry.detail || []).forEach(d => {
-        put(entry.date, entry.ts, d.id, d.name,
-          (d.sets || []).filter(s => s.done && s.w).map(s => parseFloat(s.w) || 0), entry.workout);
+        const sets = (d.sets || []).filter(s => s.done && s.w);
+        put(entry.date, entry.ts, d.id, d.name, sets.map(s => parseFloat(s.w) || 0), entry.workout, sets.map(s => s.r));
       });
     });
 
@@ -2831,8 +2831,8 @@ export default function App() {
       const ts = new Date(date).getTime();
       Object.keys(data.sessions[key] || {}).forEach(exId => {
         const sets = data.sessions[key][exId] || {};
-        put(date, ts, exId, exNameById(exId),
-          Object.values(sets).filter(s => s && s.done && s.weight).map(s => parseFloat(s.weight) || 0), wk);
+        const did = Object.values(sets).filter(s => s && s.done && s.weight);
+        put(date, ts, exId, exNameById(exId), did.map(s => parseFloat(s.weight) || 0), wk, did.map(s => s.reps));
       });
     });
 
@@ -3176,7 +3176,7 @@ export default function App() {
   const mainTabs = typeof NX_TABS === "object" ? NX_TABS : [["workout","ТРЕНИРОВКА"],["warmup","РАЗМИНКА"],["journal","ЖУРНАЛ"],["achievements","АЧИВКИ"]];
   // Нижняя панель вкладок (src/beta/nav.jsx, только в тестовой сборке): на её высоту поднимается всё, что прижато к низу
   const navLift = typeof NV_H === "number" ? NV_H : 0;
-  // Карточка отдыха выше на ряд чисел, пока она спрашивает о повторах (src/beta/reps.jsx, только в тестовой сборке)
+  // Карточка отдыха выше на ряд чисел, пока она спрашивает о повторах (src/features/reps.jsx)
   const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;
   // Текущее упражнение и "что дальше" для панели отдыха (src/features/prep.jsx)
   const fxItems = typeof fxCurrent === "function" ? getSessionExercises().filter(e => !isSkipped(e.id)).map(e => { const x = getExercise(e.id); const n = getExSets(e.id); return { id: e.id, exId: x.id, name: x.name, n: n, sets: Array.from({ length: n }, (_, i) => getSetData(x.id, i)) }; }) : null;
@@ -3377,7 +3377,10 @@ export default function App() {
               // Подсказка прогрессии - до первой отметки и пока есть пустые подходы. Раньше исчезала от первого нажатия на "+",
               // кнопки уезжали вверх, и следующее нажатие приходилось мимо
               const hintSets = Array.from({ length: getExSets(baseEx.id) }, (_, si) => getSetData(ex.id, si));
-              const progHint = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight) ? getProgressionHint(ex.id, ex.name) : null;
+              const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);
+              // Повторы прошлого раза записаны: прибавка - когда верх диапазона взят во всех подходах (src/features/reps.jsx)
+              const repTip = hintOn && typeof rxTip === "function" ? rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey)) : null;
+              const progHint = hintOn && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;
               const allDone = exProg.done === getExSets(baseEx.id);
               const canSwap = hasAlts(baseEx.id);
               // Выполненное упражнение сворачивается в строку с результатом; нажатие на строку открывает и закрывает любую карточку
@@ -3426,7 +3429,7 @@ export default function App() {
                       {/* План, а после выполнения - что получилось. Строка на всю ширину под названием, переносится целыми словами */}
                       <div style={{ fontSize: 13, color: "var(--tx-999)", marginTop: 3, lineHeight: 1.4 }}>
                         {allDone && !skipped
-                          ? setsResult(Array.from({ length: getExSets(baseEx.id) }, (_, si) => getSetData(ex.id, si).weight), weightUnit(ex.name))
+                          ? setsResult(Array.from({ length: getExSets(baseEx.id) }, (_, si) => getSetData(ex.id, si).weight), weightUnit(ex.name)) + (typeof rxList === "function" && rxList(hintSets, hintSets.length) ? ", повторы " + rxList(hintSets, hintSets.length) : "")
                           : folded && exProg.done > 0 ? exProg.done + " из " + exProg.total + " подходов" : setsLine + ", отдых " + ex.rest}
                       </div>
                     </div>
@@ -3466,10 +3469,16 @@ export default function App() {
                     </div>
                   )}
 
+                  <MvOpen open={!skipped && !editMode && !!repTip && !repTip.up}>{repTip && (
+                    <div style={{ padding: "0 14px 10px", fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)" }}>
+                      В прошлый раз повторов <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{repTip.reps}</span>. Сначала {repTip.goal} в каждом подходе, потом прибавка веса.
+                    </div>
+                  )}</MvOpen>
+
                   <MvOpen open={!skipped && !editMode && !!progHint}>{progHint && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", borderRadius: 10 }}>
                       <div style={{ flex: 1, fontSize: 12, color: "var(--tx-7fc79a)", lineHeight: 1.5 }}>
-                        В прошлый раз всё выполнено. Можно попробовать {progHint.to} {weightUnit(ex.name)} (+{progHint.step})
+                        {repTip ? "В прошлый раз повторов " + repTip.reps + ": верх диапазона взят." : "В прошлый раз всё выполнено."} Можно попробовать {progHint.to} {weightUnit(ex.name)} (+{progHint.step})
                       </div>
                       <button onClick={() => applyProgression(ex.id, getExSets(baseEx.id), progHint.to)}
                         style={{ minHeight: 44, padding: "0 14px", borderRadius: 8, border: "1px solid #4a9a6a", background: "#4a9a6a18", color: "var(--tx-7fc79a)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
@@ -3499,7 +3508,9 @@ export default function App() {
                         <div key={i} className={added ? "app-anim" : undefined} style={{ animation: added ? "menuFade 0.24s ease-out" : undefined }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <div style={{ fontSize: 13, color: "var(--tx-888)", width: 18, textAlign: "center", flexShrink: 0, fontWeight: 600 }}>{i + 1}</div>
+                          {/* у отмеченного подхода на месте "-" и "+" - записанные повторы */}
                           <div style={{ flex: 1, display: "flex", alignItems: "center", background: sd.done ? `${w.color}12` : "var(--bg-0c0c0f)", borderRadius: 12, minHeight: 48, minWidth: 0, border: `1px solid ${sd.done ? w.color + "50" : "var(--bd-1e1e28)"}`, transition: "border-color 0.2s, background 0.2s" }}>
+                            {sd.done && <span style={{ flex: "0 1 44px" }} />}
                             {!sd.done && <button onClick={e => nudge(e, less, false)} aria-label={"Подход " + (i + 1) + ": убавить" + (less ? " до " + less : "")} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
                             <label style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
                               <input type="number" inputMode="decimal" className="wt" aria-label={"Вес, подход " + (i + 1)} placeholder={getSuggestedWeight(ex.id, i) || " - "} value={sd.weight}
@@ -3511,6 +3522,10 @@ export default function App() {
                               <span style={{ fontSize: 13, width: isDumbbell(ex.name) ? "auto" : 40, color: isDumbbell(ex.name) ? "var(--tx-a89060)" : "var(--tx-888)", whiteSpace: "nowrap" }}>{weightUnit(ex.name)}</span>
                             </label>
                             {!sd.done && <button onClick={e => nudge(e, more, true)} aria-label={"Подход " + (i + 1) + ": прибавить до " + more} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
+                            {sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && (
+                              <button onClick={() => setRxPick({ exId: ex.id, setIdx: i, name: ex.name, plan: ex.reps })} aria-label={"Подход " + (i + 1) + (sd.reps ? ": повторов " + sd.reps + ". Изменить" : ": записать повторы")}
+                                style={{ ...stepBtn, width: 78, color: sd.reps ? "var(--tx-fff)" : "var(--tx-999)", fontSize: sd.reps ? 18 : 13, fontWeight: sd.reps ? 700 : 500 }}>{sd.reps ? "x " + sd.reps : "повторы"}</button>
+                            )}
                           </div>
                           <button onClick={() => { holdFold(foldKey, mark); toggleDone(ex.id, i, ex.rest, ex.name, ex.reps); }} aria-pressed={!!sd.done} aria-label={"Подход " + (i + 1) + (sd.done ? " сделан. Снять отметку" : ": отметить")}
                             className="app-anim" style={{ width: 48, height: 48, borderRadius: 12, border: `2px solid ${sd.done ? w.color : "var(--bd-333)"}`, background: sd.done ? w.color : "var(--bg-0c0c0f)", cursor: "pointer", color: sd.done ? "#000" : "var(--tick)", display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.15s, border-color 0.15s", flexShrink: 0, padding: 0, animation: fresh ? "setPop 0.32s ease-out" : "none" }}>
@@ -3824,7 +3839,7 @@ export default function App() {
                 ) : (
                   <>
                   {shown.slice(0, logN).map((entry, i) => {
-                    const day = PROGRAM[entry.workout] || { color: "#666", name: entry.name, label: "" };
+                    const day = getWorkout(entry.workout) || { color: "#888888", name: entry.name, label: "" };
                     const isOpen = openEntry === entry.ts;
                     const detail = entry.detail || [];
                     const pct = entry.total > 0 ? Math.round(entry.done / entry.total * 100) : 0;
@@ -3956,7 +3971,7 @@ export default function App() {
                   {trashOpen && (
                     <div style={{ marginTop: 8 }}>
                       {(data.trash || []).map((entry, ti) => {
-                        const day = PROGRAM[entry.workout] || { color: "#555", name: entry.name };
+                        const day = getWorkout(entry.workout) || { color: "#888888", name: entry.name };
                         const pct = entry.total > 0 ? Math.round(entry.done / entry.total * 100) : 0;
                         return (
                           <div key={ti} style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-0a0a0c)", border: "1px solid var(--bd-161620)", borderLeft: `3px solid ${day.color}60`, borderRadius: 10, padding: "12px 14px", marginBottom: 6 }}>
@@ -4025,6 +4040,7 @@ export default function App() {
                         <div key={pi} style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 14px", marginBottom: 6 }}>
                           <div style={{ fontSize: 12, color: "var(--tx-999)", flex: 1 }}>
                             {new Date(p.date).toLocaleDateString("ru", { day: "numeric", month: "short" })}
+                            {p.reps && <div style={{ color: "var(--tx-888)", marginTop: 2 }}>повторы {p.reps}</div>}
                           </div>
                           <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{p.sets} подх</div>
                           <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{Math.round(p.volume)} кг</div>
@@ -4353,7 +4369,7 @@ export default function App() {
           filtered.forEach(e => { const g = e._group || "OTHER"; if (!groups[g]) groups[g] = []; groups[g].push(e); });
 
           return (
-            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 84 : 0}px + env(safe-area-inset-bottom))` }}>
+            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 84 + rxLift : 0}px + env(safe-area-inset-bottom))` }}>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
                 {/* Header */}
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
@@ -4457,7 +4473,7 @@ export default function App() {
         // Экран "Настройки": открывается из меню
         if (planScreen === "settings") {
           return (
-            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
+            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 120 + rxLift : 40}px + env(safe-area-inset-bottom))` }}>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
                   <button onClick={() => setPlanScreen(null)} aria-label="Назад" style={{ width: 44, height: 44, marginLeft: -12, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: "var(--tx-ccc)", cursor: "pointer", padding: 0 }}><LineIcon name="left" size={24} /></button>
@@ -4471,7 +4487,7 @@ export default function App() {
 
         // List screen: choose template or create custom
         return (
-          <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 120 : 40}px + env(safe-area-inset-bottom))` }}>
+          <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 120 + rxLift : 40}px + env(safe-area-inset-bottom))` }}>
             <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
                 <button onClick={() => setPlanScreen(null)} aria-label="Назад" style={{ width: 44, height: 44, marginLeft: -12, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: "var(--tx-ccc)", cursor: "pointer", padding: 0 }}><LineIcon name="left" size={24} /></button>
@@ -4589,7 +4605,7 @@ export default function App() {
           <div className="app-anim" style={{ animation: "menuFade 0.18s ease-out", position: "fixed", inset: 0, background: "var(--scrim)", zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}
             onClick={() => setAddExModal(false)}>
             <div className="app-anim" onClick={e => e.stopPropagation()}
-              style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", borderRadius: "16px 16px 0 0", padding: `20px 20px calc(${timer ? 104 : 30}px + env(safe-area-inset-bottom))`, width: "100%", maxWidth: 560, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
+              style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", borderRadius: "16px 16px 0 0", padding: `20px 20px calc(${timer ? 104 + rxLift : 30}px + env(safe-area-inset-bottom))`, width: "100%", maxWidth: 560, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)" }}>ДОБАВИТЬ УПРАЖНЕНИЕ</div>
                 <button onClick={() => setAddExModal(false)} aria-label="Закрыть"
@@ -4629,7 +4645,7 @@ export default function App() {
 
       {/* в тестовой версии кнопка завершения всегда на экране, поэтому окно появляется один раз, когда сделано всё */}
       {savePrompt && !nx && (
-        <div className="app-anim" style={{ animation: "menuFade 0.18s ease-out", position: "fixed", inset: 0, background: "var(--scrim-lite)", zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center", padding: "0 0 calc(40px + env(safe-area-inset-bottom))" }}
+        <div className="app-anim" style={{ animation: "menuFade 0.18s ease-out", position: "fixed", inset: 0, background: "var(--scrim-lite)", zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center", padding: `0 0 calc(${timer ? 96 + rxLift : 40}px + env(safe-area-inset-bottom))` }}
           onClick={() => setSavePrompt(false)}>
           <div className="app-anim" onClick={e => e.stopPropagation()}
             style={{ animation: "upIn 0.25s ease-out", width: "100%", maxWidth: 480, background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 16, padding: "24px 20px", margin: "0 16px" }}>
@@ -4721,9 +4737,13 @@ export default function App() {
         const askNotif = !done && "Notification" in window && Notification.permission !== "denied" && !notifEnabled;
         const btn = { height: 44, padding: "0 11px", borderRadius: 10, border: "1px solid var(--bd-2a2a35)", background: "var(--bg-1a1a22)", color: "var(--tx-ccc)", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 };
         return (
-          <div className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : "app-anim"} style={{ animation: done ? undefined : "upIn 0.25s ease-out", position: "fixed", bottom: "calc(12px + env(safe-area-inset-bottom))", left: 12, right: 12, maxWidth: 520, margin: "0 auto", boxSizing: "border-box", zIndex: 500, display: "flex", alignItems: "center", gap: 8,
+          <div className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : "app-anim"} style={{ animation: done ? undefined : "upIn 0.25s ease-out", position: "fixed", bottom: "calc(12px + env(safe-area-inset-bottom))", left: 12, right: 12, maxWidth: 520, margin: "0 auto", boxSizing: "border-box", zIndex: 500,
             background: done ? "var(--bg-0e1a13)" : "var(--bg-111)", border: `1px solid ${done ? "#00d4aa50" : "var(--bd-2a2a35)"}`,
             borderRadius: 16, padding: 8, boxShadow: "var(--shadow-pop)", transition: "border-color 0.3s" }}>
+            {/* сколько повторов было: ряд сверху, кнопки отдыха остаются на своём месте */}
+            {rxAsk && typeof RpAsk === "function" && <RpAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} color={w.color}
+              onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} />}
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {/* Ring */}
             <div style={{ position: "relative", width: 52, height: 52, flexShrink: 0 }}>
               <svg width="52" height="52" style={{ display: "block", transform: "rotate(-90deg)" }}>
@@ -4753,6 +4773,7 @@ export default function App() {
             {done
               ? <button onClick={stopTimer} style={{ ...btn, padding: "0 18px", border: "none", background: "#00d4aa", color: "#000", fontWeight: 700 }}>ГОТОВ</button>
               : <button onClick={stopTimer} aria-label="Закончить отдых" style={{ ...btn, width: 44, padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}><LineIcon name="close" size={20} /></button>}
+            </div>
           </div>
         );
       })()}
@@ -4763,7 +4784,9 @@ export default function App() {
       {/* Окна правки тренировки и плашка отмены: LvLayer лежит в src/features/liveedit.jsx */}
       {typeof LvLayer === "function" && activeTab === "workout" && <LvLayer state={liveEdit} onState={setLiveEdit} data={data} setData={setData} sessionKey={sessionKey} base={dayBase(activeDay)} pool={getAllExercises} color={w.color} ink={ink} timerOn={!!timer} lift={navLift + rxLift} onAdd={() => { setAddExModal(true); setAddExSearch(""); }} />}
 
-      {/* Окно выбора числа повторов: RxSheet есть только в тестовой сборке (src/beta/reps.jsx) */}
+      {/* Окно выбора числа повторов: в тестовой сборке свой вид (RxSheet, src/beta/reps.jsx) */}
+      {rxPick && typeof RxSheet !== "function" && typeof RpSheet === "function" && <RpSheet pick={rxPick} reps={getSetData(rxPick.exId, rxPick.setIdx).reps} color={w.color} onClose={() => setRxPick(null)}
+        onPick={n => { setData(prev => rxSetReps(prev, sessionKey, rxPick.exId, rxPick.setIdx, n)); setRxPick(null); }} />}
       {rxPick && typeof RxSheet === "function" && <RxSheet pick={rxPick} reps={getSetData(rxPick.exId, rxPick.setIdx).reps} color={w.color} ink={ink} onClose={() => setRxPick(null)}
         onPick={n => { setData(prev => rxSetReps(prev, sessionKey, rxPick.exId, rxPick.setIdx, n)); setRxPick(null); }} />}
 
@@ -4772,7 +4795,7 @@ export default function App() {
 
       {toast && nx && <NxToast text={toast} lift={navLift + (timer ? 92 + rxLift : 14)} />}
       {toast && !nx && (
-        <div className="app-anim" style={{ animation: "upIn 0.22s ease-out", position: "fixed", bottom: `calc(${(timer ? 94 : 50) + navLift}px + env(safe-area-inset-bottom))`, left: 20, right: 20, width: "fit-content", maxWidth: 520, margin: "0 auto", textAlign: "center", boxSizing: "border-box", background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "11px 18px", fontSize: 13, color: "var(--tx-ccc)", zIndex: 999, pointerEvents: "none" }}>
+        <div className="app-anim" style={{ animation: "upIn 0.22s ease-out", position: "fixed", bottom: `calc(${(timer ? 94 + rxLift : 50) + navLift}px + env(safe-area-inset-bottom))`, left: 20, right: 20, width: "fit-content", maxWidth: 520, margin: "0 auto", textAlign: "center", boxSizing: "border-box", background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "11px 18px", fontSize: 13, color: "var(--tx-ccc)", zIndex: 999, pointerEvents: "none" }}>
           {toast}
         </div>
       )}
