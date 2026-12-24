@@ -7218,6 +7218,8 @@ test('A finished day: the card instead of empty sets, the tick on the day button
   assert(nextPlanned(plan, '2026-12-24', k => k === 'legs').key === 'push' && nextPlanned(plan, '2026-12-24', () => true).when === 'в понедельник', 'what was done ahead of the plan is not offered again this week');
   assert(/const doneToday = APP_VARIANT !== "beta" && prog\.done === 0 && againKey !== sessionKey && !kpRes\(data, sessionKey\)/.test(src), 'never hides a started or resumed workout');
   assert(src.includes('onAgain={() => setAgainKey(sessionKey)}'), 'a second workout of the day is still possible');
+  const fin = src.slice(src.indexOf('  function finishWorkout() {'), src.indexOf('stopTimer();   // тренировка сохранена'));
+  assert(fin.includes('setAgainKey(null);'), 'after the second workout the day is finished again');
   info('Monday to Sunday, repeats counted, unfinished ignored');
 });
 

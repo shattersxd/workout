@@ -203,7 +203,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = 'a04f4c98477e';
+var APP_BUILD = '234e9a4f6594';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -5145,6 +5145,7 @@ function App() {
       return kpClose(prev, { ...prev, history, sessions, resuming: null }, sessionKey);
     });
     lastPromptedExDone.current = 0; setSavePrompt(false); dayDone();
+    setAgainKey(null);   // повтор за день тоже закончен: снова "На сегодня готово", а не пустые подходы
     // итог тренировки вместо тоста (src/features/ux.jsx)
     stopTimer();   // тренировка сохранена - отдых больше не нужен
     const summaryShown = typeof uxOnFinish === "function" && uxOnFinish({ entry: entry, data: data, res: res, sessionKey: sessionKey, setData: setData, show: setSummary, update: isUpdate });

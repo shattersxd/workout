@@ -2650,6 +2650,7 @@ export default function App() {
       return kpClose(prev, { ...prev, history, sessions, resuming: null }, sessionKey);
     });
     lastPromptedExDone.current = 0; setSavePrompt(false); dayDone();
+    setAgainKey(null);   // повтор за день тоже закончен: снова "На сегодня готово", а не пустые подходы
     // итог тренировки вместо тоста (src/features/ux.jsx)
     stopTimer();   // тренировка сохранена - отдых больше не нужен
     const summaryShown = typeof uxOnFinish === "function" && uxOnFinish({ entry: entry, data: data, res: res, sessionKey: sessionKey, setData: setData, show: setSummary, update: isUpdate });
