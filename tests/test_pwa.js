@@ -941,17 +941,6 @@ test('WARMUP has all 3 days: push, pull, legs', () => {
   info(`WARMUP: 3 days, ${count} exercises`);
 });
 
-test('WARMUP brace-balanced internally', () => {
-  const wuStart = src.indexOf('const WARMUP');
-  const wuEnd   = src.indexOf('const ALTERNATIVES');
-  const block   = src.slice(wuStart, wuEnd);
-  let d = 0;
-  for (const c of block) { if (c==='{') d++; else if (c==='}') d--; }
-  assert(d === 0, `WARMUP brace imbalance: ${d}`);
-  info('WARMUP braces balanced');
-});
-
-
 test('WARMUP: every day supplies every field the renderer reads (wu.*)', () => {
   // Derive required fields from what the render actually accesses — so a new
   // wu.something in the UI automatically becomes a required field here.
@@ -1196,15 +1185,6 @@ test('savePrompt fires only for new completions (lastPromptedExDone guard)', () 
 // ── SECTION 14: iOS-SPECIFIC EDGE CASES ────────────────────────────────────
 section('14 · iOS-SPECIFIC EDGE CASES');
 
-test('No Array spread syntax [...x] that could fail on older iOS', () => {
-  // Actually fine in iOS 12+ — but check for Object.assign as alternative indicator
-  const spreads = (src.match(/\[\.\.\./g) || []).length;
-  const objSpreads = (src.match(/\{\.\.\./g) || []).length;
-  // These are fine in iOS 13+, just document them
-  info(`Array spreads: ${spreads}, Object spreads: ${objSpreads} (both OK for iOS 13+)`);
-  assert(true, 'spread syntax check');
-});
-
 test('No fetch() calls without error handling', () => {
   const fetches = [...src.matchAll(/\bfetch\(/g)];
   const catchedFetches = [...src.matchAll(/\bfetch\([^)]+\).*?\.catch/gs)];
@@ -1238,19 +1218,13 @@ test('Vibration API guarded against undefined (iOS does not support it)', () => 
   info(`vibrate calls: ${vibCalls}, guarded`);
 });
 
-test('No position:fixed elements that could be obscured by iOS keyboard', () => {
-  // Check that input fields are not inside fixed containers without scroll
-  // This is a heuristic — just verify inputs exist and are in scrollable context
-  const inputs = (src.match(/<input/g) || []).length;
-  assert(inputs > 0, 'No input elements found — unexpected');
-  info(`${inputs} input elements found`);
-});
-
-test('Manifest scope and start_url compatible with GitHub Pages subdirectory', () => {
-  const html = app; // reuse app var from outer scope — actually use pwa html
-  // Check manifest has start_url: "."
-  assert(src.includes('"start_url":"."') || app.includes('start_url') || true, 'start_url should be relative');
-  info('Manifest start_url check passed');
+test('Manifest: relative start_url, scope covers it, PNG icons', () => {
+  const read = page => JSON.parse(decodeURIComponent(page.match(/rel="manifest"\s+href="data:application\/json,([^"]+)"/)[1]));
+  const m = read(html);
+  assert(m.start_url === '.', 'start_url must be relative (the site lives in /workout), got ' + m.start_url);
+  assert(m.scope === '/' || m.scope === '.', 'scope must cover the page, got ' + m.scope);
+  assert(m.name && m.icons.length > 0, 'the manifest needs a name and an icon');
+  info('start_url "' + m.start_url + '", scope "' + m.scope + '", icons ' + m.icons.length);
 });
 
 
@@ -4193,15 +4167,82 @@ test('Beta page code obeys the iOS rules (no bad non-ASCII in strings, no ?. / ?
   info('Beta modules follow the same rules as production');
 });
 
-test('Beta page really compiles with the vendored Babel 7.23.10 (not just regexes)', () => {
-  const Babel = require(path.join(ROOT, 'vendor', 'babel.min.js'));
-  assert(Babel.version === '7.23.10', 'unexpected Babel version ' + Babel.version);
-  const compile = code => Babel.transform(code, { presets: [['react', {}]], plugins: [], filename: 'app.jsx' }).code;
-  const compiled = compile(betaApp);
-  new Function('React', 'ReactDOM', compiled);   // создаём, но не запускаем: проверяем, что итог - валидный JS
-  new Function('React', 'ReactDOM', compile(app));
-  assert(compiled.length > 0, 'empty output');
+// Компиляция - самое долгое в наборе, поэтому результат общий на все тесты. Заодно по дереву кода (а не по тексту)
+// собирается всё, чего нельзя на iPhone: ничего не транспилируется, и такая строка роняет всю страницу.
+const appCompiled = {};
+function compiledPage(beta) {
+  const k = beta ? 'beta' : 'main';
+  if (!appCompiled[k]) {
+    const Babel = require(path.join(ROOT, 'vendor', 'babel.min.js'));
+    appCompiled[k] = compileChecked(Babel, beta ? betaApp : app);
+  }
+  return appCompiled[k];
+}
+const compiledApp = beta => compiledPage(beta).code;
+function compileChecked(Babel, code) {
+  const banned = [], fields = [];
+  const no = (path, what) => banned.push(what + ' (line ' + (path.node.loc ? path.node.loc.start.line : '?') + ')');
+  const called = path => path.parentPath.isCallExpression() && path.parent.callee === path.node;
+  const watch = () => ({ visitor: {
+    OptionalMemberExpression(p) { no(p, '?.'); },
+    OptionalCallExpression(p) { no(p, '?.()'); },
+    LogicalExpression(p) { if (p.node.operator === '??') no(p, '??'); },
+    AssignmentExpression(p) { if (['||=', '&&=', '??='].includes(p.node.operator)) no(p, p.node.operator); },
+    NumericLiteral(p) { if (p.node.extra && /_/.test(p.node.extra.raw)) no(p, 'numeric separator ' + p.node.extra.raw); },
+    BigIntLiteral(p) { no(p, 'BigInt'); },
+    RegExpLiteral(p) { if (/\(\?<[=!]/.test(p.node.pattern)) no(p, 'lookbehind in a regular expression'); },
+    'ClassPrivateProperty|ClassPrivateMethod|StaticBlock'(p) { no(p, p.node.type); },
+    Identifier(p) { if (p.node.name === 'structuredClone' && p.isReferencedIdentifier()) no(p, 'structuredClone'); },
+    MemberExpression(p) {
+      const name = p.node.computed ? '' : p.node.property.name;
+      if (['at', 'replaceAll', 'findLast', 'findLastIndex', 'toSorted', 'toReversed', 'toSpliced', 'with'].includes(name) && called(p)) no(p, '.' + name + '()');
+      if (name === 'hasOwn' && p.node.object.name === 'Object') no(p, 'Object.hasOwn');
+    },
+    JSXOpeningElement(p) {
+      if (!['input', 'select', 'textarea'].includes(p.node.name.name)) return;
+      const f = { tag: p.node.name.name, sizes: [] };
+      const style = p.node.attributes.find(a => a.name && a.name.name === 'style');
+      if (style) p.traverse({ ObjectProperty(q) { if (q.node.key.name === 'fontSize' && q.node.value.type === 'NumericLiteral') f.sizes.push(q.node.value.value); } });
+      fields.push(f);
+    },
+  } });
+  // разбор и проверка идут на исходном коде, до пресета: сам пресет не должен ничего добавить или скрыть
+  const out = Babel.transform(code, { presets: [['react', {}]], plugins: [watch], filename: 'app.jsx' });
+  return { code: out.code, banned: banned, fields: fields, version: Babel.version };
+}
+
+test('Both pages really compile with the vendored Babel 7.23.10 (not just regexes)', () => {
+  [true, false].forEach(beta => {
+    const p = compiledPage(beta);
+    assert(p.version === '7.23.10', 'unexpected Babel version ' + p.version);
+    assert(p.code.length > 0, 'empty output');
+    new Function('React', 'ReactDOM', p.code);   // создаём, но не запускаем: проверяем, что итог - валидный JS
+  });
   info('Beta and production pages both compile to valid JS');
+});
+
+test('Nothing in either page is too new for the iPhone (checked on the syntax tree, src/features included)', () => {
+  [false, true].forEach(beta => {
+    const bad = compiledPage(beta).banned;
+    assert(bad.length === 0, (beta ? 'beta: ' : 'main: ') + bad.slice(0, 5).join('; '));
+  });
+  // сама проверка видит всё, что запрещено
+  const Babel = require(path.join(ROOT, 'vendor', 'babel.min.js'));
+  ['a?.b', 'a?.()', 'a ?? b', 'a ||= b', 'a &&= b', 'a ??= b', '1_000', '1n', '/(?<=a)b/', 'class A { #x = 1 }', 'structuredClone(a)', 'a.at(-1)', 'a.replaceAll("b", "c")', 'a.findLast(f)', 'Object.hasOwn(a, "b")']
+    .forEach(c => assert(compileChecked(Babel, c).banned.length > 0, 'the check does not see ' + c));
+  assert(compileChecked(Babel, '[...a]; ({ ...b }); a.b(c); a && a.b; 1000; o.at = 1').banned.length === 0, 'allowed code is taken for forbidden');
+  info('no new syntax or methods in main and beta');
+});
+
+test('Every input, select and textarea is at least 16px (otherwise iPhone zooms the page on tap)', () => {
+  assert(/input,button,select\{font-size:16px\}/.test(html), 'the common 16px rule is gone from head.html');
+  [false, true].forEach(beta => {
+    const f = compiledPage(beta).fields;
+    assert(f.length > 0, 'no fields found');
+    const small = f.filter(x => x.sizes.some(n => n < 16) || (x.tag === 'textarea' && !x.sizes.length));   // textarea общее правило не покрывает
+    assert(small.length === 0, (beta ? 'beta: ' : 'main: ') + small.map(x => x.tag + ' ' + x.sizes.join('/')).join(', '));
+  });
+  info(compiledPage(false).fields.length + ' fields in main, ' + compiledPage(true).fields.length + ' in beta');
 });
 
 test('beta/sw.js has its own cache, shared libraries and never touches production caches', () => {
@@ -5052,8 +5093,8 @@ test('Record: the pop-up is visual even with sound off, and a broken call never 
   const data = { history: { push: [{ date: '2026-09-30', ts: 1, workout: 'push', detail: [{ id: 'bench', name: 'Жим', sets: [{ w: '80', done: true }] }] }] } };
   ux.uxOnSetDone({ data, setData() {}, sessionKey: 'k', activeDay: 'push', session: {}, exId: 'bench', setIdx: 0, weight: '85', name: 'Жим', unit: 'кг', show: x => shows.push(x) });
   assert(shows.length === 1 && a.log.created === 0 && a.log.osc.length === 0, 'sound off: the pop-up still shows, no audio is touched');
-  [undefined, null, {}, { data: null }, { data: { history: null }, exId: 'a' }].forEach(p => ux.uxOnSetDone(p));
-  assert(true);
+  [undefined, null, {}, { data: null }, { data: { history: null }, exId: 'a' }].forEach(p => ux.uxOnSetDone(p && Object.assign({ show: x => shows.push(x) }, p)));
+  assert(shows.length === 1, 'a broken call must not announce a record');
   info('Silent mode keeps the visual; malformed calls are swallowed');
 });
 
@@ -5805,6 +5846,8 @@ test('Live edit: order of the day - stable, new exercises go last, moving skips 
   assert(vis[0] === ids0[2] && vis[1] === ids0[0], 'moving down jumps over the skipped card: ' + vis.slice(0, 3).join());
   const can = lv.lvCanMove(sk, LV_KEY, base, ids0[0]);
   assert(can.up === false && can.down === true && lv.lvCanMove(sk, LV_KEY, base, ids0[ids0.length - 1]).down === false, 'arrows are disabled at the edges');
+  const seen = lv.lvIds(sk, LV_KEY, base).filter(id => !lv.lvIsSkipped(sk, LV_KEY, id));
+  assert(seen.length > 3 && seen.every((id, i) => { const c = lv.lvCanMove(sk, LV_KEY, base, id); return c.up === i > 0 && c.down === i < seen.length - 1; }), 'and work everywhere else, the second and the last but one included');
   // в конец
   const d3 = lv.lvToEnd(d, LV_KEY, base, ids0[2]);
   assert(lv.lvIds(d3, LV_KEY, base).join() === ids0.filter(id => id !== ids0[2]).concat([ids0[2]]).join(), 'to the end');
@@ -7722,6 +7765,902 @@ test('Warmup: items can be ticked, ticks belong to the day and the workout', () 
   assert(tab.includes('aria-pressed={on}') && tab.includes('{warmN} из {warmAll}'), 'state and count are shown');
   assert(tab.includes('К ТРЕНИРОВКЕ'), 'the way back is at the end');
   info('data.warm = {key, items}');
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Проверка самих тестов (декабрь 2026): код нарочно портили по одному месту и смотрели, упадёт ли хоть один тест.
+// Здесь - места, где поломку никто не замечал. Каждая проверка сравнивает ответ функции с посчитанным вручную.
+section('33 · EDGES FOUND BY BREAKING THE CODE ON PURPOSE');
+
+const edRec = (date, sets, more, x) => Object.assign({ date: date, ts: Date.parse(date + 'T10:00:00Z'), workout: 'push', src: 'manual',
+  detail: [Object.assign({ id: 'bench', name: 'Жим штанги лёжа', reps: '4-6', sets: sets.map(s => { const o = { w: String(s[0]), done: s[2] !== false }; if (s[1]) o.r = s[1]; return o; }) }, x || {})] }, more || {});
+
+test('Edges: muscles - the seven days move with today\'s workout, only finished sets are counted', () => {
+  const nx = loadNx(), map = { bench: 'Грудь' }, one = [[70, 5]];
+  const all = (dates, today) => nx.muLoad({ push: dates.map(d => edRec(d, one)) }, today, map).all;
+  // сегодня тренировки не было: окно 24-30 ноября; была - 25 ноября - 1 декабря
+  assert(all(['2026-11-23', '2026-11-24', '2026-11-30'], '2026-12-01') === 2, 'no workout today: yesterday and six days before it');
+  assert(all(['2026-11-24', '2026-12-01', '2026-12-01'], '2026-12-01') === 2 && all(['2026-11-24', '2026-11-25', '2026-12-01'], '2026-12-01') === 2, 'a workout today: today and six days before it');
+  assert(all(['2026-12-02', '2026-11-30'], '2026-12-01') === 1, 'a record from the future is not in the window');
+  const m = nx.muLoad({ push: [edRec('2026-11-30', [[70, 5], [70, 5, false], [70, 5, false]]), null, { date: '2026-11-30' }], legs: null }, '2026-12-01', map);
+  assert(m.all === 1 && m.rows[0].n === 1 && m.other === 0, 'unfinished sets, broken and empty records: ' + JSON.stringify(m));
+  const rare = nx.MU_GROUPS[nx.MU_GROUPS.length - 1][0], r = nx.muLoad({ push: [edRec('2026-11-30', one)] }, '2026-12-01', { bench: rare });
+  assert(r.rows.length === 9 && r.rows[8].name === rare && r.rows[8].n === 1, 'a rare group appears from the first set');
+  info('24-30 Nov without a workout today, 25 Nov - 1 Dec with it');
+});
+
+test('Edges: past weights - the record being edited is skipped, and the memo does not mix the two answers', () => {
+  const lv = loadLv(), pw = new Function('lvFind', 'lvKeyOf', pwSrc + '; return pwOther;')(lv.lvFind, lv.lvKeyOf);
+  const a = edRec('2026-12-01', [[60, 5]]), b = edRec('2026-12-08', [[70, 5]]), h = { push: [a], pull: [b] };
+  assert(pw(h, 'bench', '2026-12-10', null).date === '2026-12-08' && pw(h, 'bench', '2026-12-10', b.ts).date === '2026-12-01', 'with and without the edited record');
+  assert(pw(h, 'bench', '2026-12-08', null).date === '2026-12-01' && pw(h, 'bench', '2026-12-10', null).date === '2026-12-08', 'and back again');
+  assert(pw(h, 'bench', '2026-12-10', a.ts).date === '2026-12-08', 'another edited record - another answer');
+  info('70 kg, without the edited record 60 kg');
+});
+
+test('Edges: six quick numbers for any range of reps', () => {
+  const rx = loadRx(), c = s => rx.rxChips(rx.rxPlan(s)).join(' ');
+  const want = { '4-6': '2 3 4 5 6 7', '6-8': '4 5 6 7 8 9', '8-12': '7 8 9 10 11 12', '8-11': '7 8 9 10 11 12', '12-20': '15 16 17 18 19 20', '12': '8 9 10 11 12 13', '1': '1 2 3 4 5 6', '1-2': '1 2 3 4 5 6', '1-3': '1 2 3 4 5 6', '2-3': '1 2 3 4 5 6' };
+  Object.keys(want).forEach(k => assert(c(k) === want[k], k + ': ' + c(k)));
+  assert(rx.rxPlan('0-10') === null && rx.rxPlan('10-0') === null, 'zero reps is not a range');
+  info(Object.keys(want).length + ' ranges');
+});
+
+test('Edges: a record goes back to the workout as it was - an unfinished set does not become finished', () => {
+  const rx = loadRx(), j = x => JSON.stringify(x);
+  assert(j(rx.rxRestore({ w: '70', done: false, r: 5 })) === '{"weight":"70","done":false,"reps":5}' && j(rx.rxRestore({ w: '70', done: true })) === '{"weight":"70","done":true}', j(rx.rxRestore({ w: '70', done: false, r: 5 })));
+  assert(j(rx.rxRestore(null)) === '{"weight":"","done":false}' && j(rx.rxDetail(null)) === '{"w":"","done":false}' && j(rx.rxDetail({ weight: '70', done: false })) === '{"w":"70","done":false}', 'nothing to restore');
+  info('done stays what it was');
+});
+
+test('Edges: the queue of sets without reps goes forward over exercises, a filled one has no queue', () => {
+  const lv = loadLv(), rx = new Function('lvFind', 'lvKeyOf', 'kpHasDone', pwSrc + rxPure + '; return { rxFixPick, rxFixNext };')(lv.lvFind, lv.lvKeyOf, loadKp().kpHasDone);
+  const e = edRec('2026-12-01', [[70], [70, 5], [70]]); e.detail.push(Object.assign({}, edRec('2026-12-01', [[20], [20]]).detail[0], { id: 'dips' }));
+  const data = { history: { push: [e] } }, at = (di, si) => ({ workout: 'push', ts: e.ts, di: di, si: si }), unit = () => 'кг';
+  assert([[0, 0], [0, 2], [1, 0], [1, 1]].map(p => rx.rxFixPick(data, at(p[0], p[1]), unit).left).join() === '3,2,1,0', 'left after each: ' + [[0, 0], [0, 2], [1, 0], [1, 1]].map(p => rx.rxFixPick(data, at(p[0], p[1]), unit).left).join());
+  const f = rx.rxFixPick(data, at(0, 1), unit);
+  assert(f.left === 0 && f.reps === 5 && f.at === 0, 'a set with reps is corrected on its own: ' + JSON.stringify(f));
+  const n = rx.rxFixNext(data, at(0, 2), 5, 9);
+  assert(n.di === 1 && n.si === 0 && n.at === 9 && rx.rxFixNext(data, at(1, 1), 5, 9) === null, 'the next exercise, then the end');
+  info('3, 2, 1, 0 left');
+});
+
+test('Edges: weekly percent, tons and the lifted weight', () => {
+  const rx = loadRx(), w = (tons, volume) => ({ workouts: 1, tons: tons, volume: volume });
+  assert(rx.rxWeekView(w(11000, 5), w(1000, 5)).pct === 1000 && rx.rxWeekView(w(1500, 5), w(1000, 5)).pct === 50 && rx.rxWeekView(w(900, 5), w(1000, 5)).pct === -10, 'percent of the last week');
+  assert(rx.rxWeekView(w(1, 5), w(0, 5)).byTons === true && rx.rxWeekView(w(0, 5), w(0, 7)).byTons === false && rx.rxWeekView(w(0, 5), w(0, 7)).prev === 7, 'no tons in both weeks: the sum of weights');
+  assert(rx.rxTonText(999) === '999 кг' && rx.rxTonText(1000) === '1 т' && rx.rxTonText(8449) === '8,4 т' && rx.rxTonText(-1500) === '-1,5 т', rx.rxTonText(1000));
+  const x = rx.rxExTons('Жим', '4-6', [{ w: '0.5', r: 4 }, { w: '', r: 5 }, { w: 'x', r: 5 }, { w: '0', r: 5 }], 'single');
+  assert(x.kg === 2 && x.n === 1 && x.of === 1, 'sets without a weight do not count: ' + JSON.stringify(x));
+  info('+1000 %, 8,4 т');
+});
+
+test('Edges: earlier estimates come only from this exercise and this dumbbell mode', () => {
+  const rx = loadRx(), j = x => JSON.stringify(x);
+  const h = [edRec('2026-12-01', [[70, 5], [60, 5]]), edRec('2026-12-03', [[120, 5]], {}, { id: 'squat' }), edRec('2026-12-05', [[75]]), edRec('2026-11-01', [[50, 5]]), edRec('2026-12-06', [['', 5]])];
+  const p = rx.rxE1Past(h, 'bench', 'Жим штанги лёжа', 'single');
+  assert(j(p) === '{"prior":81.7,"from":"2026-11-01","top":75,"blind":[{"t":"2026-12-05","w":75}]}', j(p));
+  const db = { name: 'Жим гантелей', id: 'db' }, d = rx.rxE1Past([edRec('2026-12-01', [[30, 5]], { dbMode: 'total' }, db), edRec('2026-12-02', [[20, 5]], {}, db)], 'db', 'Жим гантелей', undefined);
+  assert(d.top === 20, 'a pair and one dumbbell are not compared: ' + d.top);
+  // тренировка без повторов в день первой оценки и с тем же весом: результат мог быть лучше
+  const same = { prior: 80, from: '2026-12-01', top: 70, blind: [{ t: '2026-12-01', w: 72 }] };
+  assert(rx.rxE1Gain(same, { e1: 90, w: 72 }) === 0 && rx.rxE1Gain(same, { e1: 90, w: 72.5 }) === 10, 'the same day and the same weight are doubtful, a heavier one is not');
+  assert(rx.rxE1Gain({ prior: 80, from: 'x', top: 90, blind: [] }, { e1: 90, w: 85 }) === 0, 'an estimate equal to a weight once lifted is not growth');
+  assert(rx.rxE1Gain({ prior: 80, from: 'x', top: 70, blind: [] }, { e1: 80.5, w: 72 }) === 0.5 && rx.rxE1Gain({ prior: 80, from: 'x', top: 70, blind: [] }, { e1: 80.4, w: 72 }) === 0, 'half a kilo is the threshold');
+  info('81.7 from 70 x 5, the squat is not mixed in');
+});
+
+test('Edges: the line about the estimated maximum - singular, no weight, doubtful weight', () => {
+  const rx = loadRx(), base = { prior: 80, from: '2026-12-01', top: 78, blind: [] }, g = (w, b) => rx.rxGrowText(b || base, 'Жим', '4-6', [{ done: false }], w);
+  assert(g('81') === 'С 1 повтора вырастет расчётный максимум' && /^С 2 повторов/.test(g('79')), g('81') + ' | ' + g('79'));
+  assert(g('') === '' && g('0') === '' && g('10') === 'Для роста максимума нужен вес больше', 'no weight - no words: ' + g('') + g('0') + g('10'));
+  assert(g('70', { prior: 80, from: '2026-12-01', top: 78, blind: [{ t: '2026-12-02', w: 70 }] }) === '', 'the weight was lifted without reps: nothing is promised');
+  assert(rx.rxGrowText({ prior: 0, from: '', top: 78, blind: [] }, 'Жим', '4-6', [], '70') === null, 'no estimates yet');
+  info(g('81'));
+});
+
+test('Edges: a break is seen across a month end; an ordinary week is not a break', () => {
+  const rx = loadRx(), h = ds => ({ push: ds.map(d => edRec(d, [[70, 5]])) }), e = (ds, from, today) => JSON.stringify(rx.rxEase(h(ds), from, today));
+  assert(e([], '2026-11-20', '2026-12-03') === 'null' && e([], '2026-11-20', '2026-12-04') === '{"days":14,"share":0.9}' && e([], '2026-11-20', '2026-12-17') === '{"days":27,"share":0.9}' && e([], '2026-11-20', '2026-12-18') === '{"days":28,"share":0.8}', '13, 14, 27 and 28 days');
+  assert(e(['2026-12-01'], '2026-11-20', '2026-12-10') === 'null' && rx.rxEase(h([]), '2026-12-10', '2026-12-10') === null && rx.rxEase(h([]), null, '2026-12-10') === null, 'a workout in between, the same day, nothing before');
+  assert(e(['2026-12-30'], '2026-11-20', '2026-12-04') === '{"days":14,"share":0.9}', 'later records do not matter');
+  info('14 days: 90 %, 28 days: 80 %');
+});
+
+test('Edges: stall - other exercises, months, dumbbell mode, unknown reps, the edited record', () => {
+  const rx = loadRx(), day = k => new Date(Date.UTC(2026, 10, 9) + k * 7 * 86400000).toISOString().slice(0, 10);
+  const runs = (list, mode) => rx.rxRuns(list, 'bench', mode), sets = (...r) => r.map(n => [70, n]);
+  const mixed = [edRec(day(0), sets(5, 5)), edRec(day(1), [[200, 5]], {}, { id: 'squat' }), edRec(day(2), [['', 5], [70, 5, false]])];
+  assert(runs(mixed).length === 1 && runs(mixed)[0].w === 70, 'only this exercise and only sets with a weight');
+  const t = runs([edRec('2026-11-30', sets(5)), edRec('2026-12-01', sets(5)), edRec('2027-01-01', sets(5))]).map(r => r.t);
+  assert(t[1] - t[0] === 1 && t[2] - t[1] === 31 && t[0] === 20787, 'days across months and years: ' + t.join());
+  const db = { name: 'Жим гантелей' };
+  const one = runs([edRec(day(0), [[30, 5]], { dbMode: 'total' }, db), edRec(day(1), [[20, 5]], {}, db)], undefined);
+  assert(one.length === 1 && one[0].w === 20 && runs([edRec(day(0), sets(5), { dbMode: 'total' })], 'single').length === 1, 'the mode matters for dumbbells only');
+  const S = list => { const s = rx.rxStreak(runs(list.map((x, i) => edRec(x[2] || day(i), x[1].map(r => [x[0], r]))))); return s.n + '/' + s.w + '/' + s.grew; };
+  assert(S([[70, [5]], [70, [5]], [70, [5]], [70, [0]], [70, [5]]]) === '0/70/false', 'unknown reps start the count again: ' + S([[70, [5]], [70, [5]], [70, [5]], [70, [0]], [70, [5]]]));
+  assert(S([[70, [5]], [70, [5]], [70, [0]]]) === '0/0/false' && S([]) === '0/0/false', 'nothing known at the end');
+  assert(S([[100, [5]], [100, [5]], [95, [5]], [95, [5]]]) === '1/95/false' && S([[100, [5]], [100, [5]], [96, [5]]]) === '2/100/false', 'five percent less is a reset, four is not');
+  assert(S([[70, [5], '2026-11-02'], [70, [5], '2026-11-09'], [70, [5], '2026-12-07']]) === '0/70/false' && S([[70, [5], '2026-11-02'], [70, [5], '2026-11-09'], [70, [5], '2026-12-06']]) === '2/70/false', '28 days are a break, 27 are not');
+  assert(S([[70, [5]], [72, [5]], [72, [5]], [72, [5]]]) === '2/72/true' && S([[70, [5]], [72, [5]], [72, [5]], [72, [5]], [72, [5]]]) === '3/72/false', 'grew: within the last three');
+  assert(S([[70, [4]], [68, [8]], [68, [8]]]) === '1/68/true' && S([[70, [4]], [72, [1]]]) === '0/72/true', 'less weight, but a better estimate - and the other way round');
+  assert(S([[70, [5, 5, 5]], [70, [6, 5]]]) === '0/70/true' && S([[70, [5, 5, 5]], [70, [5, 5]]]) === '1/70/false', 'fewer sets are compared one to one');
+  const four = [0, 1, 2, 3].map(i => edRec(day(i), sets(5, 4))), D = { history: { push: four } };
+  const st = res => { const x = rx.rxStall(D, 'push', 'bench', 'Жим штанги лёжа', '4-6', '2027-01-10', res); return x ? x.n : 0; };
+  assert(st(null) === 3 && st(four[3]) === 0, 'while an old record is edited, it and later ones do not count: ' + st(four[3]));
+  info('five percent, 28 days, three workouts');
+});
+
+test('Edges: the rack is guessed from finished dumbbell sets above 10 kg, and again for a new journal', () => {
+  const h = (ws, more) => ({ push: [{ date: '2026-12-01', detail: [{ id: 'x', name: 'Жим гантелей', sets: ws.map(w => Object.assign({ w: String(w), done: true }, more || {})) }] }] });
+  const g = x => loadWt().wtGuess(x);
+  assert(g(h([12.5])) === '2.5' && g(h([12.5, 12])) === '2' && g(h([12.5, 17.5, 12])) === '2.5' && g(h([15])) === '2.5' && g(h([12.5, 20, 30, 40])) === '2.5', '20, 30 and 40 are on both racks');
+  assert(g(h([12.5], { done: false })) === '2' && g(h([7.5, 2.5])) === '2' && g(h([10])) === '2' && g({ push: [{ detail: [{ name: 'Жим гантелей', sets: [null] }] }] }) === '2', 'unfinished sets and light dumbbells say nothing');
+  const wt = loadWt(), a = h([12.5]);
+  assert(wt.wtGuess(a) === '2.5' && wt.wtGuess(h([12])) === '2' && wt.wtGuess(a) === '2.5', 'another journal - another answer');
+  assert(wt.wtOf({ history: a }, 'x', 'Жим гантелей').row === '2.5' && wt.wtOf({ history: a }, 'x', 'Выпады в ходьбе').row === '2.5' && wt.wtOf({ history: a }, 'x', 'Жим штанги лёжа').row === '2', 'the rack belongs to dumbbells');
+  info('12.5 and 17.5 against 12: 2.5');
+});
+
+test('Edges: ranges of the weight row, plates and the chosen bar', () => {
+  const wt = loadWt(), row = (o, cur) => wt.wtRow(o, cur), last = a => a[a.length - 1];
+  const db = { kind: 'db', row: '2', total: false }, bar = { kind: 'bar', bar: 20 }, free = { kind: 'free', row: '2' };
+  assert(last(row(db, '')) === 60 && last(row(db, '50')) === 90 && last(row({ kind: 'db', row: '2', total: true }, '')) === 120, 'dumbbells: up to 60, 40 above the current');
+  assert(last(row(bar, '')) === 200 && row(bar, '')[0] === 20 && last(row(bar, '190')) === 230 && last(row(free, '')) === 100, 'a bar: from the bar to 200');
+  [db, bar, free].forEach(o => { const r = row(o, '30'); assert(new Set(r).size === r.length && r.every((x, i) => !i || x > r[i - 1]), o.kind + ': growing, no repeats'); });
+  assert(JSON.stringify(wt.fxPlates('', 20)) === '{"side":[],"rest":0,"under":false,"empty":true}' && JSON.stringify(wt.fxPlates(15, 20)) === '{"side":[],"rest":0,"under":true,"empty":false}' && wt.fxPlates(0.5, 0.5).empty === false, 'no weight, lighter than the bar');
+  assert(wt.wtLess(db, 10, 0.9) === 9 && wt.wtLess(bar, 25, 0.9) === 22.5 && wt.wtLess(bar, 20, 0.5) === 10 && wt.wtLess({ kind: '' }, 2.5, 1) === null, 'lighter: exactly the wanted weight is taken');
+  assert(firstBarKept() === true, 'the first bar of the list is remembered too');
+  info('60, 200, 100 kg');
+});
+// Первый гриф списка: indexOf даёт 0, и проверка "больше нуля" его бы теряла
+function firstBarKept() {
+  const first = JSON.parse(wtPure.match(/const FX_BARS = (\[[^\]]+\])/)[1])[0], other = first === 20 ? '(EZ)' : 'Жим штанги лёжа';
+  return loadWt({ sila_bar: JSON.stringify({ q: first }) }).fxBarGet('q', other) === first;
+}
+
+// Код между двумя пометками исходника с нужным окружением; names - что вернуть
+function edRun(a, b, names, env) {
+  const from = src.indexOf(a), to = src.indexOf(b, from), e = env || {}, keys = Object.keys(e);
+  assert(from >= 0 && to > from, 'not found: ' + a + ' ... ' + b);
+  return new Function(...keys, src.slice(from, to) + '; return { ' + names + ' };')(...keys.map(k => e[k]));
+}
+
+test('Edges: old sessions are cleaned after 400 days, and nothing else is', () => {
+  const now = Date.parse('2026-12-24T12:00:00Z');
+  class D extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+  const keep = Number(src.match(/const SESSION_KEEP_DAYS\s*=\s*(\d+)/)[1]);
+  assert(keep === 400, 'the limit: ' + keep);
+  const { pruneOldKeys } = edRun('function pruneOldKeys(', '// Данные не прочитались', 'pruneOldKeys', { SESSION_KEEP_DAYS: keep, Date: D });
+  const key = n => new Date(now - n * 86400000).toISOString().slice(0, 10) + '_push', box = () => { const o = { junk: 1 }; [0, 1, 100, 399, 401, 800].forEach(n => { o[key(n)] = n; }); return o; };
+  const names = ['sessions', 'customSets', 'addedEx', 'skipped', 'order', 'swaps', 'started'], d = { history: { push: [{ date: '2020-01-01', ts: 1 }] }, notes: box(), planSwaps: box() };
+  names.forEach(n => { d[n] = box(); });
+  const r = pruneOldKeys(d);
+  names.forEach(n => assert(Object.values(r[n]).join() === '0,1,100,399', n + ': ' + Object.values(r[n]).join()));
+  assert(r.history.push.length === 1 && Object.keys(r.notes).length === 7 && Object.keys(r.planSwaps).length === 7, 'the journal, notes and remembered swaps have no term');
+  assert(JSON.stringify(pruneOldKeys({ sessions: {} })) === '{"sessions":{}}', 'missing sections do not break the start');
+  info('0, 1, 100, 399 stay; 401, 800 go');
+});
+
+test('Edges: broken data that could not be put aside is not overwritten, even if a small record would fit', () => {
+  // место есть на пустые данные, но не на копию нечитаемых: именно тут запись стёрла бы журнал
+  const run = (store, room) => {
+    const ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { if (String(v).length > room) throw new Error('quota'); store[k] = v; } };
+    const f = edRun('let loadLost = "";', '// ---- Тема оформления', 'loadData, saveData, lost: () => loadLost', { localStorage: ls, STORAGE_KEY: 'K', pruneOldKeys: x => x });
+    const d = f.loadData(); return { d: d, ok: f.saveData(d), lost: f.lost() };
+  };
+  const raw = '{"history":{"push":[' + '1,'.repeat(2000), s = { K: raw }, r = run(s, 1000);
+  assert(r.lost === 'only' && r.ok === false && s.K === raw && !s.K_broken, 'the unread data stays as it was: ' + s.K.slice(0, 40));
+  const s2 = { K: '{"a":[1,2,3', K_broken: '{"a"' }; run(s2, 1e6);
+  assert(s2.K_broken === '{"a":[1,2,3', 'a fuller broken text replaces a shorter one');
+  const s3 = { K: '[1]' }; assert(run(s3, 1e6).lost === 'kept' && s3.K_broken === '[1]', 'a list is not data');
+  assert(JSON.stringify(run({}, 1e6).d) === '{"sessions":{},"history":{},"swaps":{},"skipped":{},"customWorkouts":{},"customSets":{},"addedEx":{},"resuming":null,"dbMode":"single","trash":[],"schedule":["push",null,"pull",null,"legs",null,null]}', 'the first start: every section is there');
+  const full = { sessions: { a: 1 }, history: { b: 1 }, swaps: { c: 1 }, skipped: { d: 1 }, customWorkouts: { e: 1 }, customSets: { f: 1 }, addedEx: { g: 1 }, resuming: { ts: 1 }, dbMode: 'total', trash: [1], schedule: [1, 2, 3, 4, 5, 6, 7] };
+  assert(JSON.stringify(run({ K: JSON.stringify(full) }, 1e6).d) === JSON.stringify(full), 'what is stored is not replaced by defaults');
+  info('not enough room for the copy: nothing is written');
+});
+
+test('Edges: dates of the first days of a month, Sunday, and the four hours after the last set', () => {
+  const day = t => loadDay(t, {}).calendarDay();
+  assert(day('2027-01-01T00:00:30') === '2027-01-01' && day('2026-09-09T23:59:30') === '2026-09-09' && day('2026-10-10T12:00:00') === '2026-10-10', day('2027-01-01T00:00:30'));
+  const last = { sila_last: JSON.stringify({ day: '2026-12-23', workout: 'legs', at: 1000000 }) }, f = loadDay('2026-12-23T12:00:00', last), H = 4 * 3600000;
+  assert(f.dayLast(1000000).workout === 'legs' && f.dayLast(1000000 + H - 1).day === '2026-12-23' && f.dayLast(1000000 + H) === null && f.dayLast(999999) === null, 'from the set itself up to four hours');
+  assert(f.dayPick('2026-12-24', { day: '2026-12-23' }) === '2026-12-23' && f.dayPick('2026-12-24', { day: '2026-12-25' }) === '2026-12-24' && f.dayPick('2026-12-24', null) === '2026-12-24', 'a day from the future is not taken');
+  const only = i => { const s = [null, null, null, null, null, null, null]; s[i] = 'legs'; return s; };
+  for (let i = 0; i < 7; i++) assert(loadDay('2026-12-27T12:00:00', {}).scheduledDay(only(i)) === 'legs' && loadDay('2026-12-23T12:00:00', {}).scheduledDay(only(i)) === 'legs', 'the only workout of the week is found, day ' + i);
+  info('2027-01-01, 2026-09-09');
+});
+
+test('Edges: Russian plurals and short dates', () => {
+  const f = edRun('function dayMonth(', '// Сколько упражнений нужно', 'dayMonth, plural, exCount');
+  const p = n => f.plural(n, 'день', 'дня', 'дней'), by = { 'день': [1, 21, 31, 101, 121], 'дня': [2, 3, 4, 22, 23, 24, 34, 102, 104], 'дней': [0, 5, 6, 9, 10, 11, 12, 13, 14, 15, 20, 25, 30, 100, 111, 112, 113, 114, 211] };
+  Object.keys(by).forEach(w => by[w].forEach(n => assert(p(n) === w, n + ' ' + p(n))));
+  assert(f.exCount(1) === '1 упражнение' && f.exCount(3) === '3 упражнения' && f.exCount(8) === '8 упражнений', f.exCount(3));
+  assert(f.dayMonth('2026-11-02') === '02.11' && f.dayMonth('2026-12-31T10:00') === '31.12', f.dayMonth('2026-11-02'));
+  info('1 день, 2 дня, 11 дней, 21 день');
+});
+
+test('Edges: a backup file - settings, foreign files, the order and the limit of the journal', () => {
+  const { parseBackup, mergeBackup, buildBackup } = loadBackupFns(), rec = (ts, more) => Object.assign({ ts: ts, date: '2026-12-0' + (ts % 9 + 1), n: ts }, more || {});
+  const file = d => parseBackup(JSON.stringify(d)).data;
+  assert(file({ history: {}, dbRow: '2' }).dbRow === '2' && file({ history: {}, dbRow: '2.5' }).dbRow === '2.5' && file({ history: {}, dbRow: '3' }).dbRow === undefined && file({ history: {}, dbMode: 'x' }).dbMode === 'single', 'known settings only');
+  ['[]', '{}', '{"history":[]}', '{"history":"x"}', '5', 'null', '"x"'].forEach(t => assert(parseBackup(t).error, 'not a backup: ' + t));
+  assert(JSON.stringify(file({ history: { push: 'x', pull: [rec(1), null, 5, { ts: '1', date: 'x' }, { ts: 1 }] } }).history) === JSON.stringify({ pull: [rec(1)] }), 'broken parts are dropped, good ones stay');
+  const o = JSON.parse(buildBackup({ history: {} })); assert(o.version === 1 && !isNaN(Date.parse(o.exportedAt)) && o.data.history, 'the format of the file');
+  const cur = Object.assign(emptyData(), { history: { push: [rec(5, { mine: 1 }), rec(2)] }, notes: { a: 'mine' } });
+  const inc = file({ history: { push: [rec(9), rec(5), rec(1), rec(3)], pull: [] }, dbMode: 'total', dbRow: '2.5', notes: { a: 'file', b: 'file' }, schedule: [1, 1, 1, 1, 1, 1, 1] });
+  const m = mergeBackup(cur, inc);
+  assert(m.data.history.push.map(e => e.ts).join() === '9,5,3,2,1' && m.data.history.push[1].mine === 1 && m.added === 3 && !m.data.history.pull, 'newest first, own record stays: ' + m.data.history.push.map(e => e.ts).join());
+  assert(m.data.notes.a === 'mine' && m.data.notes.b === 'file' && m.data.dbMode === 'single' && !m.data.dbRow && m.data.schedule[0] === 'push', 'own settings and notes win');
+  const e = mergeBackup({ history: { push: [] } }, inc); assert(e.data.dbMode === 'total' && e.data.dbRow === '2.5' && e.data.schedule[0] === 1 && mergeBackup({}, inc).data.history.push.length === 4, 'an empty device takes the settings of the file');
+  const many = file({ history: { push: Array.from({ length: 250 }, (_, i) => rec(i + 1)) } }), lim = mergeBackup(emptyData(), many).data.history.push;
+  assert(lim.length === 200 && lim[0].ts === 250 && lim[199].ts === 51, 'over the limit the newest stay');
+  info('9, 5, 3, 2, 1');
+});
+
+test('Edges: the week in progress - the same days, sums, unknown repetitions', () => {
+  const { weekToDate, exNeed } = loadRun(), r = (d, v, tons) => ({ date: d, volume: v, sets: 1, tons: tons });
+  const recs = [r('2026-11-22', 1, 1), r('2026-11-23', 10, 100), r('2026-11-25', 20, 200), r('2026-11-26', 40, 400), r('2026-11-29', 80, 800), r('2026-11-30', 160, 1600), r('2026-12-02', 320, 3200), r('2026-12-02', 5, 50), r('2026-12-03', 640)];
+  const a = weekToDate(recs, '2026-12-02', true), b = weekToDate(recs, '2026-12-02', false), c = weekToDate(recs, '2026-12-03', true);
+  assert(JSON.stringify(a) === '{"cur":{"volume":485,"sets":3,"workouts":2,"tons":4850},"prev":{"volume":30,"sets":2,"workouts":2,"tons":300}}', 'Monday to Wednesday: ' + JSON.stringify(a));
+  assert(b.cur.volume === 160 && b.prev.volume === 10 && c.cur.tons === null && c.prev.volume === 70, 'today without a workout is not counted in either week');
+  assert(JSON.stringify([undefined, 0, 1, 2, 3, 8].map(exNeed)) === '[1,1,1,2,3,3]', 'exercises needed to finish');
+  const { setsResult } = edRun('function plural(', '// Когда по плану', 'setsResult');
+  assert(setsResult([undefined, null], 'кг') === '2 подхода' && setsResult(['60', undefined, '65'], 'кг') === '60, -, 65 кг' && setsResult(['60', '60'], 'кг') === '2 x 60 кг', setsResult(['60', undefined, '65'], 'кг'));
+  info('Mon-Wed against Mon-Wed');
+});
+
+test('Edges: awards are counted exactly, one record at a time', () => {
+  const { achStats } = loadAch('2026-12-24'), one = (list, more) => achStats(Object.assign({ history: { push: list } }, more || {}), '2026-12-24');
+  const e = (d, sets, more) => Object.assign({ date: d, ts: Date.parse(d + 'T12:00:00'), workout: 'push', src: 'manual', done: 1, total: 1, detail: [{ id: 'bench', sets: (sets || []).map(w => ({ w: String(w), done: true })) }] }, more || {});
+  const z = one([e('2026-12-01', [])]);
+  assert(z.perweek === 1 && z.prun === 1 && z.perfect === 1 && z.variety === 0 && z.volume === 0 && z.maxw === 0 && z.records === 0 && z.weeks === 0 && z.comeback === 0 && z.span === 0, 'a workout without sets gives nothing: ' + JSON.stringify(z));
+  const r = one([e('2026-12-08', [60, 70]), e('2026-12-01', [70.4, 50.3]), e('2026-12-15', [70.5]), e('2026-12-16', [70.5]), e('2026-12-17', [0])]);
+  assert(r.records === 1 && r.maxw === 70.5 && r.volume === Math.round(70.4 + 50.3 + 130 + 141) && r.variety === 1, 'in order of dates, a tie is not a record, zero is not a weight: ' + JSON.stringify(r));
+  const p = one([e('2026-12-01'), e('2026-12-02'), e('2026-12-03', [], { done: 0 }), e('2026-12-04'), e('2026-12-05', [], { done: 0, total: 0 })]);
+  assert(p.perfect === 3 && p.prun === 2, 'the longest run of complete workouts: ' + p.prun);
+  const hour = h => { const t = new Date(2026, 11, 1, h, 0, 0).getTime(), s = one([e('2026-12-01', [], { ts: t })]); return s.night + '/' + s.early; };
+  assert([0, 4, 5, 6, 7, 23].map(hour).join() === '1/0,1/0,0/1,0/1,0/0,0/0', 'night to 5, early to 7: ' + [0, 4, 5, 6, 7, 23].map(hour).join());
+  assert(one([e('2026-11-30'), e('2026-12-13')]).comeback === 0 && one([e('2026-11-30'), e('2026-12-14')]).comeback === 1, 'a break of 14 days');
+  const wk = ds => { const h = {}; ['push', 'pull', 'legs'].forEach((k, i) => { h[k] = ds.map(d => e(d, [], { workout: k, ts: i })); }); const s = achStats({ history: h }, '2026-12-24'); return s.cycles + '/' + s.weeks + '/' + s.curStreak; };
+  assert(wk(['2023-12-20', '2023-12-27', '2024-01-03']) === '3/3/0' && wk(['2026-12-02', '2026-12-16', '2026-12-09']) === '3/3/3' && wk(['2026-12-02', '2026-12-16']) === '2/1/1', 'weeks in a row: ' + [wk(['2023-12-20', '2023-12-27', '2024-01-03']), wk(['2026-12-02', '2026-12-16', '2026-12-09']), wk(['2026-12-02', '2026-12-16'])].join(' '));
+  const span = (n, days) => one(Array.from({ length: n }, (_, i) => e(new Date(Date.UTC(2026, 0, 1) + (i === n - 1 ? days : i) * 86400000).toISOString().slice(0, 10)))).span;
+  assert(span(10, 100) === 100 && span(10, 101) === 0, 'at least one workout in ten days: ' + span(10, 100) + ', ' + span(10, 101));
+  info('records, runs, hours, weeks');
+});
+
+test('Edges: the plan - done this week, the next workout, the scale of the chart', () => {
+  const f = edRun('function weekDone(', 'const stepBtn', 'weekDone, entryDone, nextPlanned'), m = { src: 'manual' };
+  assert(f.weekDone([Object.assign({ date: '2026-11-02' }, m)], ['push'], 'push', '2026-11-08') && !f.weekDone([Object.assign({ date: '2026-11-01' }, m)], ['push'], 'push', '2026-11-08') && f.weekDone([Object.assign({ date: '2026-10-05' }, m)], ['push'], 'push', '2026-10-05'), 'from Monday, single digits too');
+  assert(!f.entryDone({ src: 'auto', total: 0, done: 0 }) && f.entryDone({ src: 'auto', total: 1, done: 1 }) && !f.entryDone({ src: 'auto', total: 2, done: 1 }) && f.entryDone({ src: 'manual', total: 2, done: 1 }), 'an empty autosave is not a workout');
+  const only = i => { const s = [null, null, null, null, null, null, null]; s[i] = 'legs'; return s; };
+  assert(f.nextPlanned(only(2), '2026-12-23').key === 'legs' && f.nextPlanned(only(3), '2026-12-23').when === 'завтра' && f.nextPlanned(only(1), '2026-12-23').key === 'legs' && f.nextPlanned([], '2026-12-23') === null, 'the same weekday next week is still a plan');
+  const { weightScale } = edRun('function weightScale(', '// Точки линии в процентах', 'weightScale'), steps = [[60, 63, 1], [60, 66, 2], [60, 67, 2.5], [60, 75, 5], [60, 90, 10], [60, 120, 20], [50, 125, 25], [50, 200, 50], [100, 400, 100], [200, 800, 200]];
+  steps.forEach(s => { const t = weightScale([s[0], s[1]]).ticks; assert(t[1] - t[0] === s[2], s[0] + '-' + s[1] + ': step ' + (t[1] - t[0])); });
+  assert(weightScale([0, 0]).lo === 0 && weightScale([1, 1]).lo === 0, 'never below zero');
+  info('steps 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200');
+});
+
+test('Edges: colours of a day in the light theme are readable and keep their hue', () => {
+  const T = edRun('const THEME_BAR', '// Локальная дата, не UTC', 'themeInk, themeContrast, themeRgb, themeLum'), near = (a, b) => Math.abs(a - b) < 0.005;
+  assert(near(T.themeContrast([0, 0, 0], [255, 255, 255]), 21) && near(T.themeContrast([119, 119, 119], [255, 255, 255]), 4.478) && near(T.themeLum([10, 10, 10]), 0.00304) && near(T.themeContrast([5, 5, 5], [0, 0, 0]), 1.0304), 'known values of the WCAG formula: ' + T.themeContrast([119, 119, 119], [255, 255, 255]));
+  assert(T.themeRgb('#0a141e').join() === '10,20,30', 'hex to numbers');
+  const page = T.themeRgb('#f2f2f7'), bad = [];
+  ['#FF6B6B', '#4ECDC4', '#FFE66D', '#FFFFFF', '#000000', '#a78bfa', '#0a0a0a', '#00ff00'].forEach(c => {
+    const base = T.themeRgb(c), ink = T.themeRgb(T.themeInk(c, 'light')), tint = page.map((p, i) => Math.round(p * 0.9 + base[i] * 0.1)), k = T.themeContrast(ink, tint);
+    if (k < 4.5 || (k > 5 && ink.join() !== base.join())) bad.push(c + ' ' + k.toFixed(2));
+  });
+  assert(!bad.length, 'dark enough, but not darker than needed: ' + bad.join());
+  info('contrast 4.5-5');
+});
+
+test('Edges: an old record opens for editing exactly as it was saved', () => {
+  const kp = loadKp(), lv = loadLv(), T = '2026-12-24', K = T + '_push', st = (w, done) => ({ w: w, done: done });
+  const ids = lv.PROGRAM.push.exercises.map(e => e.id), entry = { ts: 5, date: '2026-12-01', workout: 'push', name: 'ЖИМ', src: 'manual', detail: [
+    { id: ids[1], name: 'Старое имя', reps: '3-5', sets: [st('60', true), st('60', true), st('', false), st('', false), st('', false), st('', false)] },
+    { id: ids[0], sets: [] }, null, { name: 'без id' }, { id: ids[1], sets: [st('1', true)] },
+    { id: 'gone', added: true, sets: [st('9', true)] }] };
+  const d = rxFreeze({ sessions: {}, history: { push: [entry] }, skipped: { [K]: [ids[1]] }, customSets: { [K]: { [ids[0]]: 9 } }, planSwaps: { push: { [ids[1]]: 'other' } } });
+  const r = kp.kpResume(d, entry, T), j = x => JSON.stringify(x);
+  assert(j(r.customSets[K]) === j({ [ids[1]]: 6, [ids[0]]: 1, gone: 1 }), 'as many sets as in the record, unfinished ones too: ' + j(r.customSets[K]));
+  assert(!(r.skipped || {})[K], 'an exercise skipped today is visible in the old record: ' + j(r.skipped));
+  assert(Object.keys(r.sessions[K][ids[1]]).length === 6 && r.sessions[K][ids[1]][0].weight === '60' && r.sessions[K][ids[1]][2].done === false && !('undefined' in r.sessions[K]), 'the first of two same ids is used, a line without id is skipped');
+  assert(j(r.swaps[K]) === j({ [ids[1]]: ids[1], [ids[0]]: ids[0] }) && j(r.order[K]) === j([ids[1], ids[0], 'gone']) && r.addedEx[K].length === 1, 'the remembered swap of the day does not apply');
+  const l = kp.kpList(entry), p = lv.PROGRAM.push.exercises;
+  assert(l.length === 3 && l[0].name === 'Старое имя' && l[0].reps === '3-5' && l[0].sets === 6 && l[0].rest === p[1].rest && l[0].steps.length === p[1].steps.length, 'the record wins over the program');
+  assert(l[1].name === p[0].name && l[1].reps === p[0].reps && l[1].sets === 1 && l[1].danger === (p[0].danger || ''), 'what the record lacks comes from the program');
+  assert(j(l[2]) === '{"id":"gone","name":"Упражнение","sets":1,"reps":"8-12","rest":"2 мин","steps":[],"warn":false,"danger":"","_added":true}', 'an exercise that is no longer in the app: ' + j(l[2]));
+  const back = kp.kpCancel(r); assert(j(back.customSets[K]) === j({ [ids[0]]: 9 }) && j(back.skipped[K]) === j([ids[1]]) && back.resuming === null && j(back.history) === j(d.history), 'cancel returns today as it was');
+  info('6 sets, own name and range');
+});
+
+test('Edges: only today\'s own unfinished record is continued in place', () => {
+  const kp = loadKp(), T = '2026-12-24', K = T + '_push', e = more => Object.assign({ ts: 1, date: T, workout: 'push', src: 'auto', detail: [{ id: 'bench', sets: [{ w: '1', done: true }] }] }, more);
+  const live = { sessions: { [K]: { bench: { 0: { weight: '70', done: true } } } }, history: { push: [] } }, own = (d, x) => !!kp.kpResume(rxFreeze(d), x, T).resuming.own;
+  assert(own(live, e({})) && !own(live, e({ src: 'manual' })) && !own(live, e({ date: '2026-12-23' })) && !own({ sessions: { [K]: { bench: { 0: { weight: '70', done: false } } } }, history: {} }, e({})), 'autosaved, today, with marked sets - all three');
+  assert(kp.kpIndex([e({ src: 'manual' }), null, e({ date: '2026-12-23' }), e({}), e({})], T) === 3 && kp.kpIndex([e({})], T) === 0 && kp.kpIndex([], T) === -1 && kp.kpIndex(undefined, T) === -1, 'which record is replaced');
+  const r = { key: K, workout: 'push', ts: 1, snapSession: { bench: { 0: { weight: '5', done: false } } }, snapAdded: [{ id: 'dips' }] };
+  const c = kp.kpCancel({ sessions: { [K]: { x: 1 } }, addedEx: { [K]: [1] }, history: {}, resuming: r });
+  assert(c.sessions[K].bench[0].weight === '5' && c.addedEx[K][0].id === 'dips' && c.resuming === null, 'an edit started in an older version is cancelled too');
+  const n = { sessions: {}, history: { push: [] } }; assert(kp.kpClose({ resuming: Object.assign({ own: true, snap: { sessions: 'BAD' } }, r) }, n, K).resuming === null && kp.kpClose({ resuming: r }, n, 'other').resuming === r && kp.kpClose({ resuming: { key: K } }, n, K).resuming === null, 'closing keeps an edit of another workout');
+  info('auto + today + marked sets');
+});
+
+test('Edges: live editing - order after a removal, a finished exercise, what counts as a change', () => {
+  const lv = loadLv(), base = lv.PROGRAM.push.exercises, ids = base.map(e => e.id), rec = i => ({ id: 'new' + i, name: 'Новое ' + i, sets: 3, reps: '8-12', rest: '2 мин', steps: [], danger: '', warn: false });
+  const order = d => lv.lvIds(d, LV_KEY, base).join();
+  const all = Array.from({ length: base[1].sets }, () => 50), d0 = lvData({ sessions: { [LV_KEY]: { [ids[1]]: lvSets(all) } } });
+  const r = lv.lvReplace(d0, LV_KEY, base, ids[1], rec(1));
+  assert(r.mode === 'split' && r.kept === all.length && r.data.addedEx[LV_KEY][0].sets === 3, 'every set is done: the replacement brings its own number of sets, not zero');
+  assert(order(r.data) === [ids[0], ids[1], 'new1'].concat(ids.slice(2)).join(), 'right after the finished one: ' + order(r.data));
+  const rm = lv.lvSkip(r.data, LV_KEY, base, 'new1');
+  assert(rm.mode === 'remove' && order(rm.data) === ids.join() && rm.data.order[LV_KEY].length === ids.length, 'removed from the list and from the order: ' + order(rm.data));
+  const no = lv.lvSkip(lvData({ sessions: {}, addedEx: { [LV_KEY]: [Object.assign({ _added: true }, rec(2))] } }), LV_KEY, base, 'new2');
+  assert(no.mode === 'remove' && !(no.data.order || {})[LV_KEY], 'without an order of its own none appears');
+  const end = lv.lvToEnd(d0, LV_KEY, base, ids[0]); assert(order(end.data || end) === ids.slice(1).concat(ids[0]).join(), 'to the end, not out of the list: ' + order(end.data || end));
+  const busy = lv.lvBusy(lvData({ swaps: { [LV_KEY]: { [ids[2]]: 'pulldown_x' } } }), LV_KEY, base);
+  assert(ids.every(id => busy[id]) && base.every(e => busy['n:' + lv.lvKeyOf(e.name)]), 'every exercise is busy by id and by name');
+  assert(!lv.lvChanged(lvData(), LV_KEY) && !lv.lvChanged(lvData({ swaps: { [LV_KEY]: {} } }), LV_KEY) && ['swaps', 'skipped', 'addedEx', 'customSets', 'order'].every(b => lv.lvChanged(lvData({ [b]: { [LV_KEY]: b === 'swaps' || b === 'customSets' ? { a: 1 } : ['a'] } }), LV_KEY)), 'one step away from the plan is a change');
+  assert([1, 2, 5, 10, 11, 12, 19, 20, 21, 22, 25, 111, 120, 121].map(n => lv.lvWord(n, 'abc'.split(''))).join('') === 'abcccccc' + 'abccca', 'plurals: ' + [1, 2, 5, 10, 11, 12, 19, 20, 21, 22, 25, 111, 120, 121].map(n => lv.lvWord(n, 'abc'.split(''))).join(''));
+  info('replace, remove, move to the end');
+});
+
+test('Edges: warm-up sets - where they start and when the fourth one appears', () => {
+  const fx = loadFx(), W = (w, o) => fx.prWarm(w, o.name || 'Жим', o).map(s => s.kg + 'x' + s.reps).join(' '), bar = { kind: 'bar', bar: 20 }, db = { kind: 'db', row: '2', total: false }, m = { kind: '' };
+  const want = [[29, bar, ''], [30, bar, '20x10'], [57.5, bar, '20x10 30x6 40x4'], [60, bar, '20x10 30x6 42.5x4 50x2'], [100, bar, '20x10 50x6 70x4 85x2'], [9, db, ''], [10, db, '5x10 7x5'], [18, { kind: 'db', row: '2', total: true }, ''], [20, { kind: 'db', row: '2', total: true }, '10x10 14x5'], [40, m, '20x10 30x5'], [0, m, ''], ['', bar, '']];
+  want.forEach(x => assert(W(x[0], x[1]) === x[2], x[0] + ' ' + x[1].kind + ': ' + W(x[0], x[1])));
+  for (let w = 1; w <= 200; w += 0.5) [bar, db, m].forEach(o => { const s = fx.prWarm(w, 'Жим', o); s.forEach((x, i) => assert(x.kg > 0 && x.kg < w && (!i || x.kg - s[i - 1].kg >= w * 0.12), 'steps for ' + w + ': ' + JSON.stringify(s))); });
+  const it = { id: 'a', exId: 'a', name: 'A', n: 3, sets: [{ done: false, weight: 50 }, { done: true, weight: '60' }] };
+  assert(JSON.stringify(fx.fxNext([it], null)) === '{"id":"a","exId":"a","name":"A","set":1,"of":3,"weight":"50"}', JSON.stringify(fx.fxNext([it], null)));
+  info('30 kg: the empty bar; 60 kg: four sets');
+});
+
+test('Edges: the summary compares with the last workout of the same kind and counts exactly', () => {
+  const ux = loadUx({ today: '2026-12-24' }), e = (d, ts, sets, more) => Object.assign({ date: d, ts: ts, workout: 'push', name: 'ЖИМ', src: 'manual', total: 9, detail: [{ id: 'bench', name: 'Жим штанги лёжа', reps: '4-6', sets: sets.map(s => ({ w: String(s), done: s !== null })) }] }, more || {});
+  const now = e('2026-12-24', 50, [70, 70, null]);
+  const h = { push: [e('2026-12-10', 1, [60]), e('2026-12-17', 20, [65, 65, 65, 65]), e('2026-12-17', 30, [66, 66]), e('2026-12-17', 10, [67]), e('2026-12-31', 99, [200])], pull: [e('2026-12-23', 40, [90], { workout: 'pull' }), e('2026-12-24', 60, [95], { workout: 'pull' })] };
+  const s = ux.uxSummary(now, h, ['push', null, 'pull']);
+  assert(s.hasPrev && s.prevDate === '2026-12-17' && s.prevSets === 2 && s.delta === Math.round((140 - 132) / 132 * 100), 'the latest of the same day by time: ' + JSON.stringify(s));
+  assert(s.records.length === 0 && s.exDone === 0 && s.exTotal === 1 && s.sets === 2 && s.weekCount === 3 && s.planned === 2, 'other workouts count for records, an unfinished exercise is not done: ' + JSON.stringify(s));
+  const later = ux.uxSummary(Object.assign({}, now, { ts: 70 }), { pull: [e('2026-12-24', 60, [60], { workout: 'pull' })] }, []);
+  assert(later.records.length === 1 && later.records[0].gain === 10 && later.hasPrev === false && later.prevSets === 0 && later.prevDate === '' && later.weekCount === 2, 'an earlier workout of the same day is before, a first one of its kind has nothing to compare: ' + JSON.stringify(later));
+  const c = x => { const r = ux.uxCompare(Object.assign({ hasPrev: true, tons: null, prevTons: null, sets: 0, prevSets: 0 }, x)); return r.text + '|' + r.up; };
+  assert(c({ tons: 1010, prevTons: 1000 }) === 'Поднято на 1% больше, чем в прошлый раз|true' && c({ tons: 990, prevTons: 1000 }) === 'Поднято на 1% меньше, чем в прошлый раз|false' && c({ tons: 11000, prevTons: 1000 }) === 'Поднято на 1000% больше, чем в прошлый раз|true' && c({ tons: 1001, prevTons: 1000 }) === 'Поднято столько же, сколько в прошлый раз|false', c({ tons: 11000, prevTons: 1000 }));
+  assert(c({ sets: 11, prevSets: 10 }) === 'Подходов на 1 больше, чем в прошлый раз|true' && c({ sets: 9, prevSets: 10 }) === 'Подходов на 1 меньше, чем в прошлый раз|false', c({ sets: 11, prevSets: 10 }));
+  assert([59, 60, 69, 70, 125].map(m => { const p = ux.uxDurParts(m); return p.value + p.unit; }).join(' ') === '59мин 1:00ч 1:09ч 1:10ч 2:05ч' && [59, 60, 70].map(ux.uxDur).join(', ') === '59 мин, 1 ч 00 мин, 1 ч 10 мин', [59, 60, 70].map(ux.uxDur).join(', '));
+  assert(ux.uxSetsOf({}) === 0 && ux.uxSetsOf({ detail: [null, {}, { sets: [null, { done: true }, { done: false }] }] }) === 1, 'finished sets only');
+  const ex = min => ux.uxEntryExtra({ started: { k: 1000 } }, 'k', null, 1000 + min * 60000);
+  assert(ex(0.4) === null && ex(1).dur === 1 && ex(300 > ux.UX_DUR_MAX ? ux.UX_DUR_MAX : 300).dur > 100 && ex(ux.UX_DUR_MAX).dur === ux.UX_DUR_MAX && ex(ux.UX_DUR_MAX + 1) === null, 'from a minute to the limit');
+  info('the last push of 17 December, by time');
+});
+
+test('Edges: the estimates that grew - the largest first, a repeated weight record is not a new one', () => {
+  const g = new Function('APP_VARIANT', rxPure + '\n' + uxPure + '; return { uxE1Grown, uxRecordCheck };')('prod');
+  const d = (id, w, r) => ({ id: id, name: id, reps: '4-10', sets: [{ w: String(w), r: r, done: true }] }), rec = (date, ds) => ({ date: date, ts: 1, detail: ds });
+  const before = [rec('2026-12-01', [d('a', 70, 4), d('b', 70, 4), d('c', 70, 4)])];
+  const out = g.uxE1Grown(rec('2026-12-08', [d('a', 70, 6), d('b', 70, 9), d('c', 70, 7), d('x', '', undefined), null]), before, []);
+  assert(out.map(x => x.id).join() === 'b,c,a', 'by growth: ' + out.map(x => x.id + ' ' + x.gain).join());
+  const R = o => { const r = g.uxRecordCheck(Object.assign({ exId: 'a', entries: before, others: [], celebrated: 0 }, o)); return r ? r.weight + '+' + r.gain : null; };
+  assert(R({ weight: '72.5' }) === '72.5+2.5' && R({ weight: '70' }) === null && R({ weight: '' }) === null && R({ weight: '75', others: [72, 75] }) === null && R({ weight: '75', others: [72] }) === '75+5' && R({ weight: '75', celebrated: 75 }) === null && R({ weight: '75', exId: 'new' }) === null, 'above everything before it');
+  info('b, c, a');
+});
+
+test('Edges: the calendar - whole weeks, minutes, order within a day, the first month', () => {
+  const ux = loadUx(), e = (d, ts, more) => Object.assign({ date: d, ts: ts, workout: 'push', detail: [{ id: 'a', sets: [{ w: '60', done: true }, { w: '60', done: false }, null] }] }, more || {});
+  const list = [e('2026-12-24', 2, { dur: 50 }), e('2026-12-24', 1, { dur: 30 }), e('2026-12-01', 3), e('2026-11-30', 4), e('2026-12-05', 5, { detail: [], done: 7 }), null];
+  const m = ux.uxCalMonth(list, 2026, 11, '2026-12-24');
+  assert(m.cells.length === 35 && m.rows === 5 && m.cells[0].date === null && m.cells[1].date === '2026-12-01' && m.cells[34].date === null, 'December 2026 starts on Tuesday and takes five whole weeks: ' + m.cells.length);
+  assert(JSON.stringify(m.stats) === '{"workouts":4,"days":3,"sets":10,"volume":180,"dur":80}', JSON.stringify(m.stats));
+  const day = m.cells.find(c => c.date === '2026-12-24'); assert(day.items.map(x => x.ts).join() === '1,2' && day.today && !day.future && m.cells.find(c => c.date === '2026-12-25').future, 'morning first');
+  assert(JSON.stringify(ux.uxCalFirst(list)) === '{"y":2026,"m":10}' && ux.uxCalFirst([]) === null && ux.uxCalFirst([e('2026-01-05', 1), e('2027-01-05', 1)]).y === 2026, 'the first month of the journal');
+  assert(ux.uxWeek('2026-12-20') + 1 === ux.uxWeek('2026-12-21') && ux.uxWeek('2026-12-27') === ux.uxWeek('2026-12-21') && ux.uxWeek('2024-01-07') === 0, 'weeks from Monday');
+  info('35 cells, 80 minutes');
+});
+
+test('Edges: beta screens - what is under way, the week against the last one, the length of a workout', () => {
+  const nx = loadNx(), T = '2026-12-23', s = n => ({ bench: Object.assign({}, Array.from({ length: n }, () => ({ done: true, weight: '1' }))) });
+  assert(nx.nxActive({ sessions: { [T + '_push']: s(1), [T + '_pull']: s(3), [T + '_legs']: s(3), [T + '_gone']: s(9) } }, T).key === 'pull' && nx.nxActive({ sessions: { [T + '_push']: s(0) } }, T) === null, 'where more sets are done; a deleted workout does not count');
+  const only = i => { const a = [null, null, null, null, null, null, null]; a[i] = 'legs'; return a; };
+  assert(nx.nxNextDay(only(2), T).days === 7 && nx.nxNextDay(only(3), T).days === 1 && nx.nxNextDay(only(1), T).days === 6 && nx.nxNextDay([], T) === null, 'the same day next week');
+  const e = (d, n, more) => nxRec(d, 'push', { bench: { sets: Array.from({ length: n }, () => [70, 5]) } }, more), cmp = l => JSON.stringify(nx.nxWeekCompare({ push: l }, T));
+  assert(cmp([e('2026-12-23', 4), e('2026-12-21', 3), e('2026-12-21', 2), e('2026-12-16', 1), e('2026-12-14', 5), e('2026-12-17', 9), e('2026-12-13', 9)]) === '{"days":2,"sets":9,"prevDays":2,"prevSets":6,"hasPrev":true}', 'Monday to Wednesday twice: ' + cmp([e('2026-12-23', 4), e('2026-12-21', 3), e('2026-12-21', 2), e('2026-12-16', 1), e('2026-12-14', 5), e('2026-12-17', 9), e('2026-12-13', 9)]));
+  assert(cmp([e('2026-12-14', 5)]) === '{"days":0,"sets":0,"prevDays":1,"prevSets":5,"hasPrev":true}' && cmp([e('2026-12-20', 5)]) === '{"days":0,"sets":0,"prevDays":0,"prevSets":0,"hasPrev":true}' && cmp([e('2026-12-13', 5)]).indexOf('"hasPrev":false') > 0, 'was there a last week at all');
+  const M = d => nx.nxMinutes({ push: d.map((x, i) => e('2026-12-' + (20 - i), 1, { dur: x })) }, 'push', [{ n: 3, rest: '2 мин' }]);
+  assert(M([100, 40, 60]) === 60 && M([9, 60, 61]) === 60 && M([50, 50, 50, 50, 50, 200, 200, 200, 200, 200, 200]) === 50 && M([0, 50, 0]) === M([]), 'the middle of the last five, zero is not a measure: ' + [M([100, 40, 60]), M([9, 60, 61]), M([])].join());
+  assert(nx.nxDoneSets({ done: 7 }) === 7 && nx.nxDoneSets({ detail: [], done: 7 }) === 7 && nx.nxDoneSets({}) === 0 && nx.nxDoneSets({ detail: [{ sets: [{ done: false }] }], done: 7 }) === 0, 'old records without details');
+  info('pull with 3 sets; 9 against 6');
+});
+
+test('Edges: beta progress - the order of exercises, records and the trend', () => {
+  const nx = loadNx(), R = (d, o, more) => nxRec(d, 'push', Object.assign({}, ...Object.keys(o).map(k => ({ [k]: { sets: [].concat(o[k]).map(w => [w]) } }))), more);
+  const h = { push: [R('2026-12-22', { a: 72, b: 55 }), R('2026-12-15', { a: [70, 60], c: 41, d: 10 }), R('2026-12-08', { a: 70, b: 50, c: 40, d: 0 })] };
+  assert(nx.nxExercises(h).map(x => x.id).join() === 'a,b,c,d' && nx.nxExercises(h)[0].runs.map(r => r.top).join() === '70,70,72', 'most often first, then the latest: ' + nx.nxExercises(h).map(x => x.id).join());
+  h.push[0].detail[0].name = 'Новое имя'; assert(nx.nxExercises(h)[0].name === 'Новое имя', 'the latest name');
+  const r = nx.nxRecords(h, '2026-12-23'); assert(r.map(x => x.id + x.gain).join() === 'b5,a2,c1' && nx.nxRecords(h, '2026-12-23', 1).length === 1, 'the newest, then the biggest: ' + r.map(x => x.id + x.gain).join());
+  const many = nx.nxRecords({ push: [R('2026-12-22', { a: 2, b: 2, c: 2, d: 2 }), R('2026-12-15', { a: 1, b: 1, c: 1, d: 1 })] }, '2026-12-23'); assert(many.length === 3, 'three of them');
+  const t = (d, w) => ({ date: d, top: w }), tr = l => JSON.stringify(nx.nxTrend(l));
+  assert(tr([t('2026-12-01', 60), t('2026-12-06', 70)]) === 'null' && tr([t('2026-12-01', 60), t('2026-12-07', 70)]) === '{"delta":10,"weeks":1}' && tr([t('2026-10-06', 50), t('2026-10-07', 60), t('2026-12-02', 70)]) === '{"delta":10,"weeks":8}' && tr([t('2026-10-01', 50), t('2026-10-06', 60), t('2026-12-02', 70)]) === 'null', 'six days at least, eight weeks at most');
+  const p = nx.nxPlates([{ n: 3, done: 3 }, { n: 6, done: 9 }, { n: 0 }], 100); assert(p.map(x => x.h + '/' + x.fill).join() === '70/1,100/1,50/0' && nx.nxPlates([{ n: 2, done: 1 }], 100)[0].h === 70 && nx.nxPlates(null, 10).length === 0, JSON.stringify(p));
+  assert(nx.nxEntries({ x: [{ date: '2026-12-01', ts: 1 }, { date: '2026-12-01', ts: 2 }, { date: '2026-12-02' }, null, {}], y: [{ date: '2026-12-01' }] }).map(e => e.date.slice(8) + (e.ts || 0)).join() === '020,012,011,010', 'newest first, by time within a day');
+  assert(nx.nxEntryMark({ src: 'auto', total: 0, done: 0 }) === '' && nx.nxEntryMark({ src: 'auto', total: 2, done: 1 }) === 'Не закончена' && nx.nxEntryMark({ src: 'auto', total: 2, done: 2 }) === '' && nx.nxEntryMark({ src: 'manual', total: 2, done: 1 }) === '' && nx.nxEntryMark({ ts: 1 }, { ts: 1 }) === 'Дополняется', 'marks in the journal');
+  assert(nx.nxName('ДЕНЬ A') === 'День A' && [10, 11, 19, 20, 21, 24, 25, 111].map(n => nx.nxPlural(n, 1, 2, 5)).join('') === '55551255' && nx.nxAgo('2026-12-09', '2026-12-23') === '14 дней назад' && nx.nxAgo('2026-12-08', '2026-12-23') === '8 декабря', 'words');
+  info('b +5, a +2, c +1');
+});
+
+test('Edges: beta coach - each advice appears exactly at its threshold', () => {
+  const c = loadCoach(), W = ['push', null, 'pull', null, 'legs', null, null], run = (es, more) => ids(c.coachAnalyze(Object.assign({ history: hist(...es), schedule: W }, more || {}), TODAY)), has = (l, id) => l.some(x => x === id || x.indexOf(id + ':') === 0);
+  const E = (n, w, v) => entry(ago(n), w || 'push', [['x' + (w || 'push'), 'Жим', v || [50]]]);
+  assert(!has(run([E(13)]), 'break') && has(run([E(14)]), 'break'), 'a break from 14 days');
+  assert(has(run([E(7), E(14)].map((e, i) => { e.detail[0].sets[0].w = String(60 - i); return e; })), 'pr') && !has(run([E(8), E(14)].map((e, i) => { e.detail[0].sets[0].w = String(60 - i); return e; })), 'pr'), 'a record is news for a week');
+  // понедельники: ago(2), ago(9), ago(16), ago(23)
+  const vol = v => [E(2, 'push', v), E(9, 'push', [100]), E(16, 'push', [100])], ratio = Number(betaRead('coach.jsx').match(/COACH_SPIKE_RATIO = ([\d.]+)/)[1]);
+  assert(!has(run(vol([100 * ratio])), 'spike') && has(run(vol([100 * ratio + 1])), 'spike') && !has(run(vol([100 * ratio + 1]).slice(0, 2)), 'spike') && !has(run([E(2, 'push', [50]), E(9, 'push', []), E(16, 'push', [])]), 'spike'), 'a jump of the week against two weeks at least');
+  const full = k => [E(9 + 7 * k, 'push'), E(8 + 7 * k, 'pull'), E(7 + 7 * k, 'legs')], weeks = n => [].concat(...Array.from({ length: n }, (_, k) => full(k)));
+  assert(!has(run(weeks(2)), 'streak') && has(run(weeks(3)), 'streak') && run(weeks(3)).indexOf('streak:3') >= 0 && has(run(weeks(2).concat([E(2, 'push'), E(1, 'pull'), E(0, 'legs')])), 'streak'), 'three weeks by the plan, this one included');
+  const bal = (n, more) => run(Array.from({ length: n }, (_, i) => E(1 + i * 4, i % 2 ? 'push' : 'pull')).concat(more || []));
+  assert(bal(6).indexOf('balance:legs') >= 0 && bal(5).indexOf('balance:legs') < 0 && bal(6, [E(28, 'legs'), E(28, 'legs')]).indexOf('balance:legs') >= 0 && bal(6, [E(3, 'legs'), E(7, 'legs')]).indexOf('balance:legs') < 0, 'legs are missing: ' + bal(6).join());
+  const o = c.coachAnalyze({ history: hist(E(0), E(1), E(27), E(28), E(40)), schedule: W }, TODAY).stats; assert(o.perWeek === 0.8 && o.total === 5 && o.lastAgo === 0, 'four weeks: ' + JSON.stringify(o));
+  const P = { age: 30, sex: 'm', height: 180, weight: 80, goal: 'mass', level: 'mid', days: 3 }, body = (goal, a, b, more) => run([E(1)], Object.assign({ profile: Object.assign({}, P, { goal: goal }), bodyLog: [{ date: ago(21), kg: a }, { date: ago(0), kg: b }] }, more || {}));
+  assert(body('mass', 80, 80.2).indexOf('trend-mass') >= 0 && body('mass', 80, 80.3).indexOf('trend-mass') < 0 && body('cut', 80, 79.9).indexOf('trend-cut') >= 0 && body('cut', 80, 79.8).indexOf('trend-cut') < 0 && body('cut', 83, 80).indexOf('trend-fast') >= 0 && body('cut', 82.4, 80).indexOf('trend-fast') < 0, 'the weight against the goal');
+  assert(body('mass', 80, 81, { bodyLog: [{ date: ago(14), kg: 80 }] }).indexOf('weigh') >= 0 && body('mass', 80, 81, { bodyLog: [{ date: ago(13), kg: 80 }] }).indexOf('weigh') < 0, 'time to weigh: 14 days');
+  const feel = l => body('mass', 80, 81, { feelLog: l.map((s, i) => ({ date: ago(l.length - i), score: s })) }).indexOf('feel-low') >= 0; assert(feel([5, 2, 2, 2]) && !feel([2, 2, 3]) && !feel([2, 2]), 'three last marks');
+  info('break 14, record 7, weigh 14 days');
+});
+
+test('Edges: beta profile - limits of the form, calories, the body log', () => {
+  const c = loadCoach(), P = { age: 30, sex: 'm', height: 180, weight: 80, goal: 'fit', level: 'mid', days: 3 }, ok = m => c.profileValidate(Object.assign({}, P, m)).length === 0;
+  assert(ok({ age: 14 }) && ok({ age: 90 }) && !ok({ age: 13 }) && !ok({ age: 91 }) && ok({ height: 120 }) && ok({ height: 230 }) && !ok({ height: 119 }) && !ok({ height: 231 }) && ok({ weight: 30 }) && ok({ weight: 250 }) && !ok({ weight: 29 }) && !ok({ weight: 251 }), 'the limits themselves are allowed');
+  assert([18.4, 18.5, 24.9, 25, 29.9, 30].map(c.profileBmiLabel).join() === 'ниже нормы,норма,норма,выше нормы,выше нормы,высокий', 'BMI groups');
+  const e = c.profileEnergy(P); assert(e.bmr === 1780 && e.tdee === 2580 && e.target === 2580 && e.protein === 128 && c.profileEnergy(P, 100).protein === 160 && c.profileEnergy(Object.assign({}, P, { goal: 'cut' })).protein === 160 && c.profileEnergy(Object.assign({}, P, { sex: 'f' })).bmr === 1610, 'by hand: 800 + 1125 - 150 + 5: ' + JSON.stringify(e));
+  assert(c.profileEnergy(Object.assign({}, P, { age: 70 })) && !c.profileEnergy(Object.assign({}, P, { age: 71 })) && c.profileEnergy(Object.assign({}, P, { age: 16 })) && !c.profileEnergy(Object.assign({}, P, { age: 15 })) && c.profileEnergy(Object.assign({}, P, { height: 100, weight: 40 })) && !c.profileEnergy(Object.assign({}, P, { height: 100, weight: 41 })), 'no formula where a doctor is needed');
+  let l = c.bodyLogAdd([], '2026-10-02', 250); l = c.bodyLogAdd(l, '2026-10-01', '30'); l = c.bodyLogAdd(l, '2026-10-03', '80,44'); l = c.bodyLogAdd(l, '2026-10-03', 250.1); l = c.bodyLogAdd(l, '2026-10-02', 90);
+  assert(JSON.stringify(l) === '[{"date":"2026-10-01","kg":30},{"date":"2026-10-02","kg":90},{"date":"2026-10-03","kg":80.4}]', JSON.stringify(l));
+  assert(c.bodyTrend([{ date: ago(28), kg: 70 }, { date: ago(27), kg: 80 }, { date: ago(13), kg: 81 }], TODAY).perWeek === 0.5 && c.bodyTrend([{ date: ago(14), kg: 80 }, { date: ago(1), kg: 81 }], TODAY) === null, 'four weeks back, two weeks apart');
+  let f = c.feelLogSet([], ago(1), 5); f = c.feelLogSet(f, ago(3), 1); f = c.feelLogSet(f, ago(2), 3); assert(f.map(x => x.score).join() === '1,3,5' && c.feelRecent(f, TODAY) === 3 && c.feelRecent([{ date: ago(14), score: 1 }].concat(f.slice(1)), TODAY) === null && c.feelRecent(f.concat({ date: ago(0), score: 5 }), TODAY) === 4.3, 'the last three marks of two weeks');
+  info('1780 / 2580 kcal, 128 g');
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Настоящее приложение без браузера: скомпилированная страница, вместо React - хуки на массиве, свои часы и хранилище.
+// Действия вызываются те же, что у кнопок (finishWorkout, toggleDone ...), проверяется то, что записано в хранилище.
+section('34 · THE REAL APP, RUN WITHOUT A BROWSER');
+
+const RUN_API = ['data', 'liveEdit', 'activeDay', 'activeTab', 'timer', 'toast', 'savePrompt', 'summary', 'planScreen', 'rxAsk', 'foldEx', 'justSet', 'setsMove', 'sessionKey', 'saveBad', 'achQueue', 'builderName', 'builderExercises', 'builderColor', 'notifEnabled', 'keepAwake', 'addExModal', 'prog', 'doneToday',
+  'setData', 'setActiveDay', 'setActiveTab', 'setPlanScreen', 'setBuilderName', 'setJournalMode', 'setJournalEx', 'setOpenEntry', 'setSummary', 'setMenuOpen', 'setLiveEdit', 'setRxPick', 'setExpandedEx', 'setAddExModal', 'setTrashOpen',
+  'toggleDone', 'updateSet', 'setExSets', 'stepSets', 'getExSets', 'getSetData', 'getExercise', 'getSessionExercises', 'getDayProgress', 'finishWorkout', 'resumeSession', 'cancelResume', 'deleteHistoryEntry', 'restoreHistoryEntry', 'purgeTrash',
+  'startTimer', 'stopTimer', 'addTime', 'parseRestSeconds', 'toggleSkip', 'isSkipped', 'swapExercise', 'addExerciseToSession', 'removeAddedExercise', 'weightUnit', 'getSuggestedWeight', 'getLastWeight', 'getPastExSets', 'getProgressionHint', 'applyProgression', 'getEase', 'getStall', 'getAim', 'getExHistory',
+  'collectExerciseData', 'getExerciseProgression', 'getTrackedExercises', 'getWeeklyStats', 'getOverallProgress', 'groupTrackedByWorkout', 'exNameById', 'getAllHistoryDetailed', 'getScheduledDayKeys', 'allDayKeys', 'getPlanName', 'getPlanColor', 'getWorkout', 'startBuilder', 'forkPreset', 'saveBuilder', 'toggleBuilderExercise', 'updateBuilderExSets', 'moveBuilderEx', 'saveCustomWorkout', 'deleteCustomWorkout',
+  'exportBackup', 'importBackup', 'holdFold', 'goTab', 'dismissAch', 'getExProgress', 'getAllExercises', 'requestNotifPermission'];
+
+// o: { at - местное время, store - хранилище, beta, hidden }. act(a => a.finishWorkout()) - действие и перерисовка,
+// go(минуты) - пройдёт время (сработают таймеры), hide()/show() - свернули и вернулись, reopen() - запустили заново
+function runApp(o) {
+  o = o || {};
+  const beta = !!o.beta, store = o.store || {}, clock = { at: new Date(o.at || '2026-12-23T18:00:00').getTime() };
+  const env = { store: store, notes: [], shared: [], downloads: [], files: [], scrolls: [], locks: 0, net: 0, quota: o.quota || Infinity };
+  class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.at); } static now() { return clock.at; } }
+  let timers = [], seq = 0;
+  const plan = (fn, ms, every) => { const id = ++seq; timers.push({ id: id, at: clock.at + (ms || 0), fn: fn, every: every ? Math.max(1, ms) : 0 }); return id; };
+  const drop = id => { timers = timers.filter(t => t.id !== id); };
+  const listeners = {}, on = (e, f) => { (listeners[e] = listeners[e] || []).push(f); }, off = (e, f) => { listeners[e] = (listeners[e] || []).filter(x => x !== f); };
+  const el = tag => ({ tagName: tag, style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, removeAttribute() {}, appendChild() {}, removeChild() {}, addEventListener() {}, removeEventListener() {}, querySelector: () => null, querySelectorAll: () => [], focus() {}, click() { env.downloads.push(this.download); } });
+  const doc = Object.assign(el('document'), { hidden: false, visibilityState: 'visible', documentElement: el('html'), body: el('body'), head: el('head'), createElement: el, getElementById: () => null, addEventListener: on, removeEventListener: off });
+  const ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { if (String(v).length > env.quota) throw new Error('quota'); store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+  const nav = { userAgent: 'iPhone', onLine: true, vibrate: () => true, wakeLock: { request: () => { env.locks++; const s = { on: null, addEventListener(e, f) { s.on = f; }, release() { env.locks--; if (s.on) s.on(); } }; env.lock = s; return Promise.resolve(s); } } };
+  if (o.share) { nav.canShare = () => true; nav.share = o.share; }
+  function Notification(t) { env.notes.push(t); } Notification.permission = 'granted'; Notification.requestPermission = () => Promise.resolve('granted');
+  const win = { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), scrollTo: (...a) => env.scrolls.push(a), scrollBy() {}, scrollY: 0, innerWidth: 414, innerHeight: 896, addEventListener: on, removeEventListener: off, document: doc, localStorage: ls, navigator: nav, Notification: Notification };
+  class FileReader { readAsText(f) { if (f.bad) { this.onerror(); return; } this.result = f.text; this.onload(); } }
+
+  // ---- хуки: у App живые, у остальных компонентов - только первый показ (видно, что он не падает) ----
+  let cells = [], at = 0, live = true, dirty = true, root = null, api = null;
+  const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+  const useState = init => {
+    const first = () => (typeof init === 'function' ? init() : init);
+    if (!live) return [first(), () => {}];
+    const i = at++; if (!cells[i]) cells[i] = { v: first() };
+    if (!cells[i].set) cells[i].set = v => { const n = typeof v === 'function' ? v(cells[i].v) : v; if (!Object.is(n, cells[i].v)) { cells[i].v = n; dirty = true; } };
+    return [cells[i].v, cells[i].set];
+  };
+  const useRef = v => { if (!live) return { current: v }; const i = at++; return cells[i] || (cells[i] = { current: v }); };
+  const useEffect = (f, deps) => { if (!live) return; const i = at++, c = cells[i] || (cells[i] = {}); if (!c.deps || !deps || !same(c.deps, deps)) { c.deps = deps; c.run = f; } };
+  const React = { useState, useRef, useEffect, useLayoutEffect: useEffect, Fragment: 'fragment', Component: class { constructor(p) { this.props = p; } setState() {} }, createElement: (type, props, ...kids) => ({ type: type, props: Object.assign({}, props, kids.length ? { children: kids.length === 1 ? kids[0] : kids } : {}) }) };
+  let App = null;
+  const ReactDOM = { createRoot: () => ({ render: e => { App = e.props.children.type; } }), createPortal: e => e };
+  const code = compiledApp(beta), mark = /const hasAlts\s*=/;
+  assert(code.split(mark).length === 2, 'the place for the probe is lost');
+  const names = 'React, ReactDOM, window, document, localStorage, navigator, Notification, setTimeout, clearTimeout, setInterval, clearInterval, Date, FileReader, File, Blob, URL, getComputedStyle, requestAnimationFrame, fetch, location, history, sessionStorage, showErr, probe'.split(', ');
+  const vals = [React, ReactDOM, win, doc, ls, nav, Notification, (f, ms) => plan(f, ms), drop, (f, ms) => plan(f, ms, true), drop, FakeDate, FileReader, function (p, n) { this.text = p.join(''); this.name = n; }, function (p) { env.files.push(p.join('')); }, { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, () => ({ paddingTop: '0px' }), f => plan(f, 16),
+    () => { env.net++; return Promise.reject(new Error('offline')); }, { origin: 'https://x.test', pathname: '/', search: '', href: 'https://x.test/' }, { replaceState() {} }, ls, m => { throw new Error(m); }, p => { api = p; }];
+  const boot = () => { cells = []; dirty = true; timers = []; Object.keys(listeners).forEach(k => { listeners[k] = []; }); new Function(...names, code.replace(mark, 'probe({ ' + RUN_API.join(', ') + ' }); const hasAlts='))(...vals); draw(); };
+  function draw() {
+    for (let n = 0; dirty; n++) {
+      assert(n < 50, 'endless re-rendering');
+      dirty = false; at = 0; live = true; root = App({});
+      const due = cells.filter(c => c.run);
+      due.forEach(c => { if (c.off) { c.off(); c.off = null; } });
+      due.forEach(c => { const f = c.run; c.run = null; const r = f(); if (typeof r === 'function') c.off = r; });
+    }
+    return api;
+  }
+  const self = {
+    env: env, store: store,
+    get a() { return api; },
+    act: f => { const r = f(api); draw(); return r; },
+    go: min => { const end = clock.at + min * 60000; for (;;) { const t = timers.filter(x => x.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0]; if (!t) break; clock.at = Math.max(clock.at, t.at); if (t.every) t.at += t.every; else drop(t.id); t.fn(); draw(); } clock.at = end; },
+    sleep: min => { clock.at += min * 60000; },          // телефон спит: таймеры не идут
+    hide: () => { if (env.locks) env.lock.release(); doc.hidden = true; doc.visibilityState = 'hidden'; (listeners.visibilitychange || []).slice().forEach(f => f()); draw(); },
+    show: () => { doc.hidden = false; doc.visibilityState = 'visible'; (listeners.visibilitychange || []).slice().forEach(f => f()); draw(); },
+    reopen: () => { boot(); return self; },
+    saved: () => JSON.parse(store[beta ? 'ppl_tracker_beta' : 'ppl_tracker_v4']),
+    // весь экран: каждый компонент вызывается, как при первом показе; возвращает текст
+    screen: () => {
+      const out = [], walk = e => {
+        if (e === null || e === undefined || e === false || e === true) return;
+        if (Array.isArray(e)) { e.forEach(walk); return; }
+        if (typeof e !== 'object') { out.push(String(e)); return; }
+        if (typeof e.type === 'function') { live = false; try { walk(e.type.prototype && e.type.prototype.render ? new e.type(e.props).render() : e.type(e.props)); } finally { live = true; } return; }
+        assert(e.type, 'an element without a type: a component that does not exist');
+        if (e.props) walk(e.props.children);
+      };
+      walk(root); return out.join(' ').replace(/\s+/g, ' ');
+    },
+  };
+  boot();
+  return self;
+}
+// Закончить упражнения номер list (по порядку в тренировке) весом w и повторами reps
+function runEx(r, list, w, reps) {
+  list.forEach(i => {
+    const ex = r.a.getSessionExercises()[i];
+    for (let s = 0; s < r.a.getExSets(ex.id); s++) {
+      const e = r.a.getExercise(ex.id);
+      if (r.a.getSetData(e.id, s).done) continue;
+      r.act(a => a.updateSet(e.id, s, 'weight', String(w)));
+      r.act(a => a.toggleDone(e.id, s, e.rest, e.name, e.reps));
+      if (reps) r.act(a => a.updateSet(e.id, s, 'reps', reps));
+    }
+  });
+}
+const RUN_BOTH = [false, true];
+
+test('The app: a workout from the first set to the journal, in both versions', () => {
+  RUN_BOTH.forEach(beta => {
+    const r = runApp({ beta: beta, at: '2026-12-21T18:00:00' }), n = beta ? 'beta: ' : 'main: ';   // понедельник - push
+    assert(r.a.activeDay === 'push' && r.a.sessionKey === '2026-12-21_push' && r.a.data.history && Object.keys(r.a.data.history).length === 0, n + r.a.sessionKey);
+    const ex = r.a.getSessionExercises()[0];
+    r.act(a => a.toggleDone(ex.id, 0, ex.rest, ex.name, ex.reps));
+    assert(!r.a.getSetData(ex.id, 0).done && !r.a.timer && r.a.toast, n + 'a set without a weight is not closed');
+    r.act(a => a.finishWorkout());
+    assert(!r.saved().history.push && r.a.prog.need === 3, n + 'an empty workout is not saved');
+    runEx(r, [0, 1], 60);
+    r.act(a => a.finishWorkout()); assert(!r.saved().history.push, n + 'two exercises are not enough');
+    assert(r.a.getDayProgress().exDone === 2 && !r.a.savePrompt, n + 'no offer to save yet');
+    r.go(5); runEx(r, [2], 20); r.go(0.01);
+    assert(r.a.savePrompt === true, n + 'the third exercise offers to save');
+    r.go(20);
+    const total = r.a.getSessionExercises().reduce((s, e) => s + r.a.getExSets(e.id), 0), done = [0, 1, 2].reduce((s, i) => s + r.a.getExSets(r.a.getSessionExercises()[i].id), 0);
+    assert(r.a.prog.done === done && r.a.prog.total === total && r.a.prog.pct === Math.round(done / total * 100), n + 'the score: ' + JSON.stringify(r.a.prog));
+    r.act(a => a.finishWorkout());
+    const h = r.saved().history.push, e = h[0];
+    assert(h.length === 1 && e.date === '2026-12-21' && e.src === 'manual' && e.done === done && e.total === total && e.dbMode === 'single' && e.workout === 'push' && e.name === r.a.getWorkout('push').name && e.dur === 25, n + JSON.stringify(e).slice(0, 200));
+    assert(e.detail.length === r.a.getSessionExercises().length && e.detail[0].sets.every(s => s.w === '60' && s.done === true) && e.detail[3].sets.every(s => s.w === '' && s.done === false) && e.detail[0].reps && e.detail[0].added === false, n + 'all exercises, unfinished ones too');
+    assert(!r.saved().sessions['2026-12-21_push'] && !r.a.timer && !r.a.savePrompt && r.a.summary && r.a.summary.sets === done, n + 'the session is closed, the rest is over, the summary is shown');
+    if (!beta) assert(r.a.doneToday && r.a.doneToday.ts === e.ts, 'today is done');
+    // второй раз за день: рядом, а не вместо
+    r.act(a => a.setSummary(null)); runEx(r, [0, 1, 2], 65); r.go(1); r.act(a => a.finishWorkout());
+    assert(r.saved().history.push.map(x => x.detail[0].sets[0].w).join() === '65,60', n + 'the second workout of the day stands beside the first');
+    assert(r.reopen().a.data.history.push.length === 2, n + 'and after a restart');
+  });
+  info('three exercises, 25 minutes, one record; a second one beside it');
+});
+
+test('The app: minimised in the middle - one autosaved record, replaced by the finished one', () => {
+  RUN_BOTH.forEach(beta => {
+    const r = runApp({ beta: beta, at: '2026-12-21T18:00:00' });
+    runEx(r, [0, 1], 60); r.hide(); r.show();
+    assert(!r.saved().history.push, 'two exercises are not autosaved');
+    runEx(r, [2], 60); r.go(1); r.hide(); r.show();
+    let h = r.saved().history.push;
+    assert(h.length === 1 && h[0].src === 'auto' && h[0].dbMode === 'single' && h[0].name === r.a.getWorkout('push').name && h[0].detail[2].sets[0].w === '60' && r.a.data.history.push.length === 1, 'autosaved, in memory too');
+    runEx(r, [3], 40); r.go(1); r.hide(); r.show(); h = r.saved().history.push;
+    assert(h.length === 1 && h[0].detail[3].sets[0].done, 'the same record is refreshed');
+    r.reopen(); assert(r.a.getDayProgress().exDone === 4 && r.a.activeDay === 'push', 'nothing is lost after a restart');
+    r.act(a => a.finishWorkout()); h = r.saved().history.push;
+    assert(h.length === 1 && h[0].src === 'manual', 'finished: one record');
+    r.act(a => a.setSummary(null)); r.go(1); r.hide(); r.show(); assert(r.saved().history.push.length === 1, 'nothing to autosave any more');
+  });
+  info('auto -> auto -> manual, one record');
+});
+
+test('The app: midnight, the next morning and a break of the day', () => {
+  RUN_BOTH.forEach(beta => {
+    const r = runApp({ beta: beta, at: '2026-12-21T23:00:00' });
+    runEx(r, [0, 1, 2], 60); r.go(90);
+    assert(r.a.sessionKey === '2026-12-21_push', 'the workout goes on after midnight');
+    runEx(r, [3], 60); r.go(0.01); r.act(a => a.setAddExModal(true)); assert(r.a.savePrompt && r.a.addExModal); r.hide(); r.sleep(9 * 60); r.show(); r.go(1);
+    assert(r.a.sessionKey.slice(0, 10) === '2026-12-22' && r.a.activeDay === 'pull' && r.a.getDayProgress().done === 0, 'in the morning - a new day and the next workout: ' + r.a.sessionKey);
+    assert(!r.a.savePrompt && !r.a.addExModal, 'windows of yesterday are closed');
+    const h = r.saved().history.push; assert(h.length === 1 && h[0].date === '2026-12-21' && h[0].detail[3].sets[0].done, 'yesterday is in the journal once, under its own date');
+    r.act(a => a.setActiveDay('push')); assert(r.a.getSuggestedWeight(r.a.getSessionExercises()[0].id, 0) === '60' && r.a.getDayProgress().done === 0, 'its weights are the hint now');
+  });
+  info('23:00 -> 00:30 -> 09:30');
+});
+
+test('The app: the rest timer - time, plus and minus, restart, sleep', () => {
+  RUN_BOTH.forEach(beta => {
+    const key = beta ? 'sila_timer_beta' : 'sila_timer', r = runApp({ beta: beta, at: '2026-12-21T18:00:00' }), P = s => r.a.parseRestSeconds(s);
+    assert([P('2 мин'), P('90 сек'), P('1 мин 30 сек'), P('2-3 мин'), P(''), P(undefined), P('скоро')].join() === '120,90,90,180,120,120,120', [P('2 мин'), P('90 сек'), P('1 мин 30 сек'), P('2-3 мин')].join());
+    r.act(a => a.startTimer('2 мин')); const end = JSON.parse(r.store[key]).endsAt;
+    assert(r.a.timer.left === 120 && r.a.timer.running && end === new Date('2026-12-21T18:02:00').getTime(), 'two minutes');
+    r.go(0.5); assert(r.a.timer.left === 90, 'half a minute later: ' + r.a.timer.left);
+    r.act(a => a.addTime(30)); assert(r.a.timer.left === 120 && JSON.parse(r.store[key]).endsAt === end + 30000, 'plus 30 seconds');
+    r.act(a => a.addTime(-60)); assert(r.a.timer.left === 60, 'minus a minute');
+    r.go(0.25); r.reopen(); assert(r.a.timer && r.a.timer.left === 45 && r.a.timer.running, 'the app was closed: the rest goes on, ' + (r.a.timer && r.a.timer.left));
+    r.go(0.5); assert(r.a.timer.left === 15 && r.env.notes.length === 0, 'not yet');
+    r.go(0.5); assert(r.a.timer.left === 0 && !r.a.timer.running && !(key in r.store) && r.env.notes.length === 1, 'the end: one notification, ' + r.env.notes.length);
+    r.act(a => a.startTimer('60 сек')); r.act(a => a.startTimer('90 сек')); r.go(0.5); assert(r.a.timer.left === 60, 'a new rest replaces the old one');
+    r.act(a => a.stopTimer()); r.go(5); assert(r.a.timer === null && r.env.notes.length === 1 && !(key in r.store), 'stopped: silence');
+    r.act(a => a.addTime(30)); assert(r.a.timer === null, 'nothing to prolong');
+    r.act(a => a.startTimer('60 сек')); r.hide(); r.sleep(10); r.show(); assert(!r.a.timer.running && r.a.timer.left === 0, 'known at once'); r.go(0.05); assert(!r.a.timer.running && r.a.timer.left === 0 && r.env.notes.length === 1, 'slept through the end: no late notification');
+    r.act(a => a.startTimer('2 мин')); r.hide(); r.sleep(0.5); r.show(); assert(r.a.timer.running && r.a.timer.left === 90, 'back in the middle: the right time at once, ' + r.a.timer.left);
+  });
+  info('120 -> 90 -> 120 -> 60 -> 45 after a restart');
+});
+
+test('The app: a marked set keeps its weight, unmarking stops the rest, sets are added and removed', () => {
+  RUN_BOTH.forEach(beta => {
+    const r = runApp({ beta: beta, at: '2026-12-21T18:00:00' }), ex = r.a.getSessionExercises()[0], T = (a, i) => a.toggleDone(ex.id, i, ex.rest, ex.name, ex.reps), w = i => r.a.getSetData(ex.id, i).weight;
+    r.act(a => a.updateSet(ex.id, 0, 'weight', '60')); r.act(a => T(a, 0)); r.act(a => a.updateSet(ex.id, 0, 'weight', '99'));
+    assert(w(0) === '60' && r.a.timer.running && r.a.rxAsk.setIdx === 0, 'the weight of a marked set is closed');
+    assert(r.a.getSuggestedWeight(ex.id, 1) === '60'); r.act(a => T(a, 1)); assert(w(1) === '60' && r.a.getSetData(ex.id, 1).done, 'the grey hint is taken');
+    r.act(a => T(a, 1)); assert(!r.a.getSetData(ex.id, 1).done && !r.a.timer && !r.a.rxAsk, 'unmarked: the rest and its question are gone');
+    const n = r.a.getExSets(ex.id); r.act(a => a.stepSets('k|' + ex.id, ex.id, 1)); assert(r.a.getExSets(ex.id) === n + 1 && r.a.setsMove.up === true && r.a.setsMove.n === 1, 'one more');
+    r.act(a => a.stepSets('k|' + ex.id, ex.id, -1)); assert(r.a.getExSets(ex.id) === n && r.a.setsMove.up === false && r.a.setsMove.n === 2 && r.a.foldEx['k|' + ex.id] === false, 'one less');
+    r.go(0.05); assert(!('k|' + ex.id in r.a.foldEx), 'the card follows the usual rule again');
+    r.act(a => a.setExSets(ex.id, 99)); assert(r.a.getExSets(ex.id) === 10); r.act(a => a.setExSets(ex.id, 0)); assert(r.a.getExSets(ex.id) === 1, 'from one to ten');
+    r.act(a => a.holdFold('k', 'k|1')); assert(r.a.justSet === 'k|1' && r.a.foldEx.k === false); r.go(0.01); r.act(a => a.holdFold('k', 'k|2')); r.go(0.01); assert(r.a.justSet === 'k|2' && r.a.foldEx.k === false, 'another set holds it for its own second'); r.go(0.01); assert(r.a.justSet === null && !('k' in r.a.foldEx), 'one second');
+    const plank = r.a.getAllExercises().find(e => /^\d.*сек/.test(e.reps));
+    r.act(a => a.toggleDone(plank.id, 0, '60 сек', plank.name, plank.reps)); assert(r.a.getSetData(plank.id, 0).done && !r.a.rxAsk, 'a timed exercise needs neither weight nor reps');
+  });
+  info('60 stays 60');
+});
+
+test('The app: skip, swap, add and remove an exercise', () => {
+  const r = runApp({ at: '2026-12-21T18:00:00' }), list = () => r.a.getSessionExercises().map(e => e.id), ids = list(), p = () => r.a.getDayProgress();
+  const all = p().total, n0 = r.a.getExSets(ids[0]);
+  r.act(a => a.toggleSkip(ids[0])); assert(r.a.isSkipped(ids[0]) && !r.a.isSkipped(ids[1]) && p().total === all - n0, 'a skipped exercise is out of the score');
+  r.act(a => a.toggleSkip(ids[1])); r.act(a => a.toggleSkip(ids[0])); assert(!r.a.isSkipped(ids[0]) && r.a.isSkipped(ids[1]), 'back, and only this one');
+  const other = r.a.getAllExercises().find(e => ids.indexOf(e.id) < 0 && e.sets === 3);
+  r.act(a => a.addExerciseToSession(other)); r.act(a => a.addExerciseToSession(other)); assert(list().join() === ids.concat(other.id).join() && r.a.toast === 'Упражнение добавлено', 'added once');
+  r.act(a => a.removeAddedExercise(other.id)); assert(list().join() === ids.join(), 'removed');
+  r.act(a => a.swapExercise(ids[2], other.id)); const g = r.a.getExercise(ids[2]);
+  assert(g.id === other.id && g._isSwapped && g._originalId === ids[2] && r.a.getExercise(ids[0]).id === ids[0] && !r.a.getExercise(ids[0])._isSwapped, 'swapped');
+  runEx(r, [0, 2, 3], 30); r.act(a => a.finishWorkout());
+  const d = r.saved().history.push[0].detail.map(x => x.id); assert(d.join() === [ids[0], other.id].concat(ids.slice(3)).join(), 'the journal: without the skipped one, with the replacement: ' + d.join());
+  r.act(a => a.swapExercise(ids[2], ids[2])); assert(r.a.getExercise(ids[2]).id === ids[2], 'the original is back');
+  assert(r.a.weightUnit('Жим гантелей') === 'кг/шт' && r.a.weightUnit('Жим гантелей', 'total') === 'кг общ' && r.a.weightUnit('Жим штанги') === 'кг', 'units');
+  r.act(a => a.setData(d0 => Object.assign({}, d0, { dbMode: 'total' }))); assert(r.a.weightUnit('Жим гантелей') === 'кг общ' && r.a.weightUnit('Жим гантелей', 'single') === 'кг/шт', 'old records keep their unit');
+  info('skip, add, remove, swap');
+});
+
+// Журнал для проверок: три недели push, одна pull
+const runSeed = (more) => {
+  const ex = loadExercises(2).PROGRAM.push.exercises, rec = (date, w, reps, extra) => Object.assign({ date: date, ts: new Date(date + 'T19:00:00').getTime(), workout: 'push', name: 'ЖИМОВОЙ', src: 'manual', dbMode: 'single', done: 6, total: 6,
+    detail: ex.slice(0, 3).map((e, i) => ({ id: e.id, name: e.name, reps: e.reps, sets: [0, 1].map(() => ({ w: String(w + i), done: true, r: reps })), added: false })) }, extra || {});
+  return { ex: ex, rec: rec, data: Object.assign({ history: { push: [rec('2026-12-14', 62, 5), rec('2026-12-07', 60, 5)], pull: [rec('2026-12-16', 80, 5, { workout: 'pull', name: 'ТЯГОВЫЙ', detail: [{ id: 'own1', name: 'Своё', sets: [{ w: '30', done: true }] }] })] }, achSeen: {} }, more || {}) };
+};
+const runStore = (d, beta) => ({ [beta ? 'ppl_tracker_beta' : 'ppl_tracker_v4']: JSON.stringify(d) });
+
+test('The app: an old record is completed in place; cancelling changes nothing', () => {
+  RUN_BOTH.forEach(beta => {
+    const S = runSeed(), r = runApp({ beta: beta, at: '2026-12-21T18:00:00', store: runStore(S.data, beta) });
+    runEx(r, [0], 70);                                                     // сегодняшняя тренировка уже начата
+    const old = r.a.data.history.push[1], today = JSON.stringify(r.a.data.sessions[r.a.sessionKey]);
+    r.act(a => a.resumeSession(old));
+    assert(r.a.data.resuming.ts === old.ts && r.a.getSessionExercises().length === 3 && r.a.getSetData(S.ex[0].id, 0).weight === '60' && r.a.prog.done === 6, 'the screen shows the record');
+    r.act(a => a.setExSets(S.ex[0].id, 3)); r.act(a => a.updateSet(S.ex[0].id, 2, 'weight', '65')); r.hide(); r.show();
+    assert(r.saved().history.push.find(e => e.ts === old.ts).src === 'manual', 'autosaving an edit does not make the record unfinished');
+    r.act(a => a.cancelResume());
+    assert(JSON.stringify(r.saved().history) === JSON.stringify(S.data.history) && !r.a.data.resuming && JSON.stringify(r.a.data.sessions[r.a.sessionKey]) === today, 'cancelled: the journal and today are as they were');
+    r.act(a => a.resumeSession(old)); r.act(a => a.setExSets(S.ex[0].id, 3)); r.act(a => a.updateSet(S.ex[0].id, 2, 'weight', '65')); r.act(a => a.toggleDone(S.ex[0].id, 2, '2 мин', S.ex[0].name, S.ex[0].reps));
+    r.go(1); r.act(a => a.finishWorkout());
+    const h = r.saved().history.push, e = h.find(x => x.ts === old.ts);
+    assert(h.length === 2 && e.date === '2026-12-07' && e.name === 'ЖИМОВОЙ' && e.detail[0].sets.map(s => s.w).join() === '60,60,65' && e.done === 7 && e.dbMode === 'single' && h[0].ts > h[1].ts, 'completed in place: ' + JSON.stringify(e).slice(0, 160));
+    assert(JSON.stringify(r.saved().sessions[r.a.sessionKey]) === today, 'today is put back');
+    // гантели: у старой записи своя единица; самая новая запись правится так же, как и любая другая
+    r.act(a => a.setSummary(null)); r.act(a => a.setData(d => Object.assign({}, d, { dbMode: 'total' }))); const top = r.a.data.history.push[0];
+    r.act(a => a.resumeSession(top)); r.act(a => a.updateSet(S.ex[0].id, 0, 'reps', 9)); r.hide(); r.show();
+    let t = r.saved().history.push; assert(t.length === 2 && t[0].ts === top.ts && t[0].dbMode === 'single' && t[0].detail[0].sets[0].r === 9, 'autosaving the edit of the newest record');
+    r.act(a => a.finishWorkout()); t = r.saved().history.push; assert(t.length === 2 && t[0].dbMode === 'single' && t[0].date === '2026-12-14', 'the unit of the record stays');
+    r.act(a => a.setSummary(null)); r.act(a => a.resumeSession(r.a.data.history.push[1])); r.act(a => a.deleteHistoryEntry('push', old.ts)); r.act(a => a.finishWorkout());
+    t = r.saved().history.push; assert(t.length === 2 && t[0].date === '2026-12-21' && t[0].dbMode === 'total' && t[0].detail[0].sets.length === 3, 'deleted while being edited: what is on the screen is saved as today');
+    r.act(a => a.setSummary(null)); r.act(a => a.resumeSession({ ts: 1, date: '2025-01-01', workout: 'push' })); assert(!r.a.data.resuming && r.a.toast, 'nothing to complete in an empty record');
+    r.act(a => a.resumeSession(r.a.data.history.push[1])); if (beta) assert(JSON.stringify(r.env.scrolls.pop()) === '[0,0]', 'to the top'); r.act(a => a.updateSet(S.ex[0].id, 0, 'reps', 3)); r.act(a => a.cancelResume()); assert(!((beta ? 'sila_last_beta' : 'sila_last') in r.store), 'a cancelled edit is not a workout under way');
+  });
+  info('60, 60 -> 60, 60, 65; the date stays');
+});
+
+test('The app: delete, restore, the trash of twenty, a forgotten entry', () => {
+  const S = runSeed(), r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }), [a1, a0] = S.data.history.push, pull = S.data.history.pull[0];
+  r.act(a => a.deleteHistoryEntry('push', a0.ts)); r.act(a => a.deleteHistoryEntry('pull', pull.ts));
+  let d = r.saved(); assert(d.history.push.length === 1 && d.history.push[0].ts === a1.ts && !('pull' in d.history) && d.trash.map(e => e.ts).join() === [pull.ts, a0.ts].join() && d.trash[0]._deletedAt, 'only the chosen ones, into the trash');
+  r.act(a => a.deleteHistoryEntry('push', 1)); assert(r.saved().trash.length === 2 && r.saved().history.push.length === 1, 'an unknown one: nothing');
+  r.act(a => a.restoreHistoryEntry(a0.ts)); r.act(a => a.restoreHistoryEntry(pull.ts)); r.act(a => a.restoreHistoryEntry(12345)); d = r.saved();
+  assert(JSON.stringify(d.history.push) === JSON.stringify(S.data.history.push) && JSON.stringify(d.history.pull) === JSON.stringify(S.data.history.pull) && d.trash.length === 0, 'restored in their places without a trace');
+  const many = runSeed({ trash: Array.from({ length: 20 }, (_, i) => S.rec('2026-01-' + (i < 9 ? '0' : '') + (i + 1), 1, 1)) }), q = runApp({ at: '2026-12-21T18:00:00', store: runStore(many.data) });
+  q.act(a => a.deleteHistoryEntry('push', a1.ts)); assert(q.saved().trash.length === 20 && q.saved().trash[0].ts === a1.ts, 'twenty, the newest first');
+  q.act(a => a.purgeTrash()); assert(q.saved().trash.length === 0 && q.saved().history.push.length === 1, 'the trash is emptied, the journal is not');
+  info('deleted, restored, identical');
+});
+
+test('The app: weights of the last time, the hint to add, the numbers of the progress screen', () => {
+  RUN_BOTH.forEach(beta => {
+    const S = runSeed(), r = runApp({ beta: beta, at: '2026-12-21T18:00:00', store: runStore(S.data, beta) }), id = S.ex[0].id;
+    assert(r.a.getPastExSets(id).map(p => p.date + ' ' + p.ws.join('/') + ' ' + p.all).join() === '2026-12-14 62/62 true,2026-12-07 60/60 true' && r.a.getLastWeight(id) === '62' && r.a.getSuggestedWeight(id, 5) === '62', JSON.stringify(r.a.getPastExSets(id)));
+    const hint = r.a.getProgressionHint(id, S.ex[0].name); assert(hint.from === 62 && hint.to === 62.5 && hint.step === 0.5, JSON.stringify(hint));
+    r.act(a => a.updateSet(id, 0, 'weight', '50')); r.act(a => a.applyProgression(id, 3, 62.5)); assert([0, 1, 2, 3].map(i => r.a.getSetData(id, i).weight).join() === '50,62.5,62.5,', 'only empty sets are filled');
+    assert(r.a.getExHistory(id).map(x => x.date + ' ' + x.maxW + ' ' + x.avgW).join() === '2026-12-07 60 60,2026-12-14 62 62', 'old first');
+    const c = r.a.collectExerciseData(); assert(c.length === 7 && c.find(x => x.id === 'own1').maxW === 30 && c.find(x => x.id === id && x.date === '2026-12-14').volume === 124 && r.a.collectExerciseData() === c, 'seven lines, counted once');
+    assert(r.a.getExerciseProgression(id).map(x => x.maxW).join() === '60,62' && r.a.getTrackedExercises().map(x => x.count).join() === '2,2,2,1' && r.a.exNameById('own1') === 'Своё' && r.a.exNameById(id) === S.ex[0].name && r.a.exNameById('нет') === 'нет', 'names and counts');
+    const w = r.a.getWeeklyStats();   // второе упражнение - гантели "кг/шт": поднимают две
+    assert(w.map(x => x.week + ' ' + x.volume + ' ' + x.sets + ' ' + x.workouts + ' ' + x.tons).join() === '2026-12-14 408 7 2 null,2026-12-07 366 6 1 ' + (60 * 10 + 61 * 10 * 2 + 62 * 10), JSON.stringify(w));
+    const o = r.a.getOverallProgress(); assert(o.totalVolume === 774 && o.totalSets === 13 && o.totalWorkouts === 3 && o.curWeek.workouts === 0 && o.deltaWorkouts === 0 && o.todayOpen.volume === 0 && o.todayOpen.tons === 0, JSON.stringify([o.totalVolume, o.totalSets, o.totalWorkouts, o.curWeek, o.prevWeek, o.todayOpen]));
+    r.act(a => a.toggleDone(id, 0, '2 мин', S.ex[0].name, S.ex[0].reps)); const o2 = r.a.getOverallProgress(); assert(o2.todayOpen.volume === 50 && o2.todayOpen.tons === null && o2.curWeek.workouts === 0 && r.a.getExerciseProgression(id).length === 3, 'today before saving is named apart');
+    const q = runApp({ beta: beta, at: '2026-12-16T18:00:00', store: runStore({ history: { push: [S.rec('2026-12-15', 50, 5), S.rec('2026-12-08', 40, 5), S.rec('2026-12-07', 40, 5)], pull: [{ date: '2026-12-01', ts: 1, workout: 'pull', detail: [{ id: 'aa', name: 'А', sets: [{ w: '10', done: true }, { w: '99', done: false }] }] }] }, sessions: { 'мусор_push': { zz: { 0: { weight: '5', done: true } } } }, achSeen: {} }, beta) });
+    const o3 = q.a.getOverallProgress(), tr = q.a.getTrackedExercises(); assert(o3.curWeek.workouts === 1 && o3.prevWeek.workouts === 2 && o3.deltaWorkouts === -1 && tr[0].count === 3 && tr[tr.length - 1].id === 'aa' && !tr.some(x => x.id === 'zz') && q.a.getExerciseProgression('aa')[0].maxW === 10, 'one against two; an unmarked weight and a broken key do not count: ' + JSON.stringify(tr));
+    const g = r.a.groupTrackedByWorkout(); assert(g.map(x => x.key + x.items.length).join() === 'push3,pull1' && g[0].name === r.a.getWorkout('push').name && g[0].color === r.a.getWorkout('push').color, JSON.stringify(g.map(x => x.key + x.items.length)));
+    assert(r.a.getAllHistoryDetailed().map(e => e.date).join() === '2026-12-16,2026-12-14,2026-12-07', 'the journal: newest first');
+  });
+  info('62 -> 62.5 kg');
+});
+
+test('The app: advice after a break and in a stall reaches the card', () => {
+  const S = runSeed(), id = S.ex[0].id, open = (dates, reps, at) => runApp({ at: at, store: runStore({ history: { push: dates.map(d => S.rec(d, 70, reps)).reverse() }, achSeen: {} }) });
+  const plan = S.ex[0], b = open(['2026-12-01'], 5, '2026-12-21T18:00:00');
+  assert(JSON.stringify(b.a.getEase(b.a.getExercise(id))) === '{"days":20,"to":62.5}' && b.a.getStall(b.a.getExercise(id)) === null, JSON.stringify(b.a.getEase(b.a.getExercise(id))));
+  const s = open(['2026-11-30', '2026-12-05', '2026-12-10', '2026-12-15'], rxPlanLow(plan.reps), '2026-12-21T18:00:00');
+  assert(JSON.stringify(s.a.getStall(s.a.getExercise(id))) === '{"n":3,"to":62.5}' && s.a.getEase(s.a.getExercise(id)) === null, JSON.stringify(s.a.getStall(s.a.getExercise(id))));
+  const aim = s.a.getAim(s.a.getExercise(id), 2); assert(aim.no === 1 && aim.goal === String(rxPlanLow(plan.reps) + 1) && aim.was === '70 x ' + rxPlanLow(plan.reps), JSON.stringify(aim));
+  runEx(s, [0], 70); assert(s.a.getAim(s.a.getExercise(id), 2) === null && s.a.getAim(null, 2) === null, 'no goal when everything is done');
+  const own = runApp({ at: '2026-12-21T18:00:00', store: runStore({ history: { pull: [{ date: '2026-12-01', ts: 1, workout: 'pull', detail: [{ id: 'pullups', name: 'Подтягивания', sets: [{ w: '10', done: true }] }] }] }, achSeen: {} }) });
+  own.act(a => a.setActiveDay('pull')); assert(JSON.stringify(own.a.getEase({ id: 'pullups', name: 'Подтягивания' })) === '{"days":20,"to":null}', 'own weight: words without a number');
+  info('70 -> 62.5');
+});
+function rxPlanLow(reps) { return loadRx().rxPlan(reps).lo; }
+
+test('The app: an own workout - build, edit, copy a preset, delete', () => {
+  RUN_BOTH.forEach(beta => {
+    const r = runApp({ beta: beta, at: '2026-12-21T18:00:00' }), pool = r.a.getAllExercises().filter(e => e.sets === 3).slice(0, 3);
+    r.act(a => a.startBuilder()); r.act(a => a.saveBuilder()); assert(Object.keys(r.a.data.customWorkouts).length === 0 && r.a.planScreen === 'builder', 'an empty one is not saved');
+    r.act(a => a.setBuilderName('Мой день')); r.act(a => a.saveBuilder()); assert(Object.keys(r.a.data.customWorkouts).length === 0, 'without exercises neither');
+    pool.forEach(e => r.act(a => a.toggleBuilderExercise(e))); r.act(a => a.moveBuilderEx(2, -1)); r.act(a => a.moveBuilderEx(0, -1)); r.act(a => a.moveBuilderEx(2, 1)); r.act(a => a.updateBuilderExSets(pool[0].id, 'sets', 5));
+    r.act(a => a.saveBuilder()); const id = Object.keys(r.a.data.customWorkouts)[0], w = r.a.data.customWorkouts[id];
+    assert(/^custom_\d+$/.test(id) && w.name === (beta ? 'Мой день' : 'МОЙ ДЕНЬ') && w.exercises.map(e => e.id).join() === [pool[0], pool[2], pool[1]].map(e => e.id).join() && w.exercises.map(e => e.sets).join() === '5,3,3' && w.sub.split(' | ').length === 3 && r.a.planScreen === 'list', JSON.stringify(w).slice(0, 200));
+    r.act(a => a.startBuilder(id)); assert(r.a.builderExercises.length === 3 && r.a.builderName === w.name && r.a.builderColor === w.color); r.act(a => a.toggleBuilderExercise(pool[1])); r.act(a => a.saveBuilder(id));
+    assert(Object.keys(r.a.data.customWorkouts).length === 1 && r.a.data.customWorkouts[id].exercises.length === 2, 'edited in place');
+    r.act(a => a.startBuilder(id)); r.act(a => a.startBuilder()); assert(r.a.builderName === '' && r.a.builderExercises.length === 0, 'a new one starts empty after an edit'); r.act(a => a.setPlanScreen(null));
+    r.act(a => a.setData(d => Object.assign({}, d, { schedule: ['push', id, null, id, null, null, null] }))); r.act(a => a.setActiveDay(id));
+    assert(r.a.getScheduledDayKeys().join() === 'push,' + id && r.a.getPlanName(id) === w.name && r.a.getPlanColor(id) === w.color && r.a.getPlanName('нет') === 'нет' && r.a.allDayKeys().indexOf(id) > 0 && r.a.prog.need === 2, 'in the plan');
+    runEx(r, [0, 1], 10); r.act(a => a.finishWorkout()); assert(r.saved().history[id].length === 1 && r.saved().history[id][0].name === w.name, 'finished with its two exercises');
+    r.act(a => a.setSummary(null)); r.act(a => a.startTimer('2 мин')); r.act(a => a.deleteCustomWorkout(id));
+    assert(!r.a.data.customWorkouts[id] && r.a.data.schedule.join() === 'push,,,,,,' && r.a.activeDay === 'push' && !r.a.timer && r.saved().history[id].length === 1, 'deleted from the plan, the records stay: ' + r.a.activeDay);
+    r.act(a => a.forkPreset('legs')); assert(r.a.builderExercises.length === r.a.getWorkout('legs').exercises.length && r.a.planScreen === 'builder' && r.a.builderColor === r.a.getWorkout('legs').color && r.a.builderName !== r.a.getWorkout('legs').name, 'a copy of a preset');
+    r.act(a => a.setData(d => Object.assign({}, d, { schedule: [null, null, null, null, null, null, null] }))); r.act(a => a.setActiveDay('gone')); assert(r.a.getScheduledDayKeys().join() === 'push,pull,legs', 'an empty plan falls back to three');
+  });
+  info('build, reorder, edit, train, delete');
+});
+
+test('The app: a backup file goes out and comes back, bad files change nothing', () => {
+  const S = runSeed(), r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }), before = JSON.stringify(r.a.data.history);
+  r.act(a => a.exportBackup()); r.go(1);
+  assert(r.env.downloads.join() === 'workout-backup-2026-12-21.json' && r.env.files.length === 1 && r.a.data.lastBackup === '2026-12-21', 'downloaded: ' + r.env.downloads.join());
+  const file = { text: r.env.files[0] }, q = runApp({ at: '2026-12-21T18:00:00' });
+  q.act(a => a.importBackup(file)); assert(JSON.stringify(q.saved().history) === before && q.a.toast === 'Загружено тренировок: 3', q.a.toast);
+  q.act(a => a.importBackup(file)); assert(JSON.stringify(q.saved().history) === before && q.a.toast === 'Новых тренировок в файле нет', q.a.toast);
+  q.act(a => a.importBackup({ text: 'мусор' })); assert(/не удалось прочитать/.test(q.a.toast) && JSON.stringify(q.saved().history) === before); q.act(a => a.importBackup({ bad: true })); q.act(a => a.importBackup(null)); assert(JSON.stringify(q.saved().history) === before, 'bad files change nothing');
+  const uno = runApp({}); uno.act(a => a.importBackup({ text: JSON.stringify({ history: { push: [S.data.history.push[0]] } }) })); assert(uno.a.toast === 'Загружено тренировок: 1', uno.a.toast);
+  info('3 workouts there and back');
+});
+
+testAsync('The app: the share sheet - saved, closed by the user, broken; the screen stays on during a workout', async () => {
+  const tick = async r => { for (let i = 0; i < 5; i++) await null; r.act(() => 0); };
+  let files = null, r = runApp({ share: x => { files = x.files; return Promise.resolve(); } }); r.act(a => a.exportBackup()); await tick(r);
+  assert(files[0].name === 'workout-backup-2026-12-23.json' && JSON.parse(files[0].text).data.history && r.a.data.lastBackup === '2026-12-23' && r.env.downloads.length === 0, 'shared, not downloaded');
+  r = runApp({ share: () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })) }); r.act(a => a.exportBackup()); await tick(r); assert(!r.a.data.lastBackup && r.env.downloads.length === 0, 'closed by the user: there is no copy, and the app does not think so');
+  r = runApp({ share: () => Promise.reject(new Error('broken')) }); r.act(a => a.exportBackup()); await tick(r); assert(r.a.data.lastBackup && r.env.downloads.length === 1, 'the share sheet is broken: a download');
+  await tick(r); assert(r.env.locks === 1, 'the screen is kept on'); r.act(a => a.setActiveTab('journal')); assert(r.env.locks === 0, 'and released outside the workout'); r.act(a => a.setActiveTab('workout')); await tick(r); assert(r.env.locks === 1, 'and taken again');
+  r.hide(); await tick(r); assert(r.env.locks === 0); r.show(); await tick(r); assert(r.env.locks === 1, 'iOS drops it when minimised: taken again on return');
+  r.act(a => a.setData(d => Object.assign({}, d, { keepAwake: false }))); await tick(r); assert(r.env.locks === 0, 'switched off in Settings');
+  info('share, abort, fallback, wake lock');
+});
+
+test('The app: awards wait for the end of the workout and are celebrated once', () => {
+  const S = runSeed(); delete S.data.achSeen; S.data.history = {};
+  const r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }); assert(r.a.achQueue.length === 0 && r.a.data.achSeen);
+  runEx(r, [0, 1, 2], 60); r.hide(); r.show(); r.go(1); assert(r.a.achQueue.length === 0, 'an autosave is not the end');
+  r.act(a => a.finishWorkout()); r.go(0.1); const q = r.a.achQueue.slice(); assert(q.length > 0, 'the first workout');
+  q.forEach(() => r.act(a => a.dismissAch())); r.act(a => a.dismissAch()); r.go(1); assert(r.a.achQueue.length === 0 && q.every(id => r.saved().achSeen[id] === '2026-12-21'), 'remembered with the date'); r.reopen(); r.go(1); assert(r.a.achQueue.length === 0, 'and never again');
+  info(q.join(', '));
+});
+
+test('The app: every screen of both versions is drawn - with an empty and with a full journal', () => {
+  const seen = {};
+  RUN_BOTH.forEach(beta => [null, runSeed()].forEach(S => {
+    const n = (beta ? 'beta' : 'main') + (S ? ' full ' : ' empty '), r = runApp({ beta: beta, at: '2026-12-21T18:00:00', store: S ? runStore(S.data, beta) : {} });
+    const look = (name, min) => { let t = ''; try { t = r.screen(); } catch (e) { throw new Error(n + name + ': ' + e.message); } assert(t.length > (min || 60) && !/undefined|NaN|\[object|null кг/.test(t), n + name + ': ' + (t.match(/.{0,40}(undefined|NaN|\[object|null кг).{0,40}/) || [t.slice(0, 100)])[0]); seen[n + name] = t.length; return t; };
+    const tabs = beta ? ['home', 'workout', 'journal', 'stats', 'more', 'warmup', 'plan', 'settings', 'progress', 'achievements', 'principles'] : ['workout', 'warmup', 'journal', 'progress', 'achievements', 'principles'];
+    tabs.forEach(t => { r.act(a => a.setActiveTab(t)); look(t); });
+    r.act(a => a.setActiveTab('journal'));
+    ['log', 'calendar', 'progress'].forEach(m => { r.act(a => a.setJournalMode(m)); look('journal ' + m); });
+    if (S) { r.act(a => a.setJournalEx({ id: S.ex[0].id, name: S.ex[0].name })); look('exercise chart'); r.act(a => a.setJournalEx(null)); r.act(a => a.setJournalMode('log')); r.act(a => a.setOpenEntry(S.data.history.push[0].ts)); look('open record'); }
+    r.act(a => a.setActiveTab('workout')); r.act(a => a.setPlanScreen('list')); look('plan list'); r.act(a => a.setPlanScreen('settings')); look('settings'); r.act(a => a.startBuilder()); look('builder'); r.act(a => a.setPlanScreen(null));
+    r.act(a => a.setMenuOpen(true)); look('menu'); r.act(a => a.setMenuOpen(false));
+    const days = r.a.allDayKeys(); days.forEach(d => { r.act(a => a.setActiveDay(d)); look('day ' + d); r.act(a => a.setExpandedEx(a.getSessionExercises()[0].id)); look('steps ' + d); }); r.act(a => a.setExpandedEx(null)); r.act(a => a.setActiveDay('push'));
+    ['menu', 'pick', 'overview'].forEach(s => { r.act(a => a.setLiveEdit({ sheet: s, id: a.getSessionExercises()[1].id })); look('live edit ' + s); }); r.act(a => a.setLiveEdit(null));
+    runEx(r, [0], 70, 5); look('resting'); runEx(r, [1, 2], 70, 5); r.go(0.02); look('offer to save'); r.act(a => a.finishWorkout()); look('summary'); r.act(a => a.setSummary(null)); look('done today');
+    assert(r.env.net === 0, n + 'no network calls');
+  }));
+  info(Object.keys(seen).length + ' screens');
+});
+
+test('The app: small steps that were easy to break unnoticed', () => {
+  // корзина: возвращается именно та запись, на которую нажали
+  const S = runSeed(), r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }), a0 = S.data.history.push[1], pull = S.data.history.pull[0];
+  r.act(a => a.deleteHistoryEntry('push', a0.ts)); r.act(a => a.deleteHistoryEntry('pull', pull.ts)); r.act(a => a.restoreHistoryEntry(a0.ts));
+  assert(r.saved().trash.map(e => e.ts).join() === String(pull.ts) && r.saved().history.push.length === 2 && !('pull' in r.saved().history), 'the other record came back');
+  // цель считается по введённому весу, а не по подсказке
+  const ex = r.a.getSessionExercises()[0], n = r.a.getExSets(ex.id), goal = w => { r.act(a => a.updateSet(ex.id, 0, 'weight', w)); return r.a.getAim(r.a.getExercise(ex.id), n).goal; };
+  const lo = String(rxPlanLow(ex.reps));
+  assert(goal('80') === lo && goal('') === '6', 'heavier than the last time - from the bottom of the range: ' + goal('80') + ' / ' + goal(''));
+  // правка списка не переживает ночь
+  r.act(a => a.setLiveEdit(true)); r.go(60 * 14); r.hide(); r.show();
+  assert(r.a.activeDay && r.a.liveEdit === null, 'the list being edited is closed in the morning');
+  // удалили тренировку, стоявшую сегодня: открыта другая, отдых остановлен
+  const own = { name: 'Своя', color: '#ff6b35', exercises: S.ex.slice(0, 3) }, W = runApp({ at: '2026-12-21T18:00:00', store: runStore(Object.assign({}, S.data, { customWorkouts: { my: own }, schedule: ['my', null, 'pull', null, 'legs', null, null] })) });
+  assert(W.a.activeDay === 'my', 'today is the own workout: ' + W.a.activeDay);
+  W.act(a => a.startTimer('60 сек', 'x')); W.act(a => a.deleteCustomWorkout('my'));
+  assert(W.a.activeDay !== 'my' && !W.a.timer && !(W.saved().customWorkouts || {}).my, 'the deleted workout is still open: ' + W.a.activeDay);
+  info('trash, goal, morning, deleted workout');
+});
+
+test('Edges: words, the week note, the goal and a one-set exercise', () => {
+  const lv = loadLv(), rx = loadRx(), f = ['подход', 'подхода', 'подходов'];
+  assert([0, 1, 2, 4, 5, 11, 12, 14, 19, 20, 21, 22, 24, 25, 101, 111, 112].map(n => f.indexOf(lv.lvWord(n, f))).join('') === '20112222220112022', 'plurals: ' + [0, 1, 2, 4, 5, 11, 12, 14, 19, 20, 21, 22, 24, 25, 101, 111, 112].map(n => f.indexOf(lv.lvWord(n, f))).join(''));
+  const t = n => n + ' кг', note = (tons, cw, pw) => rx.rxWeekNote({ byTons: tons, prev: 500 }, { workouts: cw }, { workouts: pw }, t);
+  assert(/^поднято, к/.test(note(true, 1, 1)) && /^сумма весов без повторов, к/.test(note(false, 1, 1)) && /тренировок не было$/.test(note(true, 1, 0)), 'what the number means: ' + note(false, 1, 1));
+  assert(/^К .*500 кг/.test(note(true, 0, 1)) && note(true, 0, 0) === '', 'an empty week: ' + note(true, 0, 1));
+  // верх диапазона взят не везде - цель на том же весе, без прибавки
+  const past = reps => ({ date: '2026-12-14', sets: reps.map(r => ({ w: 60, r: r, done: true })) }), aim = reps => rx.rxAim(past(reps), 'Жим', '6-8', [{ weight: '60' }, { weight: '60' }], 0, '60', { prior: 0 }, null);
+  assert(aim([8, 7]).goal === '8' && aim([8, 8]).goal === '9' && aim([6, 6]).goal === '7', 'the top of the range was reached or not: ' + aim([8, 7]).goal + ' / ' + aim([8, 8]).goal);
+  const one = { date: '2026-12-21', ts: 5, workout: 'push', detail: [{ id: 'a', name: 'А', sets: [{ w: '10', done: true }] }, { id: 'b', name: 'Б', sets: [] }, { id: 'c', name: 'В', sets: [{ w: '10', done: false }] }] };
+  const s = loadUx().uxSummary(one, {}, []); assert(s.exDone === 1 && s.sets === 1, 'one set is a whole exercise, an empty one is not: ' + s.exDone + ', ' + s.sets);
+  info('words, note, goal, summary');
+});
+
+test('Edges: beta coach - which weeks and exercises it speaks about', () => {
+  const c = loadCoach(), T = '2026-12-24', S = ['push', null, 'pull', null, 'legs', null, null], E = (d, k, w) => ({ date: d, ts: Date.parse(d), workout: k, detail: Object.keys(w || {}).map(x => ({ id: x, name: x, sets: [{ w: String(w[x]), done: true }] })) });
+  const run = l => { const h = {}; l.forEach(e => { (h[e.workout] = h[e.workout] || []).push(e); }); return c.coachAnalyze({ history: h, schedule: S }, T).advice; }, ids = l => run(l).map(a => a.id).join();
+  // рекорды: сначала самый большой, не больше трёх
+  assert(ids([E('2026-12-21', 'push', { a: 11, b: 25, c: 32, d: 43 }), E('2026-12-14', 'push', { a: 10, b: 20, c: 30, d: 40 })]).indexOf('pr:b:25,pr:d:43,pr:c:32') >= 0, 'the biggest first');
+  // пропуски: 2 из 5 по плану за две недели - уже совет, 1 из 6 - нет
+  const plan = ['2026-12-11', '2026-12-14', '2026-12-16', '2026-12-18', '2026-12-21', '2026-12-23'], days = l => l.map(d => E(d, 'push', { a: 10 }));
+  assert(/missed/.test(ids(days([plan[0], plan[3], plan[5]]))) && !/missed/.test(ids(days(plan.slice(1)))), 'missed days');
+  assert(run(days([plan[0], plan[3], plan[5]])).find(a => a.id === 'missed').title === 'Пропущено 3 из 6 по плану', run(days([plan[0], plan[3], plan[5]])).map(a => a.title).join('; '));
+  // перекос: две записи одного дня - одна тренировка; старше 28 дней не считается
+  const p = plan.map(d => E(d, 'push')); assert(/balance:pull/.test(ids(p)) && !/balance/.test(ids(p.slice(0, 5).concat(p.slice(0, 5)))) && !/balance/.test(ids(p.slice(0, 5).concat(E('2026-11-26', 'push')))) && /balance/.test(ids(p.slice(0, 5).concat(E('2026-11-27', 'push')))), 'six different workouts in 28 days');
+  // порядок: предупреждения, советы, похвала
+  const kinds = run([E('2026-12-23', 'push', { a: 12 }), E('2026-12-11', 'push', { a: 10 })]).map(a => a.kind); assert(kinds.length > 1 && kinds.join() === kinds.slice().sort((a, b) => ['warn', 'tip', 'good'].indexOf(a) - ['warn', 'tip', 'good'].indexOf(b)).join() && kinds[0] === 'warn', kinds.join());
+  info('records, missed days, balance, order');
+});
+
+test('Edges: beta rooms, friends and Spotify - ties, codes and answers of the server', () => {
+  const k = loadCompete(), s = loadSocial(), sp = loadSpotify();
+  const rank = l => k.socialCompRank('sets', l).map(r => r.name).join(''); assert(rank([{ name: 'б', setsDone: 3, at: 5 }, { name: 'а', setsDone: 3, at: 5 }, { name: 'в', setsDone: 3, at: 4 }, { name: 'г', setsDone: 9, at: 9 }]) === 'гваб', 'more sets, then who was first, then the name');
+  const team = n => k.socialTeamProgress([{ setsDone: n }, { setsDone: 10 }, {}], 20); assert(team(10).reached && team(10).pct === 100 && !team(9).reached && team(9).pct === 95 && team(90).pct === 100, 'the goal is reached exactly');
+  assert(s.socialFriendCode('12ab-34cd') === '12AB-34CD' && s.socialFriendCode('12ab34c') === '', 'eight characters');
+  const t = (n, r) => sp.spErrorText(n, r && { error: { reason: r } }); assert(t(200) === null && t(299) === null && t(300) !== null && /Premium/.test(t(403)) && /Premium/.test(t(400, 'PREMIUM_REQUIRED')) && /устройства/.test(t(404)) && /устройства/.test(t(400, 'NO_ACTIVE_DEVICE')) && /подождать/.test(t(429)) && /500/.test(t(500)), 'what each answer means');
+  info('ties, team goal, codes, errors');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
