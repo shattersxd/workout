@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 
 // --- РАЗМИНКА --------------------------------------------------------------
 const WARMUP = {
@@ -1260,12 +1260,35 @@ function pruneOldKeys(d) {
   return d;
 }
 
-function loadData() {
-  try { const r = localStorage.getItem(STORAGE_KEY); var d = r ? JSON.parse(r) : {}; if (!d.sessions) d.sessions = {}; if (!d.history) d.history = {}; if (!d.swaps) d.swaps = {}; if (!d.skipped) d.skipped = {}; if (!d.customWorkouts) d.customWorkouts = {}; if (!d.customSets) d.customSets = {}; if (!d.addedEx) d.addedEx = {}; if (!d.resuming) d.resuming = null; if (!d.dbMode) d.dbMode = "single"; if (!d.trash) d.trash = [];
-    d = pruneOldKeys(d); if (!d.schedule) d.schedule = ["push",null,"pull",null,"legs",null,null]; return d; }
-  catch { return { sessions: {}, history: {}, swaps: {}, skipped: {}, customWorkouts: {}, customSets: {}, addedEx: {}, resuming: null, dbMode: "single", trash: [], schedule: ["push",null,"pull",null,"legs",null,null] }; }
+// Данные не прочитались: "kept" - прежние отложены в STORAGE_KEY + "_broken", "only" - отложить не вышло (нет места),
+// тогда поверх них ничего не пишем. Раньше приложение открывалось пустым и тут же записывало пустоту поверх журнала.
+let loadLost = "";
+function keepBroken(raw) {
+  try {
+    const old = localStorage.getItem(STORAGE_KEY + "_broken");
+    if (!old || old.length < raw.length) localStorage.setItem(STORAGE_KEY + "_broken", raw);
+    return "kept";
+  } catch (e) { return "only"; }
 }
-function saveData(d) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch {} }
+function dataDefaults(d) {
+  if (!d || typeof d !== "object" || Array.isArray(d)) throw new Error("not data");
+  if (!d.sessions) d.sessions = {}; if (!d.history) d.history = {}; if (!d.swaps) d.swaps = {}; if (!d.skipped) d.skipped = {};
+  if (!d.customWorkouts) d.customWorkouts = {}; if (!d.customSets) d.customSets = {}; if (!d.addedEx) d.addedEx = {};
+  if (!d.resuming) d.resuming = null; if (!d.dbMode) d.dbMode = "single"; if (!d.trash) d.trash = [];
+  d = pruneOldKeys(d);
+  if (!d.schedule) d.schedule = ["push",null,"pull",null,"legs",null,null];
+  return d;
+}
+function loadData() {
+  let raw = null;
+  try { raw = localStorage.getItem(STORAGE_KEY); return dataDefaults(raw ? JSON.parse(raw) : {}); }
+  catch (e) { if (raw) loadLost = keepBroken(raw); return dataDefaults({}); }
+}
+// false - не записалось (кончилось место): об этом говорит полоса вверху
+function saveData(d) {
+  if (loadLost === "only") return false;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); return true; } catch (e) { return false; }
+}
 // ---- Тема оформления: светлая / тёмная / как на телефоне ----
 // Цвета в стилях - переменные CSS (var(--bg-0c0c0f), var(--tx-888) ...). Имя токена: роль (bg - фон,
 // bd - граница, tx - текст) и ТЁМНОЕ значение, которое он заменяет; светлые значения лежат в head.html.
@@ -1704,7 +1727,10 @@ function nextPlanned(schedule, today, done) {
 }
 
 const stepBtn = { width: 44, height: 46, padding: 0, background: "none", border: "none", color: "var(--tx-999)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 };
-const cardBtn = { height: 44, padding: "0 10px", background: "none", border: "none", color: "var(--tx-999)", fontSize: 13, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
+const LOG_PAGE = 30;       // записей журнала за один раз
+const EX_CHART = 8;        // столбиков в "Динамике веса": больше подписи не помещаются
+const moreBtn = { width: "100%", minHeight: 48, marginBottom: 12, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-ccc)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
+const cardBtn = { flex: 1, minWidth: 0, height: 44, padding: 0, background: "var(--bg-1a1a22)", border: "1px solid transparent", borderRadius: 12, color: "var(--tx-ccc)", fontSize: 13, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
 
 export default function App() {
   if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()));   // раньше всего, что спрашивает todayKey()
@@ -1720,9 +1746,26 @@ export default function App() {
   const [expandedEx, setExpandedEx] = useState(null);
   const [foldEx, setFoldEx] = useState({});        // свёрнутость карточек: "сессия|упражнение" -> true/false; нет ключа - свёрнуто, если выполнено
   const [justSet, setJustSet] = useState(null);    // подход, на который только что нажали: анимация только у него
+  const [setsMove, setSetsMove] = useState(null);  // прибавили или убрали подход: { key, up, n } - что и куда сдвинуть
   const [noteEx, setNoteEx] = useState(null);   // у какого упражнения открыто поле заметки
   const [wtOpen, setWtOpen] = useState(null);      // у какого подхода открыта лента весов: "сессия|упражнение|номер"
   const [againKey, setAgainKey] = useState(null);  // сделанную сегодня тренировку решили записать ещё раз: ключ сессии
+  const tabY = useRef({});                         // где остановились на каждой вкладке основной версии
+  const tabBack = useRef(null);                    // куда прокрутить после смены вкладки; null - к началу
+  const tabWas = useRef(null);
+  useLayoutEffect(() => {
+    // в бете страницу поднимает nxGo; при запуске прокручивать нечего
+    if (tabWas.current && tabWas.current !== activeTab && APP_VARIANT !== "beta") window.scrollTo(0, tabBack.current || 0);
+    tabWas.current = activeTab;
+    tabBack.current = null;
+  }, [activeTab]);
+  const recCache = useRef({});                     // веса из журнала для прогрессии: collectExerciseData
+  const dayRow = useRef(null), dayRowTab = useRef(null);
+  useEffect(() => {                                // выбранная тренировка видна целиком, даже если кнопок больше, чем помещается
+    const el = dayRow.current, on = el && el.querySelector("[aria-pressed=true]");
+    if (on && el.scrollWidth > el.clientWidth) el.scrollTo({ left: on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2, behavior: dayRowTab.current === activeTab ? "smooth" : "auto" });
+    dayRowTab.current = activeTab;
+  }, [activeDay, activeTab]);
   const foldTimers = useRef({});
   const foldDone = useRef({});                     // выполнено ли упражнение на последнем рендере: таймер ниже видит свежее
   const [swapModal, setSwapModal] = useState(null);
@@ -1741,6 +1784,7 @@ export default function App() {
   const [journalEx, setJournalEx] = useState(null);
   const [journalDay, setJournalDay] = useState(null);   // фильтр журнала по тренировке
   const [journalQ, setJournalQ] = useState("");         // поиск по упражнению
+  const [logMore, setLogMore] = useState(LOG_PAGE);     // сколько записей журнала нарисовано
   const [openEntry, setOpenEntry] = useState(null);
   const [trashOpen, setTrashOpen] = useState(false);
   const [addExSearch, setAddExSearch] = useState("");
@@ -1765,7 +1809,8 @@ export default function App() {
   const importRef = useRef(null); // скрытый input[type=file] для загрузки копии
   const lastExRef = useRef("");   // "ключ тренировки|упражнение" последнего отмеченного подхода (src/features/prep.jsx)
 
-  useEffect(() => { saveData(data); }, [data]);
+  const [saveBad, setSaveBad] = useState(false);
+  useEffect(() => { setSaveBad(!saveData(data)); }, [data]);
 
   // Тема: выбор хранится отдельным ключом (THEME_KEY), атрибут data-theme на <html> переключает
   // переменные CSS. "Авто" следит за настройкой телефона, в том числе когда приложение вернули из фона.
@@ -2437,6 +2482,12 @@ export default function App() {
     const ex = getExercise(exId);
     return ex ? ex.sets : 3;
   }
+  // Кнопки "-" и "+" под подходами: число меняется, строка появляется, низ карточки съезжает на своё место
+  function stepSets(key, exId, d) {
+    if (d < 0) holdFold(key, null);
+    setSetsMove(prev => ({ key: key, up: d > 0, n: prev ? prev.n + 1 : 1 }));
+    setExSets(exId, getExSets(exId) + d);
+  }
   function setExSets(exId, n) {
     const val = Math.max(1, Math.min(10, n));
     setData(prev => {
@@ -2514,6 +2565,17 @@ export default function App() {
       const edge = 70 + (parseFloat(getComputedStyle(document.body).paddingTop) || 0);
       if (top < edge) window.scrollBy({ top: top - edge, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }, 1000);
+  }
+  // Вкладки основной версии помнят место: заглянул в журнал посреди тренировки - вернулся к тому же упражнению.
+  // Нажатие на открытую вкладку поднимает её к началу.
+  function goTab(id) {
+    if (id === activeTab) {
+      window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      return;
+    }
+    tabY.current[activeTab] = window.scrollY;
+    tabBack.current = tabY.current[id] || 0;
+    setActiveTab(id);
   }
   function getExProgress(exId, totalSets) {
     const done = Array.from({ length: totalSets }, (_, i) => getSetData(exId, i).done).filter(Boolean).length;
@@ -2716,6 +2778,9 @@ export default function App() {
   }
 
   function collectExerciseData() {
+    // Экран прогрессии зовёт функцию по два раза на упражнение: пока журнал и сессии те же, список собирается один раз
+    const memo = recCache.current;
+    if (memo.list && memo.h === data.history && memo.s === data.sessions) return memo.list;
     // Собирает веса из двух источников: detail в журнале и сырые сессии.
     // Старые записи не имели detail - их веса лежат только в sessions.
     // Ключ date|exId, чтобы одна тренировка не посчиталась дважды.
@@ -2754,7 +2819,8 @@ export default function App() {
       });
     });
 
-    return Object.values(byKey);
+    recCache.current = { h: data.history, s: data.sessions, list: Object.values(byKey) };
+    return recCache.current.list;
   }
 
   function getExerciseProgression(exId) {
@@ -2834,7 +2900,8 @@ export default function App() {
       if (!weeks[wk] || r.maxW > weeks[wk]) weeks[wk] = r.maxW;
     });
     const keys = Object.keys(weeks).sort().reverse();
-    if (keys.length < 2) return null;
+    // "за неделю" - только между соседними неделями: после перерыва это сравнение с прошлым месяцем
+    if (keys.length < 2 || new Date(keys[0]) - new Date(keys[1]) !== 7 * 86400000) return null;
     return { cur: weeks[keys[0]], prev: weeks[keys[1]], delta: weeks[keys[0]] - weeks[keys[1]] };
   }
 
@@ -3139,10 +3206,12 @@ export default function App() {
             </div>
             <MenuButton onClick={() => setMenuOpen(true)} />
           </div>
-          <div style={{ display: "flex", borderBottom: "1px solid var(--bd-1a1a22)" }}>
+          <div style={{ display: "flex", position: "relative", borderBottom: "1px solid var(--bd-1a1a22)" }}>
+            {/* черта под вкладкой переезжает к нажатой */}
+            {mainTabs.some(m => m[0] === activeTab) && <div aria-hidden="true" style={{ position: "absolute", left: 0, bottom: -1, height: 3, width: 100 / mainTabs.length + "%", background: w.color, transform: `translateX(${mainTabs.findIndex(m => m[0] === activeTab) * 100}%)`, transition: "transform 0.22s ease, background 0.2s", pointerEvents: "none" }} />}
             {mainTabs.map(([id, label]) => (
-              <button key={id} onClick={() => setActiveTab(id)}
-                style={{ flex: 1, minHeight: 46, padding: "0 1px", background: "none", border: "none", borderBottom: activeTab === id ? `3px solid ${w.color}` : "3px solid transparent", color: activeTab === id ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 12, letterSpacing: 0.3, cursor: "pointer", marginBottom: -1, transition: "all 0.15s", fontFamily: "inherit", fontWeight: activeTab === id ? 700 : 400, whiteSpace: "nowrap" }}>
+              <button key={id} onClick={() => goTab(id)} aria-current={activeTab === id ? "page" : undefined}
+                style={{ flex: 1, minHeight: 46, padding: "0 1px", background: "none", border: "none", borderBottom: "3px solid transparent", color: activeTab === id ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 12, letterSpacing: 0.3, cursor: "pointer", marginBottom: -1, transition: "all 0.15s", fontFamily: "inherit", fontWeight: activeTab === id ? 700 : 400, whiteSpace: "nowrap" }}>
                 {label}
               </button>
             ))}
@@ -3151,7 +3220,21 @@ export default function App() {
       </div>
       )}
 
-      <div style={{ maxWidth: 560, margin: "0 auto", padding: "0 20px" }}>
+      <div key={nx ? "nx" : activeTab} className="app-anim" style={{ maxWidth: 560, margin: "0 auto", padding: "0 20px", animation: nx ? undefined : "menuFade 0.18s ease-out" }}>
+
+        {/* Память телефона подвела: слова без "ты" и "вы", полоса одна на обе версии */}
+        {(saveBad || loadLost) && (
+          <div role="alert" style={{ marginTop: 12, padding: "14px 16px", borderRadius: 12, border: "1px solid #ff4d4d60", background: "var(--bg-0f0a0a)" }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "var(--tx-ff6b6b)", marginBottom: 4 }}>{saveBad ? "Отметки не сохраняются" : "Журнал не прочитался"}</div>
+            <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--tx-ccc)" }}>
+              {saveBad && loadLost !== "only"
+                ? "В памяти телефона не осталось места для новых записей. Всё, что сейчас на экране, можно сохранить файлом."
+                : "Прежние данные не стёрты, они отложены на этом телефоне. Записи можно вернуть из файла резервной копии."}
+            </div>
+            {saveBad && loadLost !== "only" && <button onClick={exportBackup}
+              style={{ marginTop: 10, minHeight: 44, padding: "0 16px", borderRadius: 10, border: "1px solid var(--tx-ff6b6b)", background: "none", color: "var(--tx-ff6b6b)", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Сохранить копию</button>}
+          </div>
+        )}
 
         {/* Мини-плеер Spotify: BetaMiniPlayer есть только в тестовой сборке (src/beta/spotify.jsx) */}
         {typeof BetaMiniPlayer === "function" && <BetaMiniPlayer />}
@@ -3165,7 +3248,7 @@ export default function App() {
         {/* ===== WORKOUT ===== */}
         {activeTab === "workout" && (nx ? <NxSession x={nx} /> :
           <>
-            <div style={{ overflowX: "auto", paddingBottom: 4 }}>
+            <div ref={dayRow} style={{ position: "relative", overflowX: "auto", paddingBottom: 4 }}>
               <div style={{ display: "flex", gap: 8, padding: "12px 0 12px", minWidth: "max-content" }}>
                 {getScheduledDayKeys().map(key => {
                   const day = getWorkout(key);
@@ -3250,7 +3333,7 @@ export default function App() {
               </div>
             )}
 
-            {!doneToday && <>
+            {!doneToday && <div key={activeDay} className="app-anim" style={{ animation: "menuFade 0.2s ease-out" }}>
             {/* Вместо режима правки - обзор "СОСТАВ" (src/features/liveedit.jsx); прежний режим остаётся для сборки без модуля */}
             {typeof LvBar === "function" ? (
               <LvBar data={data} sessionKey={sessionKey} base={dayBase(activeDay)} color={w.color} ink={ink} onOpen={() => setLiveEdit({ sheet: "list" })} />
@@ -3274,9 +3357,10 @@ export default function App() {
               const exProg = getExProgress(ex.id, getExSets(baseEx.id));
               const isExpanded = expandedEx === baseEx.id;
               const exHist = getExHistory(ex.id, 4);
-              // Подсказка прогрессии - только пока в упражнении ещё ничего не введено
-              const untouched = Array.from({ length: getExSets(baseEx.id) }, (_, si) => getSetData(ex.id, si)).every(s => !s.weight && !s.done);
-              const progHint = untouched ? getProgressionHint(ex.id, ex.name) : null;
+              // Подсказка прогрессии - до первой отметки и пока есть пустые подходы. Раньше исчезала от первого нажатия на "+",
+              // кнопки уезжали вверх, и следующее нажатие приходилось мимо
+              const hintSets = Array.from({ length: getExSets(baseEx.id) }, (_, si) => getSetData(ex.id, si));
+              const progHint = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight) ? getProgressionHint(ex.id, ex.name) : null;
               const allDone = exProg.done === getExSets(baseEx.id);
               const canSwap = hasAlts(baseEx.id);
               // Выполненное упражнение сворачивается в строку с результатом; нажатие на строку открывает и закрывает любую карточку
@@ -3288,6 +3372,7 @@ export default function App() {
               const lastMax = exHist.length ? exHist[exHist.length - 1].maxW : 0;
               const wtHow = wtOf(data, ex.id, ex.name);
               const note = data.notes && data.notes[ex.id];
+              const cardOn = { background: `${w.color}18`, borderColor: `${w.color}70`, color: ink(w.color) };   // открытая кнопка внизу карточки
               // Разминочные подходы: у упражнения, с которого начинается тренировка, и у штанги - пока ни один подход не отмечен
               const warm = fxNow === baseEx.id && exProg.done === 0 && (prog.done === 0 || wtHow.kind === "bar") && !kpRes(data, sessionKey)
                 ? prWarm(getSetData(ex.id, 0).weight || getSuggestedWeight(ex.id, 0), ex.name, wtHow) : [];
@@ -3308,7 +3393,7 @@ export default function App() {
                         {skipped ? "+" : "x"}
                       </button>
                     ) : (
-                      <div onClick={flip} style={{ width: 34, height: 34, borderRadius: 9, background: allDone ? w.color : "var(--bg-1a1a22)", color: allDone ? "#000" : "var(--tx-888)", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "background 0.3s", cursor: "pointer" }}>
+                      <div onClick={flip} className="app-anim" style={{ animation: allDone && justSet && justSet.indexOf(foldKey + "|") === 0 ? "setPop 0.3s ease-out" : undefined, width: 34, height: 34, borderRadius: 9, background: allDone ? w.color : "var(--bg-1a1a22)", color: allDone ? "#000" : "var(--tx-888)", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "background 0.3s", cursor: "pointer" }}>
                         {allDone ? <LineIcon name="check" size={20} /> : exNo}
                       </div>
                     )}
@@ -3348,9 +3433,9 @@ export default function App() {
                   <div style={{ display: "grid", gridTemplateRows: bodyOff ? "0fr" : "1fr", visibility: bodyOff ? "hidden" : "visible", transition: "grid-template-rows 0.28s ease, visibility 0.28s" }}>
                   <div style={{ minHeight: 0, overflow: "hidden" }}>
 
-                  {!skipped && !editMode && note && noteEx !== baseEx.id && (
+                  <MvOpen open={!skipped && !editMode && !!note && noteEx !== baseEx.id}>
                     <div style={{ margin: "0 14px 10px", padding: "1px 0 1px 10px", borderLeft: `2px solid ${w.color}80`, fontSize: 14, lineHeight: 1.4, color: "var(--tx-ccc)", overflowWrap: "anywhere" }}>{note}</div>
-                  )}
+                  </MvOpen>
 
                   {/* Прошлые тренировки: наибольший вес каждой. Не менялся - одно число */}
                   {!skipped && !editMode && lastMax > 0 && !exHist.some(h => h.maxW !== exHist[0].maxW) && (
@@ -3364,7 +3449,7 @@ export default function App() {
                     </div>
                   )}
 
-                  {!skipped && !editMode && progHint && (
+                  <MvOpen open={!skipped && !editMode && !!progHint}>{progHint && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 14px 10px", padding: "8px 8px 8px 12px", background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", borderRadius: 10 }}>
                       <div style={{ flex: 1, fontSize: 12, color: "var(--tx-7fc79a)", lineHeight: 1.5 }}>
                         В прошлый раз всё выполнено. Можно попробовать {progHint.to} {weightUnit(ex.name)} (+{progHint.step})
@@ -3374,30 +3459,31 @@ export default function App() {
                         ВЗЯТЬ
                       </button>
                     </div>
-                  )}
+                  )}</MvOpen>
 
-                  {!skipped && !editMode && warm.length > 0 && (
+                  <MvOpen open={!skipped && !editMode && warm.length > 0}>
                     <div style={{ padding: "0 14px 10px", fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)" }}>
                       Разминочные подходы: <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{prWarmLine(warm, weightUnit(ex.name))}</span>
                     </div>
-                  )}
+                  </MvOpen>
 
                   {/* Sets  -  hidden when skipped or in edit mode */}
                   {!skipped && !editMode && (
-                  <div style={{ padding: "0 14px 6px", display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ padding: "0 14px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
                     {Array.from({ length: getExSets(baseEx.id) }, (_, i) => {
                       const sd = getSetData(ex.id, i);
                       const mark = foldKey + "|" + i;
                       const fresh = sd.done && justSet === mark;
                       const sug = getSuggestedWeight(ex.id, i);
                       const less = wtNext(wtHow, sd.weight || sug, -1), more = wtNext(wtHow, sd.weight || sug, 1);
-                      const nudge = to => { setWtOpen(mark); updateSet(ex.id, i, "weight", to); };
+                      const nudge = (e, to, up) => { setWtOpen(mark); updateSet(ex.id, i, "weight", to); mvBump(e.currentTarget.parentNode.querySelector(".wt"), up); };
+                      const added = setsMove && setsMove.up && setsMove.key === foldKey && i === getExSets(baseEx.id) - 1;
                       return (
-                        <div key={i}>
+                        <div key={i} className={added ? "app-anim" : undefined} style={{ animation: added ? "menuFade 0.24s ease-out" : undefined }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <div style={{ fontSize: 13, color: "var(--tx-888)", width: 18, textAlign: "center", flexShrink: 0, fontWeight: 600 }}>{i + 1}</div>
                           <div style={{ flex: 1, display: "flex", alignItems: "center", background: sd.done ? `${w.color}12` : "var(--bg-0c0c0f)", borderRadius: 12, minHeight: 48, minWidth: 0, border: `1px solid ${sd.done ? w.color + "50" : "var(--bd-1e1e28)"}`, transition: "border-color 0.2s, background 0.2s" }}>
-                            {!sd.done && <button onClick={() => nudge(less)} aria-label={"Подход " + (i + 1) + ": убавить" + (less ? " до " + less : "")} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
+                            {!sd.done && <button onClick={e => nudge(e, less, false)} aria-label={"Подход " + (i + 1) + ": убавить" + (less ? " до " + less : "")} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
                             <label style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
                               <input type="number" inputMode="decimal" className="wt" aria-label={"Вес, подход " + (i + 1)} placeholder={getSuggestedWeight(ex.id, i) || " - "} value={sd.weight}
                                 readOnly={sd.done}
@@ -3407,40 +3493,47 @@ export default function App() {
                                 style={{ width: 58, height: 46, padding: 0, textAlign: "right", background: "none", border: "none", outline: "none", color: "var(--tx-fff)", fontSize: 18, fontFamily: "inherit", fontWeight: 700 }} />
                               <span style={{ fontSize: 13, width: isDumbbell(ex.name) ? "auto" : 40, color: isDumbbell(ex.name) ? "var(--tx-a89060)" : "var(--tx-888)", whiteSpace: "nowrap" }}>{weightUnit(ex.name)}</span>
                             </label>
-                            {!sd.done && <button onClick={() => nudge(more)} aria-label={"Подход " + (i + 1) + ": прибавить до " + more} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
+                            {!sd.done && <button onClick={e => nudge(e, more, true)} aria-label={"Подход " + (i + 1) + ": прибавить до " + more} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
                           </div>
                           <button onClick={() => { holdFold(foldKey, mark); toggleDone(ex.id, i, ex.rest, ex.name, ex.reps); }} aria-pressed={!!sd.done} aria-label={"Подход " + (i + 1) + (sd.done ? " сделан. Снять отметку" : ": отметить")}
                             className="app-anim" style={{ width: 48, height: 48, borderRadius: 12, border: `2px solid ${sd.done ? w.color : "var(--bd-333)"}`, background: sd.done ? w.color : "var(--bg-0c0c0f)", cursor: "pointer", color: sd.done ? "#000" : "var(--tick)", display: "flex", alignItems: "center", justifyContent: "center", transition: "background 0.15s, border-color 0.15s", flexShrink: 0, padding: 0, animation: fresh ? "setPop 0.32s ease-out" : "none" }}>
                             <LineIcon name="check" draw={fresh} />
                           </button>
                         </div>
-                        {wtOpen === mark && !sd.done && wtHow.kind && (
+                        <MvOpen open={wtOpen === mark && !sd.done && !!wtHow.kind}>
                           <WtStrip of={wtHow} exId={ex.id} value={sd.weight || sug} unit={weightUnit(ex.name)} color={w.color} onPick={to => updateSet(ex.id, i, "weight", to)} onBar={() => setDayTick(n => n + 1)} />
-                        )}
+                        </MvOpen>
                         </div>
                       );
                     })}
-                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", paddingLeft: 8, marginTop: -2 }}>
-                      <button onClick={() => { holdFold(foldKey, null); setExSets(baseEx.id, getExSets(baseEx.id) - 1); }} disabled={getExSets(baseEx.id) <= 1} aria-label="Убрать подход" style={{ ...cardBtn, opacity: getExSets(baseEx.id) <= 1 ? 0.4 : 1 }}>- подход</button>
-                      <button onClick={() => setExSets(baseEx.id, getExSets(baseEx.id) + 1)} aria-label="Добавить подход" style={cardBtn}>+ подход</button>
-                      <span style={{ flex: 1 }} />
-                      <button onClick={() => setNoteEx(noteEx === baseEx.id ? null : baseEx.id)} aria-expanded={noteEx === baseEx.id} aria-label={"Заметка: " + ex.name}
-                        style={{ ...cardBtn, color: noteEx === baseEx.id ? ink(w.color) : "var(--tx-999)" }}>Заметка</button>
-                      <button onClick={() => setExpandedEx(isExpanded ? null : baseEx.id)} aria-expanded={isExpanded} aria-label={"Техника: " + ex.name}
-                        style={{ ...cardBtn, color: isExpanded ? ink(w.color) : "var(--tx-999)" }}>Техника</button>
+                    {/* Сдвиг низа карточки, когда подход прибавили или убрали; высоты не занимает */}
+                    {setsMove && setsMove.key === foldKey && <div key={"m" + setsMove.n} aria-hidden="true" className="app-anim" style={{ height: 0, marginTop: -8, animation: setsMove.up ? "rowAdd 0.24s ease-out" : "rowCut 0.24s ease-out" }} />}
+                    {/* Низ карточки по сетке подходов: слева под полями веса - число подходов, справа две кнопки. Не влезли (320) - строкой ниже */}
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, paddingLeft: 26, marginTop: 4 }}>
+                      <div role="group" aria-label="Число подходов" style={{ display: "flex", alignItems: "center", flex: "0 0 auto", color: "var(--tx-999)" }}>
+                        <button onClick={() => stepSets(foldKey, baseEx.id, -1)} disabled={getExSets(baseEx.id) <= 1} aria-label="Убрать подход" style={{ ...stepBtn, height: 44, opacity: getExSets(baseEx.id) <= 1 ? 0.4 : 1 }}><LineIcon name="minus" size={18} /></button>
+                        <span key={"n" + getExSets(baseEx.id)} className="app-anim" style={{ flex: 1, minWidth: 64, textAlign: "center", fontSize: 13, whiteSpace: "nowrap", animation: setsMove && setsMove.key === foldKey ? (setsMove.up ? "numUp" : "numDown") + " 0.18s ease-out" : undefined }}>{getExSets(baseEx.id) + " " + plural(getExSets(baseEx.id), "подход", "подхода", "подходов")}</span>
+                        <button onClick={() => stepSets(foldKey, baseEx.id, 1)} disabled={getExSets(baseEx.id) >= 10} aria-label="Добавить подход" style={{ ...stepBtn, height: 44, opacity: getExSets(baseEx.id) >= 10 ? 0.4 : 1 }}><LineIcon name="plus" size={18} /></button>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flex: "1 1 118px" }}>
+                        <button onClick={() => { if (noteEx === baseEx.id && document.activeElement) document.activeElement.blur(); setNoteEx(noteEx === baseEx.id ? null : baseEx.id); }} aria-expanded={noteEx === baseEx.id} aria-label={"Заметка: " + ex.name}
+                          style={{ ...cardBtn, ...(noteEx === baseEx.id ? cardOn : null) }}>Заметка</button>
+                        <button onClick={() => setExpandedEx(isExpanded ? null : baseEx.id)} aria-expanded={isExpanded} aria-label={"Техника: " + ex.name}
+                          style={{ ...cardBtn, ...(isExpanded ? cardOn : null) }}>Техника</button>
+                      </div>
                     </div>
                   </div>
                   )}
 
-                  {noteEx === baseEx.id && !skipped && !editMode && (
-                    <div className="app-anim" style={{ padding: "0 14px 14px", animation: "achIn 0.25s ease-out" }}>
+                  <MvOpen rise open={noteEx === baseEx.id && !skipped && !editMode}>
+                    <div style={{ padding: "0 14px 14px" }}>
                       <FxNote key={ex.id} auto value={note} onSave={text => setData(prev => fxNoteSet(prev, ex.id, text))} />
                     </div>
-                  )}
+                  </MvOpen>
 
                   {/* Техника */}
-                  {isExpanded && !skipped && !editMode && (
-                    <div className="app-anim" style={{ padding: "0 14px 14px", animation: "achIn 0.25s ease-out" }}>
+                  <MvOpen open={isExpanded && !skipped && !editMode}>
+                    <div style={{ padding: "0 14px 14px" }}>
                       {/* Гифка упражнения: ExerciseMedia лежит в src/features/media.jsx (обе сборки); шов оставлен на случай сборки без модуля */}
                       {typeof ExerciseMedia === "function" && <ExerciseMedia key={ex.id} exId={ex.id} name={ex.name} />}
                       <div style={{ background: "var(--bg-0c0c0f)", borderRadius: 8, padding: "12px 14px", marginBottom: ex.danger ? 8 : 0, border: "1px solid var(--bd-1a1a22)" }}>
@@ -3463,7 +3556,7 @@ export default function App() {
                         </div>
                       )}
                     </div>
-                  )}
+                  </MvOpen>
                   </div>
                   </div>
                 </div>
@@ -3491,7 +3584,7 @@ export default function App() {
                 ЗАВЕРШИТЬ ТРЕНИРОВКУ
               </button>
             </div>
-            </>}
+            </div>}
           </>
         )}
 
@@ -3531,13 +3624,13 @@ export default function App() {
           }); };
           return (
             <div style={{ paddingTop: 16 }}>
-              <div style={{ overflowX: "auto", paddingBottom: 4, marginBottom: 16 }}>
+              <div ref={dayRow} style={{ position: "relative", overflowX: "auto", paddingBottom: 4, marginBottom: 16 }}>
                 <div style={{ display: "flex", gap: 6, minWidth: "max-content" }}>
                   {Object.keys(WARMUP).map(day => {
                     const dayProg = PROGRAM[day];
                     if (!dayProg) return null;
                     return (
-                      <button key={day} onClick={() => setActiveDay(day)}
+                      <button key={day} aria-pressed={activeDay === day} onClick={() => setActiveDay(day)}
                         style={{ minWidth: 72, padding: "8px 10px", borderRadius: 8, border: `1px solid ${activeDay === day ? dayProg.color : "var(--bd-1a1a22)"}`, background: activeDay === day ? `${dayProg.color}18` : "var(--bg-0c0c0f)", color: activeDay === day ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
                         {dayProg.name}
                       </button>
@@ -3575,7 +3668,7 @@ export default function App() {
                     const on = !!warmItems[itemKey];
                     const fresh = on && justSet === itemKey;
                     return (
-                      <div key={ii} style={{ background: "var(--bg-0f0f12)", border: `1px solid ${on ? w.color + "50" : isOpen ? w.color + "60" : "var(--bd-1a1a22)"}`, borderRadius: 12, marginBottom: 8, overflow: "hidden", transition: "border-color 0.2s" }}>
+                      <div key={itemKey} style={{ background: "var(--bg-0f0f12)", border: `1px solid ${on ? w.color + "50" : isOpen ? w.color + "60" : "var(--bd-1a1a22)"}`, borderRadius: 12, marginBottom: 8, overflow: "hidden", transition: "border-color 0.2s" }}>
                         <div style={{ display: "flex", alignItems: "flex-start" }}>
                           <button onClick={() => warmMark(itemKey)} aria-pressed={on} aria-label={item.name + (on ? ": сделано. Снять отметку" : ": отметить")}
                             style={{ width: 52, minHeight: 48, padding: 0, background: "none", border: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}>
@@ -3591,8 +3684,8 @@ export default function App() {
                             {item.tip && !isOpen && !on ? <div style={{ fontSize: 12, color: "var(--tx-888)", marginTop: 4, lineHeight: 1.4 }}>{item.tip}</div> : null}
                           </div>
                         </div>
-                        {isOpen && (
-                          <div className="app-anim" style={{ padding: "0 14px 14px 52px", animation: "achIn 0.22s ease-out" }}>
+                        <MvOpen open={isOpen}>
+                          <div style={{ padding: "0 14px 14px 52px" }}>
                             {item.tip && <div style={{ fontSize: 12, color: "var(--tx-888)", marginBottom: 10, lineHeight: 1.5, fontStyle: "italic" }}>{item.tip}</div>}
                             {item.steps && item.steps.map((step, si) => (
                               <div key={si} style={{ display: "flex", gap: 10, marginBottom: 7 }}>
@@ -3601,7 +3694,7 @@ export default function App() {
                               </div>
                             ))}
                           </div>
-                        )}
+                        </MvOpen>
                       </div>
                     );
                   })}
@@ -3618,7 +3711,7 @@ export default function App() {
                   </div>
                 ))}
               </div>
-              <button onClick={() => setActiveTab("workout")}
+              <button onClick={() => goTab("workout")}
                 style={{ width: "100%", padding: 16, marginTop: 16, background: warmN >= warmAll ? w.color : "var(--bg-1a1a22)", border: `1px solid ${warmN >= warmAll ? "transparent" : "var(--bd-333)"}`, borderRadius: 10, color: warmN >= warmAll ? "#000" : "var(--tx-ccc)", fontSize: 13, fontWeight: 700, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", transition: "background 0.3s" }}>
                 К ТРЕНИРОВКЕ
               </button>
@@ -3638,6 +3731,9 @@ export default function App() {
           const dayFilter = dayOpts.some(o => o.key === journalDay) ? journalDay : null;
           const needle = normText(journalQ);
           const shown = filterJournal(entries, dayFilter, journalQ);
+          // Рисуем частями: журнал за пару лет (сотни записей) открывался с заметной задержкой. Открытая запись видна всегда
+          const openAt = openEntry ? shown.findIndex(e => e.ts === openEntry) : -1;
+          const logN = Math.max(logMore, openAt + 1);
 
           return (
             <div style={{ paddingTop: 20 }}>
@@ -3709,7 +3805,8 @@ export default function App() {
                     </button>
                   </div>
                 ) : (
-                  shown.map((entry, i) => {
+                  <>
+                  {shown.slice(0, logN).map((entry, i) => {
                     const day = PROGRAM[entry.workout] || { color: "#666", name: entry.name, label: "" };
                     const isOpen = openEntry === entry.ts;
                     const detail = entry.detail || [];
@@ -3723,8 +3820,38 @@ export default function App() {
                     const otherResuming = !!(data.resuming && data.resuming.ts !== entry.ts);
                     const totalVol = detail.reduce((sum, ex) =>
                       sum + (ex.sets || []).filter(s => s.done && s.w).reduce((a, s) => a + (parseFloat(s.w) || 0), 0), 0);
+                    // Кнопки записи: "Удалить" открывается вместе с составом, остальное видно всегда
+                    const footStays = isResuming || partial || detail.length === 0;
+                    const foot = (
+                        <div style={{ display: "flex", gap: 8, padding: "0 16px 14px", alignItems: "center" }}>
+                          {isResuming && (
+                            <>
+                              <button onClick={() => { setActiveTab("workout"); setActiveDay(entry.workout); }}
+                                style={{ flex: 1, padding: "11px 12px", borderRadius: 8, border: "1px solid #f7a844", background: "#f7a84418", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44, fontWeight: 700 }}>
+                                ПРОДОЛЖИТЬ
+                              </button>
+                              <button onClick={cancelResume}
+                                style={{ padding: "11px 13px", borderRadius: 8, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44, flexShrink: 0 }}>
+                                ОТМЕНИТЬ РЕДАКТ.
+                              </button>
+                            </>
+                          )}
+                          {!isResuming && partial && (
+                            <button onClick={() => resumeSession(entry)}
+                              style={{ flex: 1, padding: "11px 12px", borderRadius: 8, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44 }}>
+                              ДОПОЛНИТЬ
+                            </button>
+                          )}
+                          {!isResuming && (isOpen || detail.length === 0) && (
+                            <button onClick={() => deleteHistoryEntry(entry.workout, entry.ts)}
+                              style={{ marginLeft: "auto", padding: "9px 12px", borderRadius: 8, border: "1px solid var(--bd-241618)", background: "none", color: "var(--tx-cc7777)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44, flexShrink: 0 }}>
+                              Удалить
+                            </button>
+                          )}
+                        </div>
+                    );
                     return (
-                      <div key={i} id={"jr-" + entry.ts} style={{ background: "var(--bg-0f0f12)", border: `1px solid ${incomplete ? "var(--bd-2a1a1a)" : "var(--bd-1a1a22)"}`, borderLeft: `3px solid ${day.color}`, borderRadius: 12, marginBottom: 10, overflow: "hidden" }}>
+                      <div key={entry.workout + "|" + (entry.ts || i)} id={"jr-" + entry.ts} style={{ background: "var(--bg-0f0f12)", border: `1px solid ${incomplete ? "var(--bd-2a1a1a)" : "var(--bd-1a1a22)"}`, borderLeft: `3px solid ${day.color}`, borderRadius: 12, marginBottom: 10, overflow: "hidden" }}>
                         <div onClick={() => detail.length > 0 && setOpenEntry(isOpen ? null : entry.ts)}
                           style={{ padding: "16px 16px", cursor: detail.length > 0 ? "pointer" : "default", display: "flex", alignItems: "center", gap: 12 }}>
                           <div style={{ width: 46, height: 46, borderRadius: 10, background: `${day.color}15`, border: `1px solid ${day.color}40`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -3759,8 +3886,8 @@ export default function App() {
                           )}
                         </div>
 
-                        {isOpen && detail.length > 0 && (
-                          <div className="app-anim" style={{ animation: "achIn 0.22s ease-out", padding: "0 16px 16px" }}>
+                        <MvOpen open={isOpen && detail.length > 0}>
+                          <div style={{ padding: "0 16px 16px" }}>
                             {detail.map((ex, ei) => {
                               const doneSets = (ex.sets || []).filter(s => s.done);   // и без веса: упражнения на время
                               const maxW = doneSets.length ? Math.max.apply(null, doneSets.map(s => parseFloat(s.w) || 0)) : 0;
@@ -3785,37 +3912,16 @@ export default function App() {
                               );
                             })}
                           </div>
-                        )}
-
-                        {(isResuming || partial || isOpen || detail.length === 0) && <div style={{ display: "flex", gap: 8, padding: "0 16px 14px", alignItems: "center" }}>
-                          {isResuming && (
-                            <>
-                              <button onClick={() => { setActiveTab("workout"); setActiveDay(entry.workout); }}
-                                style={{ flex: 1, padding: "11px 12px", borderRadius: 8, border: "1px solid #f7a844", background: "#f7a84418", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44, fontWeight: 700 }}>
-                                ПРОДОЛЖИТЬ
-                              </button>
-                              <button onClick={cancelResume}
-                                style={{ padding: "11px 13px", borderRadius: 8, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44, flexShrink: 0 }}>
-                                ОТМЕНИТЬ РЕДАКТ.
-                              </button>
-                            </>
-                          )}
-                          {!isResuming && partial && (
-                            <button onClick={() => resumeSession(entry)}
-                              style={{ flex: 1, padding: "11px 12px", borderRadius: 8, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44 }}>
-                              ДОПОЛНИТЬ
-                            </button>
-                          )}
-                          {!isResuming && (isOpen || detail.length === 0) && (
-                            <button onClick={() => deleteHistoryEntry(entry.workout, entry.ts)}
-                              style={{ marginLeft: "auto", padding: "9px 12px", borderRadius: 8, border: "1px solid var(--bd-241618)", background: "none", color: "var(--tx-cc7777)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44, flexShrink: 0 }}>
-                              Удалить
-                            </button>
-                          )}
-                        </div>}
+                          {!footStays && foot}
+                        </MvOpen>
+                        {footStays && foot}
                       </div>
                     );
-                  })
+                  })}
+                  {shown.length > logN && (
+                    <button onClick={() => setLogMore(logN + LOG_PAGE)} style={moreBtn}>ПОКАЗАТЬ ЕЩЁ ({shown.length - logN})</button>
+                  )}
+                  </>
                 )
               )}
 
@@ -3870,7 +3976,7 @@ export default function App() {
                       <div style={{ fontSize: 15, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 16 }}>{journalEx.name}</div>
 
                       <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-                        {[["МАКС", last + " " + weightUnit(journalEx.name)], ["СТАРТ", first + " " + weightUnit(journalEx.name)], ["ПРИРОСТ", (delta >= 0 ? "+" : "") + delta]].map(s => (
+                        {[["СЕЙЧАС", last + " " + weightUnit(journalEx.name)], ["РЕКОРД", maxAll + " " + weightUnit(journalEx.name)], ["ПРИРОСТ", (delta >= 0 ? "+" : "") + delta]].map(s => (
                           <div key={s[0]} style={{ flex: 1, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 6px", textAlign: "center" }}>
                             <div style={{ fontSize: 15, fontWeight: 700, color: s[0] === "ПРИРОСТ" ? (delta > 0 ? "var(--tx-00d4aa)" : delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-888)") : "var(--tx-ddd)", marginBottom: 3 }}>{s[1]}</div>
                             <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1 }}>{s[0]}</div>
@@ -3894,11 +4000,11 @@ export default function App() {
                         );
                       })()}
 
-                      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 12 }}>ДИНАМИКА ВЕСА</div>
+                      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 12 }}>ДИНАМИКА ВЕСА{prog.length > EX_CHART ? ", ПОСЛЕДНИЕ " + EX_CHART : ""}</div>
                       <div style={{ display: "flex", gap: 4, alignItems: "flex-end", height: 130, marginBottom: 8, background: "var(--bg-0a0a0c)", borderRadius: 10, padding: "12px 10px", border: "1px solid var(--bd-161620)" }}>
-                        {prog.map((p, pi) => {
+                        {prog.slice(-EX_CHART).map((p, pi, arr) => {
                           const h = maxAll > 0 ? Math.max(6, Math.round((p.maxW / maxAll) * 96)) : 6;
-                          const isLast = pi === prog.length - 1;
+                          const isLast = pi === arr.length - 1;
                           return (
                             <div key={pi} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, minWidth: 0 }}>
                               <div style={{ fontSize: 11, color: isLast ? ink(w.color) : "var(--tx-999)", fontWeight: isLast ? 700 : 400 }}>{p.maxW}</div>
@@ -3908,7 +4014,7 @@ export default function App() {
                         })}
                       </div>
                       <div style={{ display: "flex", gap: 4, marginBottom: 24 }}>
-                        {prog.map((p, pi) => (
+                        {prog.slice(-EX_CHART).map((p, pi) => (
                           <div key={pi} style={{ flex: 1, fontSize: 11, color: "var(--tx-888)", textAlign: "center", minWidth: 0, overflow: "hidden" }}>
                             {dayMonth(p.date)}
                           </div>
@@ -3916,7 +4022,7 @@ export default function App() {
                       </div>
 
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>ПО ТРЕНИРОВКАМ</div>
-                      {prog.slice().reverse().map((p, pi) => (
+                      {prog.slice().reverse().slice(0, logMore).map((p, pi) => (
                         <div key={pi} style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 14px", marginBottom: 6 }}>
                           <div style={{ fontSize: 12, color: "var(--tx-999)", flex: 1 }}>
                             {new Date(p.date).toLocaleDateString("ru", { day: "numeric", month: "short" })}
@@ -3926,6 +4032,7 @@ export default function App() {
                           <div style={{ fontSize: 13, color: "var(--tx-fff)", fontWeight: 700, minWidth: 62, textAlign: "right", whiteSpace: "nowrap" }}>{p.maxW} {weightUnit(journalEx.name)}</div>
                         </div>
                       ))}
+                      {prog.length > logMore && <button onClick={() => setLogMore(logMore + LOG_PAGE)} style={moreBtn}>ПОКАЗАТЬ ЕЩЁ ({prog.length - logMore})</button>}
                     </div>
                   );
                 })() : (
@@ -4025,7 +4132,7 @@ export default function App() {
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                   <div style={{ fontSize: 13, color: "var(--tx-fff)", fontWeight: 600, marginBottom: 3 }}>{t.name}</div>
                                   <div style={{ fontSize: 11, color: "var(--tx-888)" }}>
-                                    {t.count} {plural(t.count, "тренировка", "тренировки", "тренировок")}  |  макс {last} {weightUnit(t.name)}
+                                    {t.count} {plural(t.count, "тренировка", "тренировки", "тренировок")}  |  сейчас {last} {weightUnit(t.name)}
                                     {wd && wd.delta !== 0 && (
                                       <span style={{ color: wd.delta > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)" }}>
                                         {"  |  за неделю "}{wd.delta > 0 ? "+" : ""}{wd.delta}

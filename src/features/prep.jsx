@@ -55,7 +55,8 @@ function prWarmFits(name) { return !/подтягив|отжиман|брусь�
 function prWarm(work, name, o) {
   const w = fxWeight(work), out = [];
   if (!(w > 0) || !prWarmFits(name)) return out;
-  const push = function (kg, reps) { if (kg > 0 && kg < w && (!out.length || kg > out[out.length - 1].kg)) out.push({ kg: kg, reps: reps }); };
+  // шаг меньше восьмой части рабочего веса - это тот же вес ещё раз (50 кг: 20, 25, 35 - лишний 25)
+  const push = function (kg, reps) { if (kg > 0 && kg < w && (!out.length || kg - out[out.length - 1].kg >= w * 0.12)) out.push({ kg: kg, reps: reps }); };
   if (o.kind === "bar") {
     if (w < o.bar * 1.5) return out;
     const near = function (k) { return Math.max(o.bar, o.bar + Math.round((w * k - o.bar) / 2.5) * 2.5); };
@@ -122,7 +123,7 @@ function PrNext(props) {
   const cut = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   if (props.done) {
     return (
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div key="done" className="app-anim" style={{ flex: 1, minWidth: 0, animation: "menuFade 0.25s ease-out" }}>
         <div style={Object.assign({ fontSize: 14, fontWeight: 700, color: "var(--tx-00d4aa)" }, cut)}>Отдых окончен</div>
         <div style={Object.assign({ fontSize: 13, color: "var(--tx-ccc)", marginTop: 2 }, cut)}>{other ? t[1] : t[0] + (t[1] ? ", " + t[1] : "")}</div>
       </div>
@@ -130,7 +131,7 @@ function PrNext(props) {
   }
   if (props.room < 64) return <div style={{ flex: 1 }} />;
   return (
-    <div style={{ flex: 1, minWidth: 0 }}>
+    <div key={t.join("|")} className="app-anim" style={{ flex: 1, minWidth: 0, animation: "menuFade 0.25s ease-out" }}>
       <div style={Object.assign({ fontSize: other ? 11 : 13, color: other ? "var(--tx-888)" : "var(--tx-ccc)" }, other ? {} : cut)}>{t[0]}</div>
       {t[1] && <div style={Object.assign({ marginTop: 1, fontWeight: 600, color: "var(--tx-fff)" }, other
         ? { fontSize: 12, lineHeight: 1.25, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }

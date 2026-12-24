@@ -54,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 464/464
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 468/468
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -62,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **464/464 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **468/468 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -198,7 +198,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 32 секции, 464 теста. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 32 секции, 468 теста. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 
@@ -214,7 +214,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 | `src/features/keep.jsx`, правкой записи журнала («Дополнить»), автосохранением | `docs/claude/workout-logic.md` |
 | ачивками и праздником | `docs/claude/achievements.md` |
 | меню, «Настройками», резервной копией | `docs/claude/menu-backup.md` |
-| цветами, темой, токенами | `docs/claude/theme.md` |
+| цветами, темой, токенами, плавностью (`src/features/motion.jsx`) | `docs/claude/theme.md` |
 | `tests/test_pwa.js` | `docs/claude/tests.md` |
 | `beta/`, `src/beta/shell.jsx`, новым файлом в `src/beta/` | `docs/claude/beta.md` |
 | `src/beta/coach.jsx`, `src/beta/profile.jsx` | `docs/claude/beta-coach-profile.md` |

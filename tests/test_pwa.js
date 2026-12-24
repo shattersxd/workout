@@ -1761,7 +1761,7 @@ section('18 · MID-WORKOUT EDITING & JOURNAL');
 
 test('addedEx persisted in loadData defaults', () => {
   assert(src.includes('d.addedEx'), 'addedEx not initialized in loadData');
-  assert(src.includes('addedEx: {}'), 'addedEx missing from fallback default');
+  assert((src.match(/return dataDefaults\(/g) || []).length === 2, 'loaded and empty data get the same defaults, addedEx missing from fallback default');
   info('addedEx in storage schema');
 });
 
@@ -2305,9 +2305,13 @@ test('Overall progress aggregates every workout, not a subset', () => {
 
 test('Week-over-week delta available per exercise', () => {
   const fn = src.slice(src.indexOf('function getExerciseWeekDelta'), src.indexOf('function groupTrackedByWorkout'));
-  assert(fn.includes('if (keys.length < 2) return null'), 'must return null when there is no previous week');
-  assert(fn.includes('delta: weeks[keys[0]] - weeks[keys[1]]'), 'delta must compare latest two weeks');
-  info('Per-exercise weekly delta with null guard');
+  const wk = src.slice(src.indexOf('function weekKey('), src.indexOf('function getWeeklyStats'));
+  const run = recs => new Function('collectExerciseData', wk + fn + '; return getExerciseWeekDelta("a");')(() => recs.map(r => ({ id: 'a', date: r[0], maxW: r[1] })));
+  assert(run([]) === null && run([['2026-12-21', 50]]) === null, 'must return null when there is no previous week');
+  const d = run([['2026-12-14', 50], ['2026-12-16', 55], ['2026-12-21', 60]]);
+  assert(d.cur === 60 && d.prev === 55 && d.delta === 5, 'the best of the week against the best of the week before');
+  assert(run([['2026-11-02', 50], ['2026-12-21', 60]]) === null, 'after a break it is not "for a week"');
+  info('Neighbouring weeks only');
 });
 
 test('Progression list groups exercises by workout', () => {
@@ -2543,8 +2547,8 @@ test('Progression hint: only after a fully completed exercise, step by equipment
   info('Hint only after a complete exercise; to the next real dumbbell or plates');
 });
 
-test('Progression hint UI: shown only on an untouched exercise, one tap fills empty sets', () => {
-  assert(src.includes('const progHint = untouched ? getProgressionHint(ex.id, ex.name) : null;'), 'hint must hide once anything is entered');
+test('Progression hint UI: stays until the first tick while there are empty sets, one tap fills them', () => {
+  assert(src.includes('const progHint = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight) ? getProgressionHint(ex.id, ex.name) : null;'), 'must not vanish at the first press of "+": the buttons below would jump');
   assert(src.includes('applyProgression(ex.id, getExSets(baseEx.id), progHint.to)'), 'ВЗЯТЬ must apply the hinted weight');
   const fn = src.slice(src.indexOf('function applyProgression'), src.indexOf('function getLastWeight'));
   assert(fn.includes('!sd.done && !sd.weight'), 'must never overwrite a weight the user typed or a done set');
@@ -2683,7 +2687,7 @@ test('Journal filter: by workout day and by exercise name, case and yo-insensiti
 
 test('Journal filter UI: day chips, search box, found counter, reset, per-entry match line', () => {
   assert(src.includes('filterJournal(entries, dayFilter, journalQ)'), 'journal must render the filtered list');
-  assert(src.includes('shown.map((entry, i)'), 'entries list must iterate the filtered array');
+  assert(src.includes('shown.slice(0, logN).map((entry, i)'), 'entries list must iterate the filtered array');
   assert(src.includes('Поиск по упражнению...'), 'search box missing');
   assert(src.includes('СБРОСИТЬ ФИЛЬТР'), 'empty result needs a reset');
   assert(src.includes('Найдено: {shown.length} из {entries.length}'), 'counter missing');
@@ -5528,7 +5532,7 @@ test('Seams: every mention in the main code is guarded by typeof, the main file 
   assert(n >= 3, 'three seams expected, found ' + n);
   assertNot(/function ExerciseMedia|const EXTRA_|const EXERCISE_MEDIA|function exb[A-Z]/.test(src), 'these names are defined only in src/features and src/beta, not in the main file');
   assert(src.includes('{typeof ExerciseMedia === "function" && <ExerciseMedia key={ex.id} exId={ex.id} name={ex.name} />}'), 'the GIF sits in the opened "Техника" block');
-  const tech = src.slice(src.indexOf('{isExpanded && !skipped && !editMode && ('));
+  const tech = src.slice(src.indexOf('<MvOpen open={isExpanded && !skipped && !editMode}>'));
   assert(tech.indexOf('<ExerciseMedia') < tech.indexOf('>ТЕХНИКА<'), 'the GIF comes before the steps');
   info(n + ' guarded seams');
 });
@@ -6462,7 +6466,7 @@ test('Navigation and focus seams: guarded by typeof, the production page is unch
   ['function NvBar', 'function FxTimer', 'function FxPlates', 'const NV_H'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   assert(betaFiles.includes('nav.jsx') && betaFiles.includes('focus.jsx'), 'both are beta modules');
   // без модулей: вкладки в шапке, шапка прилипает, ничего не поднято, клавиатура прежняя
-  assert(src.includes('          <div style={{ display: "flex", borderBottom: "1px solid var(--bd-1a1a22)" }}>\n            {mainTabs.map(([id, label]) => (') && src.indexOf('{!nx && (') < src.indexOf('{mainTabs.map(([id, label]) => ('), 'the tab row stays in the header, and the whole header is absent only in the redesigned beta');
+  assert(/<div style=\{\{ display: "flex", position: "relative", borderBottom: "1px solid var\(--bd-1a1a22\)" \}\}>[\s\S]{0,700}\{mainTabs\.map\(\(\[id, label\]\) => \(/.test(src) && src.indexOf('{!nx && (') < src.indexOf('{mainTabs.map(([id, label]) => ('), 'the tab row stays in the header, and the whole header is absent only in the redesigned beta');
   assert(src.includes('const navLift = typeof NV_H === "number" ? NV_H : 0;') && src.includes('paddingBottom: (timer ? (nx ? 180 : 120) : 100) + navLift') && src.includes('bottom: `calc(${(timer ? 94 : 50) + navLift}px + env(safe-area-inset-bottom))`') && src.includes('timerOn={!!timer} lift={navLift + rxLift}'), 'page padding, toast and undo bar rise by the bar height, by zero without it');
   assert(betaRead('session.jsx').includes('inputMode="decimal"') && !/inputMode=\{APP_VARIANT/.test(src), 'the decimal keypad for weights is a beta trial; the main version keeps its field');
   assert(src.includes('{typeof NvBar === "function" && <NvBar tabs={mainTabs} active={nxParent(activeTab)} onPick={nxGo} prog={prog} color={w.color} ink={ink} />}'), 'the bar gets the same tabs as the header had');
@@ -7250,8 +7254,8 @@ test('Real weights: equipment by name, the rack by the journal, plates in words'
 });
 
 test('Real weights: wiring - buttons say where they lead, the strip, the setting, the backup', () => {
-  assert(src.includes('": прибавить до " + more') && src.includes('onClick={() => nudge(less)}') && !src.includes('stepWeight'), 'buttons use the row');
-  assert(/\{wtOpen === mark && !sd\.done && wtHow\.kind && \(\s*<WtStrip /.test(src) && src.includes('onFocus={() => { if (!sd.done) setWtOpen(mark); }}'), 'the strip opens at the touched set only and leaves with the tick');
+  assert(src.includes('": прибавить до " + more') && src.includes('onClick={e => nudge(e, less, false)}') && src.includes('onClick={e => nudge(e, more, true)}') && !src.includes('stepWeight'), 'buttons use the row');
+  assert(/<MvOpen open=\{wtOpen === mark && !sd\.done && !!wtHow\.kind\}>\s*<WtStrip /.test(src) && src.includes('onFocus={() => { if (!sd.done) setWtOpen(mark); }}'), 'the strip opens at the touched set only and leaves with the tick');
   assert(/minWidth: 52, height: 44/.test(wtUi) && wtUi.includes('width: 44, height: 44') && wtUi.includes('overflowX: "auto"'), '44pt chips in a scrolling row');
   assert(src.includes('dbRow: m[0]') && src.includes('if (inc.dbRow) out.dbRow = inc.dbRow;'), 'the rack is a setting and goes to the backup');
   assert(app.includes('function WtStrip(') && betaApp.includes('function WtStrip(') && betaApp.split('function fxPlates(').length === 2, 'one copy in each build');
@@ -7313,6 +7317,7 @@ test('Warm-up sets: from the empty bar, by weights that exist in the gym', () =>
   const w = (kg, name, o) => fx.prWarmLine(fx.prWarm(kg, name, Object.assign({ kind: 'bar', row: '2', total: false, bar: 20 }, o)));
   assert(w('100', 'Жим штанги лёжа') === '20 x 10, 50 x 6, 70 x 4, 85 x 2', 'barbell 100: ' + w('100', 'Жим штанги лёжа'));
   assert(w('40', 'Жим штанги лёжа') === '20 x 10, 27.5 x 4', 'barbell 40, always heavier than the previous one: ' + w('40', 'Жим штанги лёжа'));
+  assert(w('50', 'Жим штанги лёжа') === '20 x 10, 35 x 4', 'a step smaller than an eighth of the work weight is skipped: ' + w('50', 'Жим штанги лёжа'));
   assert(w('25', 'Жим штанги лёжа') === '' && w('', 'x') === '' && w(undefined, 'x') === '' && w('8', 'x', { kind: 'db' }) === '', 'a light weight needs no warm-up');
   [20, 15, 12.5, 10].forEach(bar => { for (let kg = 20; kg <= 250; kg += 2.5) fx.prWarm(kg, 'x', { kind: 'bar', bar: bar }).forEach((s, i, a) => assert(s.kg < kg && s.kg >= bar && (s.kg - bar) % 2.5 === 0 && (!i || s.kg > a[i - 1].kg), 'warm-up for ' + kg + ' on ' + bar + ' must grow in plates that exist: ' + JSON.stringify(a))); });
   assert(fx.prWarmLine(fx.prWarm(40, 'x', { kind: 'bar', bar: 20 }), 'кг') === '20 кг x 10, 27.5 x 4', 'the unit is said once');
@@ -7324,6 +7329,67 @@ test('Warm-up sets: from the empty bar, by weights that exist in the gym', () =>
   // в основной версии - строкой у текущего упражнения, пока оно не начато, и не при правке старой записи
   assert(src.includes('const warm = fxNow === baseEx.id && exProg.done === 0 && (prog.done === 0 || wtHow.kind === "bar") && !kpRes(data, sessionKey)') && src.includes('Разминочные подходы: <span'), 'one line on the current card only');
   info('100 kg: ' + w('100', 'Жим штанги лёжа'));
+});
+
+test('Exercise card: the bottom row follows the grid of the sets', () => {
+  const at = src.indexOf('aria-label="Число подходов"'), row = src.slice(at - 400, src.indexOf('>Техника</button>', at) + 20);
+  assert(at > 0 && row.includes('paddingLeft: 26'), 'starts under the weight fields (number 18 + gap 8)');
+  assert((row.match(/\.\.\.stepBtn, height: 44/g) || []).length === 2 && row.includes('aria-label="Убрать подход"') && row.includes('aria-label="Добавить подход"') && row.includes('plural(getExSets(baseEx.id), "подход", "подхода", "подходов")'), 'minus, count in words, plus');
+  assert((row.match(/\.\.\.cardBtn/g) || []).length === 2 && /const cardBtn = \{ flex: 1, minWidth: 0, height: 44,/.test(src), 'two equal buttons, 44pt');
+  info('- 5 подходов +, Заметка, Техника');
+});
+
+test('Motion: blocks open and close by height, only what was pressed moves, tabs remember the place', () => {
+  const mv = fs.readFileSync(path.join(ROOT, 'src', 'features', 'motion.jsx'), 'utf8').replace(/\r\n/g, '\n');
+  ['mvOpen', 'rowAdd', 'rowCut', 'numUp', 'numDown'].forEach(k => assert(headSrc.includes('@keyframes ' + k + '{'), '@keyframes ' + k));
+  assert(mv.includes('className="app-anim"') && mv.includes('still.current ? undefined'), 'can be switched off; open from the start - no motion');
+  assert((src.match(/<MvOpen/g) || []).length === 8 && (src.match(/<\/MvOpen>/g) || []).length === 8, 'hint, warm-up sets, note, note field, weights, technique, warm-up, journal');
+  assert(src.includes('<MvOpen rise open={noteEx === baseEx.id'), 'the field is full height at once: iOS scrolls the page to it');
+  // толчок числа перезапускается каждым нажатием и помечен app-anim
+  const calls = [], el = { offsetWidth: 1, classList: { remove: (...a) => calls.push('-' + a.join()), add: (...a) => calls.push('+' + a.join()) } };
+  const bump = new Function(mv.slice(mv.indexOf('function mvBump(')) + '; return mvBump;')();
+  bump(el, true); bump(el, false); bump(null, true);
+  assert(calls.join(' ') === '-app-anim,mv-up,mv-down +app-anim,mv-up -app-anim,mv-up,mv-down +app-anim,mv-down', 'restarted on every press: ' + calls.join(' '));
+  // вкладки: место запоминается, повторное нажатие - к началу
+  const from = src.indexOf('function goTab('), go = src.slice(from, src.indexOf('function getExProgress', from));
+  const run = (active, id, y, saved) => { const r = { y: { current: saved || {} }, back: { current: null }, tab: active, top: null };
+    new Function('activeTab', 'tabY', 'tabBack', 'setActiveTab', 'window', go + '; goTab(' + JSON.stringify(id) + ');')(active, r.y, r.back, t => { r.tab = t; }, { scrollY: y, scrollTo: o => { r.top = o.top; }, matchMedia: () => ({ matches: false }) }); return r; };
+  let r = run('workout', 'journal', 900);
+  assert(r.tab === 'journal' && r.back.current === 0 && r.y.current.workout === 900, 'a new tab starts at the top, the old place is kept');
+  r = run('journal', 'workout', 50, { workout: 900 });
+  assert(r.tab === 'workout' && r.back.current === 900, 'back to the same exercise');
+  r = run('workout', 'workout', 900);
+  assert(r.tab === 'workout' && r.top === 0 && r.back.current === null, 'the open tab goes to its top');
+  assert(/disabled=\{getExSets\(baseEx\.id\) >= 10\} aria-label="Добавить подход"/.test(src), 'plus stops at 10');
+  info('8 folding blocks, 5 new keyframes');
+});
+
+test('Big journal: drawn in parts, the weights are collected once, labels say what they show', () => {
+  assert(/const logN = Math\.max\(logMore, openAt \+ 1\);/.test(src) && src.includes('ПОКАЗАТЬ ЕЩЁ ({shown.length - logN})'), 'the entry opened from the calendar is always drawn');
+  assert(src.includes('key={entry.workout + "|" + (entry.ts || i)}'), 'a deleted entry does not hand its open state to the neighbour');
+  assert(/if \(memo\.list && memo\.h === data\.history && memo\.s === data\.sessions\) return memo\.list;/.test(src), 'one pass while the data is the same');
+  assert(src.includes('["СЕЙЧАС", last + ') && src.includes('["РЕКОРД", maxAll + ') && src.includes('|  сейчас {last}') && !src.includes('макс {last}'), 'the last weight is not called the maximum');
+  assert((src.match(/prog\.slice\(-EX_CHART\)/g) || []).length === 2, 'the chart: as many bars as labels fit');
+  assert((src.match(/ref=\{dayRow\}/g) || []).length === 2, 'the chosen workout is scrolled into view in both rows');
+  info('30 entries at a time');
+});
+
+test('Damaged or full storage: the old data is put aside, never overwritten with nothing', () => {
+  const from = src.indexOf('let loadLost = "";'), code = src.slice(from, src.indexOf('// ---- Тема оформления'));
+  const run = (store, full) => {
+    const ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { if (full) throw new Error('quota'); store[k] = v; } };
+    return new Function('localStorage', 'STORAGE_KEY', 'pruneOldKeys', code + '; const d = loadData(); return { d: d, lost: loadLost, ok: saveData(d) };')(ls, 'K', x => x);
+  };
+  let s = { K: '{"history":{"push":[1,2,3' }, r = run(s);
+  assert(r.lost === 'kept' && s.K_broken === '{"history":{"push":[1,2,3' && r.ok && JSON.stringify(r.d.history) === '{}', 'cut text is kept aside');
+  run(s); assert(s.K_broken === '{"history":{"push":[1,2,3', 'a second start does not touch the kept copy');
+  s = { K: 'null' }; r = run(s); assert(r.lost === 'kept' && s.K_broken === 'null' && r.d.schedule.length === 7, 'not an object');
+  s = { K: '{"history":' }; r = run(s, true); assert(r.lost === 'only' && r.ok === false && s.K === '{"history":', 'no room for the copy - nothing is written over');
+  s = { K: '{"history":{"push":[{"ts":1}]}}' }; r = run(s); assert(r.lost === '' && r.ok && !s.K_broken && r.d.history.push.length === 1 && r.d.dbMode === 'single', 'good data loads as before');
+  r = run({ K: '{"history":{}}' }, true); assert(r.lost === '' && r.ok === false, 'full storage is reported');
+  r = run({}); assert(r.lost === '' && r.ok && r.d.trash.length === 0, 'the first start');
+  assert(src.includes('setSaveBad(!saveData(data));') && src.includes('role="alert"'), 'the owner is told');
+  info('kept aside / not written / reported');
 });
 
 test('Rest bar (main version): names the next set or the next exercise', () => {
