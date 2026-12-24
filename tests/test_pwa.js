@@ -6747,6 +6747,27 @@ test('Estimated maximum: one formula for both versions, no number without reps, 
   info('90 x 6 = 108');
 });
 
+test('Summary: the estimated maximum grew - only when the comparison is honest', () => {
+  const g = new Function('APP_VARIANT', rxPure + '\n' + uxPure + '; return { uxE1Grown, uxSummary };')('prod');
+  const e = (date, sets, more) => Object.assign({ date, ts: Date.parse(date), workout: 'push', detail: [{ id: 'bench', name: (more || {}).ex || 'Жим штанги лёжа', reps: '6-8', sets: sets.map(s => Object.assign({ w: String(s[0]), done: true }, s[1] ? { r: s[1] } : {})) }] }, more || {});
+  const run = (now, before, rec) => g.uxE1Grown(rxFreeze(now), rxFreeze(before), rec || []);
+  const now = e('2026-10-07', [[70, 8], [70, 7]]);
+  assert(JSON.stringify(run(now, [e('2026-09-30', [[70, 6]]), e('2026-09-23', [[67.5, 6]])])) === '[{"id":"bench","name":"Жим штанги лёжа","e1":88.7,"prior":84,"gain":4.7,"from":"70 кг x 8"}]', 'the same weight, more reps: ' + JSON.stringify(run(now, [e('2026-09-30', [[70, 6]])])));
+  assert(!run(now, []).length && !run(now, [e('2026-09-30', [[70]])]).length, 'nothing to compare with');
+  assert(!run(now, [e('2026-09-30', [[70, 8]])]).length && !run(now, [e('2026-09-30', [[70, 6]]), e('2026-09-01', [[72.5, 8]])]).length, 'against the best estimate, not the last one');
+  assert(!run(e('2026-10-07', [[70, 1]]), [e('2026-09-30', [[69.8, 1]])]).length, 'under half a kilo is noise');
+  assert(!run(now, [e('2026-09-30', [[70, 6]])], [{ id: 'bench' }]).length, 'a weight record is not repeated');
+  assert(!run(now, [e('2026-10-01', [[70]]), e('2026-09-30', [[65, 6]])]).length, 'a workout with this weight and unknown reps in between - no claim');
+  assert(run(now, [e('2026-10-01', [[60]]), e('2026-09-30', [[70, 6], [70]]), e('2026-01-01', [[80]])]).length === 1, 'a lighter one, a partly recorded one and those before the reps were recorded do not matter');
+  assert(!run(now, [e('2026-09-30', [[70, 6]]), e('2026-01-01', [[90]])]).length, 'this much has already been lifted');
+  const db = { ex: 'Жим гантелей лёжа' };
+  assert(!run(e('2026-10-07', [[30, 8]], db), [e('2026-09-30', [[30, 6]], { ex: db.ex, dbMode: 'total' })]).length && run(e('2026-10-07', [[30, 8]], db), [e('2026-09-30', [[30, 6]], db)]).length === 1, 'one dumbbell against a pair');
+  const s = g.uxSummary(now, { push: [e('2026-09-30', [[70, 6]])] }, SCHED);
+  assert(s.grown.length === 1 && s.records.length === 0, 'the summary carries it');
+  assert(loadUx().uxSummary(now, { push: [e('2026-09-30', [[70, 6]])] }, SCHED).grown.length === 0, 'without the reps module there is simply no block');
+  info('70 x 8 after 70 x 6: 84 -> 88.7');
+});
+
 test('Lifted weight: weight x reps, only when every weighted set has reps; timed sets and one dumbbell', () => {
   const rx = loadRx();
   const d = (name, sets, reps) => ({ id: name, name: name, reps: reps, sets: sets.map(x => { const o = { w: String(x[0]), done: x[2] !== false }; if (x[1]) o.r = x[1]; return o; }) });

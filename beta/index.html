@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '315f50e94b5a';
+var APP_BUILD = '744a57bc45b0';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -4246,6 +4246,7 @@ function splAdd(day, afterId, newId, altIds) {
 
 const UX_DUR_MAX = 240;        // минут: дольше - тренировку забыли закончить, время не показываем
 const UX_RECORDS_SHOWN = 4;    // сколько рекордов перечислять в итоге
+const UX_E1_MIN = 0.5;         // кг: меньший рост оценки максимума - шум формулы
 
 // ---- Рекорды ----
 function uxFlat(history) {
@@ -4373,6 +4374,36 @@ function uxDur(min) {
   return Math.floor(m / 60) + " ч " + (r < 10 ? "0" : "") + r + " мин";
 }
 
+// У каких упражнений вырос расчётный максимум (rxBest, reps.jsx) против лучшей прежней оценки: прогресс при том же
+// весе, но с большим числом повторов. Рекорды веса (records) не повторяются. Молчим, когда сравнение было бы нечестным:
+// прежней оценки нет; раньше уже поднимали такой вес; с начала записи повторов была тренировка с этим же или большим
+// весом, но без повторов; гантели записаны в другом режиме (одна или пара).
+function uxE1Grown(entry, before, records) {
+  if (typeof rxBest !== "function") return [];
+  const out = [], doneOf = function (d) { return (d.sets || []).filter(function (s) { return s && s.done; }); };
+  (entry.detail || []).forEach(function (d) {
+    if (!d || records.some(function (r) { return r.id === d.id; })) return;
+    const now = rxBest(d.name, d.reps, doneOf(d));
+    if (!now) return;
+    let prior = 0, from = "";
+    const blind = [], same = before.filter(function (e) { return !/гантел/i.test(d.name) || (e.dbMode || "single") === (entry.dbMode || "single"); });
+    same.forEach(function (e) {
+      (e.detail || []).forEach(function (x) {
+        if (!x || x.id !== d.id) return;
+        const b = rxBest(x.name, x.reps, doneOf(x));
+        if (b) {
+          if (b.e1 > prior) prior = b.e1;
+          if (!from || e.date < from) from = e.date;
+        } else if (uxPriorBest([e], d.id) >= now.w) blind.push(e.date);
+      });
+    });
+    const gain = Math.round((now.e1 - prior) * 10) / 10;
+    if (!(prior > 0) || gain < UX_E1_MIN || uxPriorBest(same, d.id) >= now.e1 || blind.some(function (t) { return t >= from; })) return;
+    out.push({ id: d.id, name: d.name, e1: now.e1, prior: prior, gain: gain, from: now.w + " кг x " + now.r });
+  });
+  return out.sort(function (a, b) { return b.gain - a.gain; });
+}
+
 // Что показать после сохранения. entry - сохранённая запись, history - журнал ДО сохранения.
 // Сама запись (и её прежняя версия за ту же дату) не сравнивается с собой.
 function uxSummary(entry, history, schedule) {
@@ -4413,7 +4444,7 @@ function uxSummary(entry, history, schedule) {
   return {
     name: entry.name, workout: entry.workout, date: entry.date,
     dur: entry.dur || 0, volume: volume, sets: sets, setsTotal: entry.total || 0, exDone: exDone, exTotal: detail.length,
-    hasPrev: !!prev, delta: delta, records: records,
+    hasPrev: !!prev, delta: delta, records: records, grown: uxE1Grown(entry, before, records),
     weekCount: weekOthers + 1,
     planned: (schedule || []).filter(Boolean).length,
     // поднято с учётом повторов (rxTonnage, reps.jsx); null - повторы записаны не у всех подходов
@@ -4596,13 +4627,16 @@ function UxSummary(props) {
     ? { background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", color: "var(--tx-7fc79a)" }
     : { background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", color: "var(--tx-888)" };
   const shown = s.records.slice(0, UX_RECORDS_SHOWN);
+  const grown = s.grown.slice(0, Math.max(2, 5 - shown.length));
   const dots = Math.max(s.planned, s.weekCount);
   return (
     <div role="dialog" aria-modal="true" aria-label="Итог тренировки" className="app-anim ux-fade" onClick={props.onClose}
       style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 650, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div className="app-anim ux-up" onClick={e => e.stopPropagation()}
-        style={{ width: "100%", maxWidth: 520, maxHeight: "92vh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", padding: "0 20px calc(24px + env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)" }}>
-        <div style={{ height: 4, background: `linear-gradient(90deg, ${col}, ${col}55)`, margin: "0 -20px 22px", borderRadius: "22px 22px 0 0" }} />
+        style={{ width: "100%", maxWidth: 520, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", boxShadow: "var(--shadow-pop)" }}>
+        <div style={{ height: 4, flexShrink: 0, background: `linear-gradient(90deg, ${col}, ${col}55)` }} />
+        {/* прокручивается только содержимое: "Готово" видно всегда, сколько бы рекордов ни было */}
+        <div style={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: "22px 20px 0" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20 }}>
           <div className="app-anim ux-badge" style={{ width: 58, height: 58, borderRadius: 18, background: `${col}22`, border: `1px solid ${col}66`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, flexShrink: 0 }}>🏁</div>
           <div style={{ minWidth: 0 }}>
@@ -4644,8 +4678,25 @@ function UxSummary(props) {
           </div>
         )}
 
+        {grown.length > 0 && (
+          <div className="app-anim ux-pop" style={{ "--d": "0.58s", background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", borderRadius: 14, padding: "14px 14px 6px", marginBottom: 12 }}>
+            <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--tx-7fc79a)", marginBottom: 10 }}>Вырос расчётный максимум: {s.grown.length}</div>
+            {grown.map(r => (
+              <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--bd-1d3a28)" }}>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.35 }}>
+                  <div style={{ color: "var(--tx-ddd)", fontWeight: 600 }}>{r.name}</div>
+                  <div style={{ color: "var(--tx-999)", marginTop: 2 }}>{r.from}, раньше оценка {r.prior}</div>
+                </div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: "var(--tx-fff)", whiteSpace: "nowrap" }}>{r.e1}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx-7fc79a)", border: "1px solid var(--tx-7fc79a)", borderRadius: 20, padding: "1px 7px", whiteSpace: "nowrap" }}>+{r.gain}</div>
+              </div>
+            ))}
+            {s.grown.length > grown.length && <div style={{ fontSize: 11, color: "var(--tx-999)", padding: "6px 0 8px" }}>и ещё {s.grown.length - grown.length}</div>}
+          </div>
+        )}
+
         {/* у дополненной старой записи неделя не нынешняя: строка про "эту неделю" была бы неправдой */}
-        {uxWeek(s.date) === uxWeek(todayKey()) && <div style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "12px 14px", marginBottom: 18 }}>
+        {uxWeek(s.date) === uxWeek(todayKey()) && <div style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "12px 14px", marginBottom: 4 }}>
           <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
             {Array.from({ length: Math.min(dots, 7) }, (_, i) => (
               <span key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: i < s.weekCount ? col : "var(--bg-1e1e28)", boxShadow: i < s.weekCount ? `0 0 6px ${col}80` : "none" }} />
@@ -4655,11 +4706,14 @@ function UxSummary(props) {
             {s.weekCount}-я тренировка на этой неделе{s.planned > 0 ? ", по плану " + s.planned : ""}
           </div>
         </div>}
+        </div>
 
-        <button onClick={props.onClose}
-          style={{ width: "100%", minHeight: 52, borderRadius: 14, border: "none", background: col, color: "#000", fontSize: 12, fontWeight: 800, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>
-          {uxCap("Готово")}
-        </button>
+        <div style={{ flexShrink: 0, padding: "14px 20px calc(24px + env(safe-area-inset-bottom))" }}>
+          <button onClick={props.onClose}
+            style={{ width: "100%", minHeight: 52, borderRadius: 14, border: "none", background: col, color: "#000", fontSize: 12, fontWeight: 800, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>
+            {uxCap("Готово")}
+          </button>
+        </div>
       </div>
     </div>
   );
