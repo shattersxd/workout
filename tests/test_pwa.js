@@ -8284,7 +8284,7 @@ const RUN_API = ['data', 'liveEdit', 'activeDay', 'activeTab', 'timer', 'toast',
   'openDay', 'toggleDone', 'updateSet', 'setExSets', 'stepSets', 'getExSets', 'getSetData', 'getExercise', 'getSessionExercises', 'getDayProgress', 'finishWorkout', 'resumeSession', 'cancelResume', 'deleteHistoryEntry', 'restoreHistoryEntry', 'purgeTrash',
   'startTimer', 'stopTimer', 'addTime', 'parseRestSeconds', 'toggleSkip', 'isSkipped', 'swapExercise', 'addExerciseToSession', 'removeAddedExercise', 'weightUnit', 'getSuggestedWeight', 'getLastWeight', 'getPastExSets', 'getProgressionHint', 'applyProgression', 'getEase', 'getStall', 'getAim', 'getExHistory',
   'collectExerciseData', 'getExerciseProgression', 'getTrackedExercises', 'getWeeklyStats', 'getOverallProgress', 'groupTrackedByWorkout', 'exNameById', 'getAllHistoryDetailed', 'getScheduledDayKeys', 'allDayKeys', 'getPlanName', 'getPlanColor', 'getWorkout', 'startBuilder', 'forkPreset', 'saveBuilder', 'toggleBuilderExercise', 'updateBuilderExSets', 'moveBuilderEx', 'saveCustomWorkout', 'deleteCustomWorkout',
-  'exportBackup', 'importBackup', 'holdFold', 'goTab', 'dismissAch', 'getExProgress', 'getAllExercises', 'requestNotifPermission', 'builderBack', 'builderLeave', 'setWarmPick', 'warmPick'];
+  'exportBackup', 'importBackup', 'holdFold', 'goTab', 'dismissAch', 'getExProgress', 'getAllExercises', 'getWarmup', 'ownWarmup', 'wmZone', 'wmBuild', 'wmItem', 'wmKey', 'wmCount', 'WM_ZONES', 'WARMUP', 'requestNotifPermission', 'builderBack', 'builderLeave', 'setWarmPick', 'warmPick'];
 
 // o: { at - местное время, store - хранилище, beta, hidden }. act(a => a.finishWorkout()) - действие и перерисовка,
 // go(минуты) - пройдёт время (сработают таймеры), hide()/show() - свернули и вернулись, reopen() - запустили заново
@@ -9471,10 +9471,53 @@ test('Design check: week bars without the running workout, all-time tonnes, the 
 test('Design check: windows over a workout leave the rest bar in sight in the main version', () => {
   const at = lvUi.indexOf('function LvSheet('), sheet = lvUi.slice(at, lvUi.indexOf('function LvAction('));
   assert(sheet.includes('room = beta ? 0 : props.room || 0') && sheet.includes('${20 + room}px') && sheet.includes('${12 + room}px'), 'the list and the pinned button end above the bar');
-  assert(lvUi.split('room={room}').length === 4 && lvUi.split('room={props.room}').length === 4 && src.includes('room={timer ? 84 + rxLift : 0}'), 'all four windows know about the bar');
+  assert(lvUi.split('room={room}').length === 4 && lvUi.split('room={props.room}').length === 4 && src.includes('room={timer ? 66 + rxLift : 0}'), 'all four windows know about the bar');
   assert(/zIndex: 500/.test(src), 'the bar is above 240');
   const wt = /\.wt::placeholder\{color:var\(--ph\)/.exec(html), ph = html.indexOf('input::placeholder,textarea::placeholder');
   assert(wt && ph > 0 && ph < wt.index, 'search hints have a readable colour, weight hints keep their own');
+});
+
+test('Own warmup: every exercise of the pool has a zone, every reference leads to a real item', () => {
+  const a = runApp({ at: '2026-12-21T18:00:00' }).a, z = n => a.wmZone(n, null);
+  const lost = a.getAllExercises().filter(e => !a.wmZone(e.name, null)).map(e => e.name);
+  assert(lost.length === 0, 'no zone: ' + lost.join(', '));
+  assert([z('Подъёмы на носки в жиме ногами'), z('Жим ногами'), z('Жим штанги лёжа'), z('Становая тяга'), z('Тяга верхнего блока'), z('Сгибания ног сидя'), z('Сгибания со штангой (EZ)'), z('Подъёмы ног в висе'), z('Тяга к лицу (Face Pull)')].join()
+    === 'calf,squat,press,hinge,pull,hinge,arm,core,shoulder', 'look-alikes are told apart');
+  assert(a.wmZone('Мой секрет', 'Грудь') === 'press' && a.wmZone('Мой секрет', null) === null, 'an unknown name goes by its group');
+  Object.keys(a.WM_ZONES).forEach(k => { const w = a.WM_ZONES[k]; w.mob.concat(w.act).forEach(r => assert(a.wmItem(r), k + ': ' + r.join(' / '))); w.avoid.forEach(r => assert(a.WARMUP[r[0]].avoid[r[1]], k + ': ' + r.join(' / '))); });
+});
+
+test('Own warmup: follows the exercises, short, without repeats', () => {
+  const a = runApp({ at: '2026-12-21T18:00:00' }).a, pool = a.getAllExercises(), of = names => a.ownWarmup('МОЯ', names.map(n => pool.find(e => e.name === n)));
+  const names = w => w.blocks.reduce((l, b) => l.concat(b.items.map(i => i.name)), []), has = (w, re) => names(w).some(n => re.test(n));
+  const legs = of(['Приседания со штангой', 'Румынская тяга (RDL)']), top = of(['Жим штанги лёжа', 'Тяга верхнего блока', 'Махи гантелями в стороны']), arms = of(['Сгибания со штангой (EZ)']), one = of(['Планка']);
+  assert(has(legs, /Наклон колена/) && has(legs, /Кошка/) && !has(legs, /руками|Отжимания/), names(legs).join());
+  assert(has(top, /Вращение руками/) && has(top, /Отжимания/) && !has(top, /колена|мостик/) && top.why.includes('грудь и плечи, спина и лопатки.'), top.why + names(top).join());
+  assert(has(legs, /^Приседания со штангой: разминочные подходы$/) && has(arms, /лёгкий подход/) && has(arms, /локтях/) && !has(one, /подход/), 'warm-up sets only where there is a weight');
+  const all = of(['Приседания со штангой', 'Жим штанги лёжа', 'Тяга штанги в наклоне', 'Становая тяга', 'Махи гантелями в стороны', 'Планка', 'Подъёмы на носки стоя', 'Молотковые сгибания']);
+  [legs, top, arms, one, all].forEach(w => {
+    const n = names(w); assert(new Set(n).size === n.length && n.length <= 12 && n.length === a.wmCount(w), n.length + ': ' + n.join());
+    assert(/^\d+-\d+ мин$/.test(w.duration) && w.avoid.length > 0 && w.avoid.length <= 3, w.duration);
+    w.blocks.forEach((b, i) => { assert(b.title.indexOf((i + 1) + '. ') === 0 && b.items.length, b.title); b.items.forEach(x => assert(x.sets && x.tip && x.steps.length, x.name)); });
+  });
+  assert(!all.why.includes('голеностоп') && !all.why.includes('локти'), 'a zone without an item is not promised: ' + all.why);
+  assert(a.ownWarmup('X', []) === null, 'no exercises - no warmup');
+});
+
+test('Own warmup in the app: built, known weights, today\'s changes, marks by name', () => {
+  const S = runSeed(), id = S.ex[0].id, mine = { label: 'СВОЙ', name: 'МОЙ ВЕРХ', sub: '', color: '#4488ff', isCustom: true, exercises: JSON.parse(JSON.stringify(S.ex.slice(0, 3))) };
+  S.data.customWorkouts = { custom_1: mine, custom_2: Object.assign({}, mine, { name: 'ПУСТАЯ', exercises: [] }) };
+  const r = runApp({ at: '2026-12-22T18:00:00', store: runStore(S.data) });
+  r.act(a => a.openDay('custom_1')); r.act(a => a.goTab('warmup'));
+  const w = r.a.getWarmup('custom_1'), ramp = w.blocks[w.blocks.length - 1].items[0];
+  assert(r.screen().includes('МОЙ ВЕРХ') && !r.screen().includes('Разминки нет') && !r.screen().includes('ПУСТАЯ'), 'the tab shows it, an empty workout has no button');
+  assert(/^20 кг x 10, /.test(ramp.sets), 'the weights of the card: ' + ramp.sets);
+  assert(r.a.getWarmup('push') === r.a.WARMUP.push && r.a.getWarmup('custom_2') === null && r.a.getWarmup('нет') === null, 'presets keep their own');
+  assert(r.a.wmKey('push', r.a.WARMUP.push, 1, 0) === 'push_1_0' && r.a.wmKey('custom_1', w, 0, 0) === 'custom_1_' + w.blocks[0].items[0].name, 'keys');
+  r.act(a => a.toggleSkip(id)); const t = r.a.getWarmup('custom_1');
+  assert(JSON.stringify(t.blocks).indexOf(S.ex[0].name + ':') < 0 && r.a.getWarmup('custom_1').label === 'МОЙ ВЕРХ', 'a skipped exercise is not warmed up for');
+  assert(r.store.ppl_tracker_v4.indexOf('Мобильность') < 0, 'nothing is stored');
+  r.act(a => a.startBuilder('custom_1')); assert(/РАЗМИНКА.*Соберётся сама: \d+ пункт/.test(r.screen()), 'the builder tells about it');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

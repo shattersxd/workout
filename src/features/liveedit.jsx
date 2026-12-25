@@ -705,7 +705,7 @@ function LvPicker(props) {
       <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("ЗАМЕНА")}</div>
-          <div style={{ fontSize: 15, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3 }}>{s.ex.name}</div>
+          <div style={{ fontSize: APP_VARIANT === "beta" ? 15 : 17, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3 }}>{s.ex.name}</div>
           {s.done > 0 && <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5, marginTop: 4 }}>Сделанные подходы останутся, новое упражнение встанет следом</div>}
         </div>
         <button onClick={props.onClose} aria-label="Закрыть"
@@ -908,7 +908,7 @@ function LvLayer(props) {
   const s = st && st.id ? lvSlot(data, key, base, st.id) : null;
   const shownIds = lvIds(data, key, base).filter(id => !lvIsSkipped(data, key, id));
 
-  const room = props.timerOn ? 84 + (props.lift || 0) : 0;
+  const room = props.timerOn ? 66 + (props.lift || 0) : 0;
   let sheet = null;
   if (st && st.sheet === "menu" && s) {
     sheet = (

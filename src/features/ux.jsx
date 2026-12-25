@@ -604,10 +604,10 @@ function UxCalendar(props) {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(" + tiles.length + ", 1fr)", gap: 8, marginBottom: 14 }}>
         {tiles.map(t => (
-          <div key={t[0]} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "12px 10px", textAlign: "center" }}>
+          <div key={t[0]} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: APP_VARIANT === "beta" ? 12 : 10, padding: "12px 6px", textAlign: "center" }}>
             {APP_VARIANT === "beta" && <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-888)", marginBottom: 6 }}>{t[0]}</div>}
-            <div style={{ fontSize: 20, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{t[1]}{APP_VARIANT !== "beta" && t[2] && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--tx-888)", marginLeft: 4 }}>{t[2]}</span>}</div>
-            {APP_VARIANT !== "beta" && <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-888)", marginTop: 6 }}>{t[0].toLowerCase()}</div>}
+            <div style={APP_VARIANT === "beta" ? { fontSize: 20, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 } : { fontSize: 20, fontWeight: 700, color: "var(--tx-ddd)", marginBottom: 2 }}>{t[1]}{APP_VARIANT !== "beta" && t[2] && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--tx-888)", marginLeft: 4 }}>{t[2]}</span>}</div>
+            {APP_VARIANT !== "beta" && <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-888)" }}>{t[0].toLowerCase()}</div>}
             {APP_VARIANT === "beta" && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-a89060)", marginTop: 4, height: 13 }}>{t[2]}</div>}
           </div>
         ))}

@@ -2410,6 +2410,20 @@ export default function App() {
     return null;
   }
 
+  // Разминка своей тренировки: собирается из упражнений (src/features/warmup.jsx). Веса подходов - те же, что в карточке
+  function ownWarmup(name, list) {
+    const groups = muGroupMap(getAllExercises());
+    return wmBuild(name, list.map(e => ({ ...e, group: muGroupOf(groups, e) })),
+      ex => ruText(prWarmLine(prWarm(getSuggestedWeight(ex.id, 0), ex.name, wtOf(data, ex.id, ex.name)), weightUnit(ex.name))));
+  }
+  function getWarmup(day) {
+    if (WARMUP[day]) return WARMUP[day];
+    const own = getWorkout(day);
+    if (!own) return null;
+    // у открытой тренировки - то, что стоит сегодня: с заменами, добавленным и без пропущенного
+    return ownWarmup(own.name, day === activeDay ? getSessionExercises().filter(e => !isSkipped(e.id)).map(e => getExercise(e.id)) : own.exercises || []);
+  }
+
   const quiet = { flex: 1, minHeight: 48, padding: "0 8px", background: "none", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, color: "var(--tx-ccc)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
   function builderSnap(name, color, list) { return JSON.stringify([name, color, list.map(e => [e.id, e.sets, e.reps, e.rest])]); }
   function builderBack() {
@@ -3794,8 +3808,8 @@ export default function App() {
 
             {!editMode && (
               <button onClick={() => { setAddExModal(true); setAddExSearch(""); }}
-                style={{ width: "100%", padding: 15, marginTop: 4, marginBottom: 16, background: "none", border: "1px dashed var(--bd-2a2a2a)", borderRadius: 12, color: "var(--tx-999)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>
-                + ДОБАВИТЬ УПРАЖНЕНИЕ
+                style={{ width: "100%", padding: 15, marginTop: 4, marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, background: "none", border: "1px dashed var(--bd-2a2a2a)", borderRadius: 12, color: "var(--tx-999)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>
+                <LineIcon name="plus" size={16} />ДОБАВИТЬ УПРАЖНЕНИЕ
               </button>
             )}
 
@@ -3824,11 +3838,12 @@ export default function App() {
           // Здесь можно посмотреть разминку другого дня: тренировка и отдых на соседней вкладке остаются как были
           const warmDay = warmPick && warmPick.from === activeDay ? warmPick.day : activeDay;
           const w = getWorkout(warmDay) || PROGRAM.push, pickWarm = day => { setWarmPick({ from: activeDay, day: day }); setExpandedEx(null); };
-          const wu = WARMUP[warmDay] || null;
+          const wu = getWarmup(warmDay);
+          const warmDays = Object.keys(WARMUP).filter(k => PROGRAM[k]).concat(Object.keys(data.customWorkouts || {}).filter(k => ((data.customWorkouts[k] || {}).exercises || []).length));
           if (!wu) return (
             <div style={{ paddingTop: 40, textAlign: "center" }}>
               <div style={{ fontSize: 17, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 6 }}>Разминки нет</div>
-              <div style={{ maxWidth: 290, margin: "0 auto", fontSize: 13, color: "var(--tx-999)", lineHeight: 1.6 }}>Для своей тренировки она не задана. Можно открыть разминку другого дня:</div>
+              <div style={{ maxWidth: 290, margin: "0 auto", fontSize: 13, color: "var(--tx-999)", lineHeight: 1.6 }}>Она собирается из упражнений, а в этой тренировке их нет. Можно открыть разминку другого дня:</div>
               <div style={{ display: "flex", gap: 8, marginTop: 20, justifyContent: "center", flexWrap: "wrap" }}>
                 {Object.keys(WARMUP).map(day => {
                   const dp = PROGRAM[day];
@@ -3846,8 +3861,8 @@ export default function App() {
           // Отметки разминки живут до конца дня: {key: день + тренировка, items: {ключ пункта: true}}
           const warmKey = todayKey() + "_" + warmDay;
           const warmItems = data.warm && data.warm.key === warmKey ? data.warm.items || {} : {};
-          const warmAll = wu.blocks.reduce((n, b) => n + b.items.length, 0);
-          const warmN = Object.keys(warmItems).filter(k => warmItems[k]).length;
+          const warmAll = wmCount(wu);
+          const warmN = wu.blocks.reduce((n, b, bi) => n + b.items.filter((_, ii) => warmItems[wmKey(warmDay, wu, bi, ii)]).length, 0);
           const warmMark = k => { setJustSet(warmItems[k] ? null : k); setData(prev => {
             const cur = prev.warm && prev.warm.key === warmKey ? prev.warm.items || {} : {};
             return { ...prev, warm: { key: warmKey, items: { ...cur, [k]: !cur[k] } } };
@@ -3856,12 +3871,11 @@ export default function App() {
             <div style={{ paddingTop: 16 }}>
               <div ref={dayRow} style={{ position: "relative", overflowX: "auto", margin: "0 -20px 14px", paddingBottom: 4 }}>
                 <div style={{ display: "flex", gap: 8, padding: "0 20px", minWidth: "max-content" }}>
-                  {Object.keys(WARMUP).map(day => {
-                    const dayProg = PROGRAM[day];
-                    if (!dayProg) return null;
+                  {warmDays.map(day => {
+                    const dayProg = getWorkout(day);
                     return (
                       <button key={day} aria-pressed={warmDay === day} onClick={() => pickWarm(day)}
-                        style={{ minWidth: 72, minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${warmDay === day ? dayProg.color : "var(--bd-1a1a22)"}`, background: warmDay === day ? `${dayProg.color}18` : "var(--bg-0c0c0f)", color: warmDay === day ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 11, letterSpacing: 1, fontWeight: warmDay === day ? 700 : 400, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
+                        style={{ minWidth: 72, minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${warmDay === day ? dayProg.color : "var(--bd-1a1a22)"}`, background: warmDay === day ? `${dayProg.color}18` : "var(--bg-0c0c0f)", color: warmDay === day ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 11, letterSpacing: 1, fontWeight: warmDay === day ? 700 : 400, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" }}>
                         {dayProg.name}
                       </button>
                     );
@@ -3873,8 +3887,8 @@ export default function App() {
               <div style={{ background: `${w.color}12`, border: `1px solid ${w.color}30`, borderRadius: 12, padding: "16px 16px", marginBottom: 16 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
                   <div style={{ width: 8, height: 8, borderRadius: "50%", background: w.color }} />
-                  <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)" }}>{wu.label}</div>
-                  <div style={{ marginLeft: "auto", fontSize: 12, color: "var(--tx-ccc)", background: `${w.color}20`, padding: "3px 8px", borderRadius: 20 }}>{wu.duration}</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)", minWidth: 0, overflowWrap: "anywhere" }}>{wu.label}</div>
+                  <div style={{ marginLeft: "auto", fontSize: 12, color: "var(--tx-ccc)", background: `${w.color}20`, padding: "3px 8px", borderRadius: 20, flexShrink: 0, whiteSpace: "nowrap" }}>{wu.duration}</div>
                 </div>
                 <div style={{ fontSize: 12, color: "var(--tx-888)", lineHeight: 1.6 }}>{wu.why}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
@@ -3893,7 +3907,7 @@ export default function App() {
                     <div style={{ fontSize: 11, color: "var(--tx-888)", marginLeft: "auto" }}>{block.time}</div>
                   </div>
                   {block.items.map((item, ii) => {
-                    const itemKey = warmDay + "_" + bi + "_" + ii;
+                    const itemKey = wmKey(warmDay, wu, bi, ii);
                     const isOpen = expandedEx === itemKey;
                     const on = !!warmItems[itemKey];
                     const fresh = on && justSet === itemKey;
@@ -4671,6 +4685,8 @@ export default function App() {
                   </div>
                 )}
 
+                {builderExercises.length > 0 && <WmPreview wu={ownWarmup("", builderExercises)} />}
+
                 {/* Search + exercise pool */}
                 <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8 }}>ДОБАВИТЬ УПРАЖНЕНИЯ</div>
                 <input value={builderSearch} onChange={e => setBuilderSearch(e.target.value)}
@@ -4816,8 +4832,8 @@ export default function App() {
               <div style={{ marginTop: 24 }}>
                 <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>СОЗДАТЬ СВОЮ</div>
                 <button onClick={() => startBuilder(null)}
-                  style={{ width: "100%", padding: 16, background: "none", border: "1px dashed var(--bd-2a2a2a)", borderRadius: 10, color: "var(--tx-888)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>
-                  + НОВАЯ ТРЕНИРОВКА
+                  style={{ width: "100%", padding: 16, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, background: "none", border: "1px dashed var(--bd-2a2a2a)", borderRadius: 10, color: "var(--tx-888)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>
+                  <LineIcon name="plus" size={16} />НОВАЯ ТРЕНИРОВКА
                 </button>
               </div>
             </div>
@@ -4850,7 +4866,7 @@ export default function App() {
         const groups = {};
         filtered.forEach(e => { const g = e._group || "Другое"; if (!groups[g]) groups[g] = []; groups[g].push(e); });
         return (
-          <Sheet tall label="Добавить упражнение" room={timer ? 84 + rxLift : 0} onClose={() => setAddExModal(false)}>
+          <Sheet tall label="Добавить упражнение" room={timer ? 66 + rxLift : 0} onClose={() => setAddExModal(false)}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
               <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3 }}>Добавить упражнение</div>
               <button onClick={() => setAddExModal(false)} aria-label="Закрыть"
