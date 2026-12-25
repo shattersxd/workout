@@ -1,11 +1,11 @@
 // ==== ФАКТИЧЕСКИЕ ПОВТОРЫ (обе версии) ====
 // Раньше в подходе хранился только вес, повторы были диапазоном из программы ("8-10"). Теперь к подходу можно
 // записать, сколько повторов сделано на самом деле:
-//   - после отметки подхода в карточке отдыха появляется ряд чисел: одно нажатие во время отдыха - и повторы
-//     записаны (лишнего шага в самой тренировке нет: отдыхать всё равно надо);
-//   - в строке подхода стоит кнопка: показывает записанное число, по нажатию - окно с числами. В бете она есть всегда,
-//     в основной - у отмеченного подхода, на месте кнопок "-" и "+";
-//   - ничего не выдумывается: если число не выбрано, повторы остаются неизвестными, как раньше;
+//   - после отметки подхода карточка отдыха спрашивает, сколько было: в основной версии число вписывают в поле, в бете -
+//     нажимают в ряду (лишнего шага в самой тренировке нет: отдыхать всё равно надо);
+//   - в строке подхода то же число можно исправить: в основной - поле у отмеченного подхода, на месте кнопок "-" и "+",
+//     в бете - кнопка и окно с числами;
+//   - ничего не выдумывается: если число не записано, повторы остаются неизвестными, как раньше;
 //   - запись уходит в журнал (95x8), на свёрнутую выполненную карточку и в подсказку перед следующей тренировкой:
 //     "прошлый раз 8, 8, 7 - сначала 10 во всех подходах, потом прибавка веса" (двойная прогрессия).
 // У упражнений на время ("30 сек") повторов нет, там всё по-прежнему.
@@ -13,7 +13,8 @@
 // Тексты без "ты" и "вы". Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже).
 
 const RX_MAX = 200;        // больше в подходе не бывает: защита от опечатки
-const RX_ASK_H = 84;       // на столько вырастает карточка отдыха, когда в ней ряд чисел
+const RX_ASK_H = 84;       // на столько вырастает карточка отдыха беты, когда в ней ряд чисел
+const RP_ASK_H = 61;       // то же в основной версии: там одна строка с полем
 
 // Диапазон из программы: "8-10" -> { lo: 8, hi: 10 }, "12" -> { lo: 12, hi: 12 }, "10-12 на сторону" -> 10..12.
 // Упражнение на время или без чисел - null (повторы не записываются).
@@ -184,7 +185,7 @@ function rxFixNext(data, fix, reps, now) {
   const b = rxBlanksAfter(rxEntryAt(data, fix), fix)[0];
   return b ? { workout: fix.workout, ts: fix.ts, di: b.di, si: b.si, at: now } : null;
 }
-const RX_FIX_GAP = 300;    // мс: окно только что перешло к другому подходу, второе касание - случайное
+const RX_FIX_GAP = 300;    // мс, для кнопок с числами (бета): окно только что перешло к другому подходу, второе касание - случайное
 
 // ---- Поднятый вес: вес x повторы ----
 // Считается, только когда повторы известны у ВСЕХ подходов с весом: иначе число было бы меньше настоящего, а выглядело
@@ -194,7 +195,7 @@ const RX_FIX_GAP = 300;    // мс: окно только что перешло 
 // "кг/шт" - вес одной гантели, работают две. Одна гантель на обе руки (гоблет, пуловер) не удваивается
 function rxHands(name, mode) {
   const s = String(name || "");
-  return /гантел/i.test(s) && !/с гантел(ей|ью)/i.test(s) && (mode || "single") === "single" ? 2 : 1;
+  return wtDumbbell(s) && !/с гантел(ей|ью)/i.test(s) && (mode || "single") === "single" ? 2 : 1;
 }
 // Подходы одного упражнения [{ w, r }], только сделанные: { kg, n - с повторами, of - всего с весом }
 function rxExTons(name, planStr, sets, mode) {
@@ -270,7 +271,7 @@ function rxOwnWeight(name) {
 // Вес можно не вписывать: отягощения обычно нет вовсе (скручивания, отжимания, резинка). "С весом" - значит с весом
 function rxNoWeight(name) {
   const s = String(name || "");
-  if (/с весом|гантел|штанг|гриф|тренаж|блок/i.test(s)) return false;
+  if (/с весом|штанг|гриф|тренаж|блок/i.test(s) || wtDumbbell(s)) return false;
   return rxOwnWeight(s) || /скручивани|м[её]ртвый жук|подъ[её]мы y-t|ангелы|мостик|резинк|сведение лопаток|планка/i.test(s);
 }
 // Лучший подход тренировки по оценке: { e1, w, r }; sets - только сделанные [{ w, r }]. null - оценить не по чему
@@ -294,7 +295,7 @@ function rxE1Line(prog) {
 // с весом, но без оценки: [{ t, w }] }. Гантели в другом режиме (одна или пара) не сравниваются
 const RX_E1_MIN = 0.5;     // кг: меньший рост оценки - шум формулы
 function rxE1Past(entries, exId, name, mode) {
-  const out = { prior: 0, from: "", top: 0, blind: [] }, pair = /гантел/i.test(String(name || ""));
+  const out = { prior: 0, from: "", top: 0, blind: [] }, pair = wtDumbbell(name);
   entries.forEach(function (e) {
     if (pair && (e.dbMode || "single") !== (mode || "single")) return;
     (e.detail || []).forEach(function (x) {
@@ -384,7 +385,7 @@ function rxRuns(entries, exId, mode) {
   const byDate = {};
   (entries || []).forEach(function (e) {
     (e && e.detail || []).forEach(function (x) {
-      if (!x || x.id !== exId || (/гантел/i.test(x.name || "") && (e.dbMode || "single") !== (mode || "single"))) return;
+      if (!x || x.id !== exId || (wtDumbbell(x.name) && (e.dbMode || "single") !== (mode || "single"))) return;
       const sets = (x.sets || []).filter(function (s) { return s && s.done; }).map(function (s) { return { w: parseFloat(String(s.w).replace(",", ".")) || 0, r: s.r }; }).filter(function (s) { return s.w > 0; });
       if (!sets.length) return;
       byDate[e.date] = { t: Date.UTC(+e.date.slice(0, 4), +e.date.slice(5, 7) - 1, +e.date.slice(8, 10)) / 86400000, w: Math.max.apply(null, sets.map(function (s) { return s.w; })),
@@ -434,30 +435,47 @@ function rxHit(goal, reps) {
   return reps >= Number(goal) ? { text: ", цель " + goal + " взята", ok: true } : { text: ", цель " + goal, ok: false };
 }
 
+// Поле повторов: число вписывают с клавиатуры. Записывается сразу, по мере набора: телефон могут убрать в карман, не
+// закрыв клавиатуру. Лишнее (ноль первым, больше RX_MAX, буквы) просто не набирается, пустое поле убирает запись
+function rxTyped(text) {
+  const s = String(text || "").replace(/\D/g, "");
+  if (!s) return { text: "", reps: null };
+  const n = parseInt(s, 10);
+  return rxValid(n) ? { text: String(n), reps: n } : null;
+}
+
 // ---- Интерфейс ----
 // Основная версия; в бете вид свой - RxAsk и RxSheet в src/beta/reps.jsx.
-// Ряд чисел в панели отдыха: сколько повторов было в только что отмеченном подходе
-function RpAsk(props) {
-  const plan = rxPlan(props.plan);
-  if (!plan) return null;
-  const chips = rxChips(plan), known = rxValid(props.reps), hit = rxHit(props.goal, props.reps);
-  const cell = { flex: 1, minWidth: 0, height: 44, padding: 0, borderRadius: 10, border: "1px solid transparent", fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", transition: "background 0.15s" };
+function RpField(props) {
+  const [typed, setTyped] = useState(null);   // пока пишут - то, что набрано; иначе - записанное
   return (
-    <div style={{ paddingBottom: 8, marginBottom: 8, borderBottom: "1px solid var(--bd-2a2a35)" }}>
-      <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, display: "flex", overflow: "hidden", whiteSpace: "nowrap" }}>
-        {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name.split(" (")[0]}</span>}
-        <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}{hit && (hit.ok
+    <input className="rp" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" enterKeyHint="done" aria-label={props.label} placeholder={props.hint || "повт."}
+      value={typed !== null ? typed : rxValid(props.reps) ? String(props.reps) : ""}
+      onFocus={e => { setTyped(e.target.value); e.target.select(); }}
+      onChange={e => { const v = rxTyped(e.target.value); if (v) { setTyped(v.text); props.onSet(v.reps); } }}
+      onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+      onBlur={() => { setTyped(null); if (props.onDone) props.onDone(); }}
+      style={Object.assign({ minWidth: 0, padding: 0, outline: "none", color: "var(--tx-fff)", fontSize: 18, fontWeight: 700, fontFamily: "inherit" }, props.style)} />
+  );
+}
+
+// Вопрос в панели отдыха: сколько повторов было в только что отмеченном подходе. Слева слова, справа поле
+function RpAsk(props) {
+  if (!rxPlan(props.plan)) return null;
+  const known = rxValid(props.reps), hit = rxHit(props.goal, props.reps);
+  return (
+    <label style={{ display: "flex", alignItems: "center", gap: 12, paddingBottom: 8, marginBottom: 8, borderBottom: "1px solid var(--bd-2a2a35)" }}>
+      <span style={{ flex: 1, minWidth: 0, paddingLeft: 4, lineHeight: "20px", whiteSpace: "nowrap" }}>
+        <span style={{ display: "flex", fontSize: 13, color: "var(--tx-999)" }}>
+          {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name.split(" (")[0]}</span>}
+          <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1)}</span>
+        </span>
+        <span style={{ display: "block", fontSize: 14, color: "var(--tx-ccc)" }}>{known ? "Записано " + props.reps : "Сколько повторов?"}{hit && (hit.ok
           ? <span key="ok" className="app-anim" style={{ animation: "menuFade 0.25s ease-out", color: "var(--tx-00d4aa)", fontWeight: 600 }}>{hit.text}</span> : hit.text)}</span>
-      </div>
-      <div role="group" aria-label="Повторы" style={{ display: "flex", gap: 3 }}>
-        {chips.map(n => {
-          const sel = props.reps === n, inPlan = n >= plan.lo && n <= plan.hi;
-          return <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel} aria-label={"Повторов " + n}
-            style={Object.assign({}, cell, sel ? { background: props.color, color: "#000" } : inPlan ? { background: "var(--bg-1a1a22)", color: "var(--tx-fff)" } : { background: "none", color: "var(--tx-999)" })}>{n}</button>;
-        })}
-        <button onClick={props.onMore} aria-label="Другое число повторов" style={Object.assign({}, cell, { background: "none", color: "var(--tx-999)" })}>...</button>
-      </div>
-    </div>
+      </span>
+      <RpField reps={props.reps} onSet={props.onPick} label={"Повторы, подход " + (props.setIdx + 1)}
+        style={{ width: 84, height: 44, flexShrink: 0, boxSizing: "border-box", textAlign: "center", borderRadius: 10, border: "1px solid " + (known ? props.color : "var(--bd-333)"), background: "var(--bg-1a1a22)" }} />
+    </label>
   );
 }
 
@@ -475,27 +493,32 @@ function RpGoal(props) {
   );
 }
 
-// Окно выбора: все числа, диапазон программы светлее. Стоит выше панели отдыха
+// Окно для подхода из журнала: вписать, исправить или убрать повторы. Стоит вверху экрана: низ занимает клавиатура.
+// Вписали пустой подход - окно само переходит к следующему пустому, поле остаётся открытым для набора
 function RpSheet(props) {
-  const p = props.pick, plan = rxPlan(p.plan), nums = [];
-  for (let i = 1; i <= rxGridMax(plan); i++) nums.push(i);
-  const wide = { width: "100%", minHeight: 48, marginTop: 10, borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 13, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
+  const p = props.pick, id = p.name + "|" + p.setIdx + "|" + (p.at || 0), box = useRef(null);
+  const [typed, setTyped] = useState("");
+  useEffect(() => { setTyped(rxValid(props.reps) ? String(props.reps) : ""); if (box.current) { box.current.focus(); box.current.select(); } }, [id]);
+  const val = rxTyped(typed), ready = !!val && val.reps !== null;
+  const wide = { flex: 1, minHeight: 48, borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
   return (
-    <div className="app-anim" onClick={props.onClose} style={{ animation: "menuFade 0.18s ease-out", position: "fixed", inset: 0, background: "var(--scrim)", zIndex: 640, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div className="app-anim" role="dialog" aria-modal="true" aria-label={"Повторы, подход " + (p.setIdx + 1)} onClick={e => e.stopPropagation()}
-        style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", borderRadius: "16px 16px 0 0", padding: "20px 20px calc(20px + env(safe-area-inset-bottom))", width: "100%", maxWidth: 560, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch", boxSizing: "border-box" }}>
+    <div className="app-anim" onClick={props.onClose} style={{ animation: "menuFade 0.18s ease-out", position: "fixed", inset: 0, background: "var(--scrim)", zIndex: 640, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "calc(28px + var(--sat)) 14px 14px" }}>
+      <form className="app-anim" role="dialog" aria-modal="true" aria-label={"Повторы, подход " + (p.setIdx + 1)} onClick={e => e.stopPropagation()}
+        onSubmit={e => { e.preventDefault(); if (!ready) return; props.onPick(val.reps); if (p.left > 0 && box.current) box.current.focus(); }}
+        style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a35)", borderRadius: 16, padding: 20, width: "100%", maxWidth: 420, boxSizing: "border-box", boxShadow: "var(--shadow-pop)" }}>
         <div style={{ fontSize: 16, fontWeight: 700, color: "var(--tx-fff)" }}>Повторы, подход {p.setIdx + 1}</div>
         <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)", margin: "4px 0 14px" }}><span key={p.at || 0} className="app-anim" style={{ animation: p.at ? "menuFade 0.25s ease-out" : undefined }}>{p.name}{p.w ? ", " + ruText(p.w) : ""}.{p.plan ? <> По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span>.</> : null}{p.left > 0 ? " Дальше ещё без повторов: " + p.left + "." : ""}</span></div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
-          {nums.map(n => {
-            const sel = props.reps === n, inPlan = plan && n >= plan.lo && n <= plan.hi;
-            return <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel}
-              style={{ minHeight: 48, padding: 0, borderRadius: 10, border: "1px solid " + (sel ? props.color : inPlan ? "var(--bd-333)" : "var(--bd-1a1a22)"), background: sel ? props.color : inPlan ? "var(--bg-1a1a22)" : "none", color: sel ? "#000" : inPlan ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 17, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{n}</button>;
-          })}
+        <div style={{ display: "flex", gap: 8 }}>
+          <input ref={box} className="rp" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" enterKeyHint={p.left > 0 ? "next" : "done"} aria-label="Число повторов" placeholder="повт." value={typed}
+            onChange={e => { const v = rxTyped(e.target.value); if (v) setTyped(v.text); }}
+            style={{ flex: 1, minWidth: 0, height: 52, padding: 0, boxSizing: "border-box", textAlign: "center", borderRadius: 10, border: "1px solid " + (ready ? props.color : "var(--bd-333)"), background: "var(--bg-1a1a22)", color: "var(--tx-fff)", fontSize: 22, fontWeight: 700, fontFamily: "inherit", outline: "none" }} />
+          <button type="submit" disabled={!ready} style={{ flex: 1, height: 52, borderRadius: 10, border: "none", background: ready ? props.color : "var(--bg-1a1a22)", color: ready ? "#000" : "var(--tx-888)", fontSize: 12, letterSpacing: 1, fontWeight: 700, cursor: ready ? "pointer" : "default", fontFamily: "inherit" }}>{p.left > 0 ? "ДАЛЬШЕ" : "СОХРАНИТЬ"}</button>
         </div>
-        {rxValid(props.reps) && <button style={wide} onClick={() => props.onPick(null)}>УБРАТЬ ЗАПИСЬ</button>}
-        <button style={wide} onClick={props.onClose}>ЗАКРЫТЬ</button>
-      </div>
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          {rxValid(props.reps) && <button type="button" style={wide} onClick={() => props.onPick(null)}>УБРАТЬ ЗАПИСЬ</button>}
+          <button type="button" style={wide} onClick={props.onClose}>ЗАКРЫТЬ</button>
+        </div>
+      </form>
     </div>
   );
 }

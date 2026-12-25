@@ -716,7 +716,9 @@ const kpNames = [...kpSrc.matchAll(/^function (\w+)/gm)].map(m => m[1]);
 // Прошлые веса из другой тренировки (src/features/past.jsx) - нужны и подсказкам, и модулю повторов беты
 const pwSrc = fs.readFileSync(path.join(ROOT, 'src', 'features', 'past.jsx'), 'utf8').replace(/\r\n/g, '\n');
 // Какие упражнения делают без отягощения: нужно и past.jsx, и toggleDone
-const rxNoWeightSrc = (t => t.slice(t.indexOf('function rxOwnWeight('), t.indexOf('function rxBest(')))(fs.readFileSync(path.join(ROOT, 'src', 'features', 'reps.jsx'), 'utf8').replace(/\r\n/g, '\n'));
+// гантели ли это (wtDumbbell): спрашивают reps, past, ux и сам App, а тесты грузят их по отдельности
+const wtKindSrc = (t => t.slice(t.indexOf('function fxIsBarbell('), t.indexOf('function fxBarDefault(')) + t.slice(t.indexOf('function wtKind('), t.indexOf('// Ряд гантелей в зале по записям')))(fs.readFileSync(path.join(ROOT, 'src', 'features', 'weights.jsx'), 'utf8').replace(/\r\n/g, '\n'));
+const rxNoWeightSrc = wtKindSrc + (t => t.slice(t.indexOf('function rxOwnWeight('), t.indexOf('function rxBest(')))(fs.readFileSync(path.join(ROOT, 'src', 'features', 'reps.jsx'), 'utf8').replace(/\r\n/g, '\n'));
 // Настоящие веса: ряды гантелей, блины (src/features/weights.jsx); грифы - в localStorage
 const wtFile = fs.readFileSync(path.join(ROOT, 'src', 'features', 'weights.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const wtPure = wtFile.slice(0, wtFile.indexOf('// ---- Интерфейс ----')), wtUi = wtFile.slice(wtFile.indexOf('// ---- Интерфейс ----'));
@@ -1811,7 +1813,7 @@ test('Journal tab registered in tab bar', () => {
 
 test('Journal has both log and progression modes', () => {
   assert(src.includes('journalMode'), 'journalMode state missing');
-  assert(src.includes('["log","ЖУРНАЛ"],["progress","ПРОГРЕССИЯ"]'), 'mode switcher missing');
+  assert(src.includes('["log","ЗАПИСИ"],["progress","ПРОГРЕССИЯ"]'), 'mode switcher missing');
   info('Both journal modes present');
 });
 
@@ -2521,7 +2523,7 @@ test('Progression hint: only after a fully completed exercise, step by equipment
 });
 
 test('Progression hint UI: stays until the first tick while there are empty sets, one tap fills them', () => {
-  assert(src.includes('const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);') && src.includes('const progHint = hintOn && !ease && !stall && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;'), 'must not vanish at the first press of "+": the buttons below would jump');
+  assert(src.includes('const hintOn = !past && hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);') && src.includes('const progHint = hintOn && !ease && !stall && !(repTip && !repTip.up) ? getProgressionHint(ex.id, ex.name) : null;'), 'must not vanish at the first press of "+": the buttons below would jump');
   assert(src.includes('applyProgression(ex.id, getExSets(baseEx.id), progHint.to)'), 'ВЗЯТЬ must apply the hinted weight');
   const fn = src.slice(src.indexOf('function applyProgression'), src.indexOf('function getLastWeight'));
   assert(fn.includes('!sd.done && !sd.weight'), 'must never overwrite a weight the user typed or a done set');
@@ -5301,7 +5303,7 @@ test('Seams: records, summary and calendar are on both pages, the sound only in 
 test('Seams: sound settings, calendar tab, record target and rest-done class are wired where the user sees them', () => {
   const block = src.slice(src.indexOf('const settingsSections = ('), src.indexOf('  return (\n    <div className={nx ? undefined : "mainui"}'));
   assert(block.indexOf('<UxSettings />') > block.indexOf('>ЭКРАН<') && block.indexOf('<UxSettings />') < block.indexOf('>РЕЗЕРВНАЯ КОПИЯ<'), 'sound settings sit between the screen and the backup blocks');
-  assert(/\[\["log","ЖУРНАЛ"\],\["calendar","КАЛЕНДАРЬ"\],\["progress","ПРОГРЕССИЯ"\]\]/.test(src) && /: \[\["log","ЖУРНАЛ"\],\["progress","ПРОГРЕССИЯ"\]\]\)\.map/.test(src), 'three journal tabs with the module, the original two without');
+  assert(/\[\["log","ЗАПИСИ"\],\["calendar","КАЛЕНДАРЬ"\],\["progress","ПРОГРЕССИЯ"\]\]/.test(src) && /: \[\["log","ЗАПИСИ"\],\["progress","ПРОГРЕССИЯ"\]\]\)\.map/.test(src), 'three journal tabs with the module, the original two without');
   assert(src.includes('id={"jr-" + entry.ts}') && src.includes('getElementById("jr-" + en.ts)'), 'the calendar scrolls to the opened journal entry');
   assert(/setJournalMode\("log"\); setJournalDay\(null\); setJournalQ\(""\); setOpenEntry\(en\.ts\)/.test(src), 'opening from the calendar clears filters so the entry is certainly in the list');
   assert(/<UxCalendar entries=\{entries\} today=\{todayKey\(\)\} colorOf=\{getPlanColor\} ink=\{ink\}/.test(src), 'calendar gets the entries, today, colours and theme ink');
@@ -6122,7 +6124,7 @@ test('The same exercise under different words is one row, and search finds it by
   lv.LV_SAME.forEach(g => {
     assert(new Set(g.map(n => lv.lvKeyOf(n))).size === 1, 'one key: ' + g.join(' = '));
     assert(new Set(g.map(n => /гантел/i.test(n))).size === 1, 'same weight unit, or past weights would mix: ' + g.join(' = '));
-    g.forEach(n => { assert(names.has(n) || /Face Pull\)$|^Гоблет присед|наклонная 30/.test(n), 'the name is in the pool: ' + n); assert(!seen.has(n), 'listed once: ' + n); seen.add(n); });
+    g.forEach(n => { assert(names.has(n) || /Face Pull\)$|^Гоблет присед|наклонная 30|^(Face Pull|Dead Bug|Somersault|W-жим|Pallof)/.test(n), 'the name is in the pool: ' + n); assert(!seen.has(n), 'listed once: ' + n); seen.add(n); });
     const shown = new Set([].concat.apply([], g.map(n => Array.from(gifs(n)))));
     assert(shown.size <= 1, 'one movement - one gif: ' + g.join(' = ') + ': ' + Array.from(shown).join());
   });
@@ -6251,9 +6253,9 @@ test('Remembered replacement: travels in the backup file, wired into the app', (
   // окна
   const picker = lvUi.slice(lvUi.indexOf('function LvPicker('), lvUi.indexOf('function LvOverview('));
   assert(picker.includes('const [always, setAlways] = useState(false);') && picker.includes('[[false, "ТОЛЬКО СЕГОДНЯ"], [true, "ВСЕГДА"]]') && picker.includes('aria-pressed={sel}'), 'the picker asks "today only / always", today only by default');
-  assert(/\{!s\.added && \(\s*<div style=\{\{ marginBottom: 12 \}\}>/.test(picker) && picker.includes('onClick={() => props.onPick(it.ex, always)}'), 'the choice is hidden for exercises added today and travels with the pick');
+  assert(/\{!s\.added && !props\.editing && \(\s*<div style=\{\{ marginBottom: 12 \}\}>/.test(picker) && picker.includes('onClick={() => props.onPick(it.ex, always)}'), 'the choice is hidden for exercises added today and travels with the pick');
   const menu = lvUi.slice(lvUi.indexOf('function LvMenu('), lvUi.indexOf('function LvPicker('));
-  assert(/\{s\.swapped && !s\.kept && !s\.added && \(\s*<LvAction icon="pin" title="Запомнить замену"/.test(menu) && /\{s\.plan && \(\s*<LvAction icon="unpin" title="Больше не заменять"/.test(menu), 'the exercise window offers to remember the current replacement and to stop replacing');
+  assert(/\{s\.swapped && !s\.kept && !s\.added && !rec && \(\s*<LvAction icon="pin" title="Запомнить замену"/.test(menu) && /\{s\.plan && !rec && \(\s*<LvAction icon="unpin" title="Больше не заменять"/.test(menu), 'the exercise window offers to remember the current replacement and to stop replacing');
   assert(menu.includes('"Замена запомнена: так будет и в следующих тренировках"') && menu.includes('"Запомнена замена: " + props.planName'), 'and says what is remembered');
   const layer = lvUi.slice(lvUi.indexOf('function LvLayer('));
   ['act("Замена запомнена: " + s.ex.name, d => lvKeep(d, key, base, st.id))', 'act("Замена больше не запоминается", d => lvForget(d, key, base, st.id))', 'lvReplace(d, key, base, st.id, rec, always).data', '"Заменено и запомнено: "', '"Возвращено насовсем: "'].forEach(t => assert(layer.includes(t), 'layer: ' + t));
@@ -6339,7 +6341,7 @@ test('Live edit windows: one menu per card, undo after every action, nothing blo
   // окно упражнения: действия зависят от того, начато ли упражнение
   const menu = lvUi.slice(lvUi.indexOf('function LvMenu('), lvUi.indexOf('function LvPicker('));
   assert(/\{s\.done < s\.n && \(\s*<LvAction icon="swap" title="Заменить"/.test(menu), 'replace is offered until every set is done');
-  assert(/\{s\.done === 0 && !s\.added && \(\s*<LvAction icon="skip" title="Пропустить сегодня"/.test(menu) && /\{s\.done === 0 && s\.added && \(\s*<LvAction icon="trash" title="Убрать из тренировки"/.test(menu) && /\{s\.done > 0 && s\.done < s\.n && \(\s*<LvAction icon="check" title=\{"Закончить на "/.test(menu), 'skip / remove / finish early are mutually exclusive');
+  assert(/\{s\.done === 0 && !s\.added && \(\s*<LvAction icon="skip" title=\{rec \? "Убрать из записи" : "Пропустить сегодня"\}/.test(menu) && /\{s\.done === 0 && s\.added && \(\s*<LvAction icon="trash" title="Убрать из тренировки"/.test(menu) && /\{s\.done > 0 && s\.done < s\.n && \(\s*<LvAction icon="check" title=\{"Закончить на "/.test(menu), 'skip / remove / finish early are mutually exclusive');
   ['"ВЫШЕ", can.up', '"НИЖЕ", can.down', '"В КОНЕЦ", can.down'].forEach(t => assert(menu.includes(t), 'move button ' + t));
   assert(menu.includes('disabled={!on}') && menu.includes('onClick={on ? onClick : undefined}'), 'impossible moves are disabled, not hidden (the layout does not jump)');
   // слой: правка -> снимок -> плашка отмены
@@ -6583,12 +6585,12 @@ test('Navigation and focus visuals: 44pt targets, layers, safe areas, theme colo
 // ── SECTION 31: ACTUAL REPS (src/features/reps.jsx - both versions; src/beta/reps.jsx - the beta look) ───────
 section('31 · ACTUAL REPS');
 
-const rxFile = fs.readFileSync(path.join(FEATURES_SRC_DIR, 'reps.jsx'), 'utf8').replace(/\r\n/g, '\n');
+const rxFile = wtKindSrc + fs.readFileSync(path.join(FEATURES_SRC_DIR, 'reps.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const rxMark = rxFile.indexOf('// ---- Интерфейс ----');
 const rxPure = rxFile.slice(0, rxMark), rpUi = rxFile.slice(rxMark);   // rpUi - вид основной версии
 const rxBeta = betaRead('reps.jsx'), rxUi = rxBeta.slice(rxBeta.indexOf('// ---- Интерфейс ----'));
 function loadRx() {
-  const names = 'rxRuns, rxStreak, rxStall, rxEase, RX_BREAK_DAYS, rxHit, RX_MAX, RX_ASK_H, RX_E1_MAX, rxPastOf, rxE1Past, rxE1Gain, rxGoal, rxGrowText, rxAim, rxE1Base, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekNote, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
+  const names = 'rxTyped, rxRuns, rxStreak, rxStall, rxEase, RX_BREAK_DAYS, rxHit, RX_MAX, RX_ASK_H, RX_E1_MAX, rxPastOf, rxE1Past, rxE1Gain, rxGoal, rxGrowText, rxAim, rxE1Base, rxE1, rxOwnWeight, rxBest, rxE1Line, rxHands, rxExTons, rxTonsOf, rxTonnage, rxTonsAll, rxTonText, rxWeekView, rxWeekNote, rxWeekBars, rxPlan, rxValid, rxChips, rxGridMax, rxSetReps, rxDetail, rxRestore, rxLabel, rxList, rxJoin, rxPast, rxAdvice, rxTip';
   const lv = loadLv();
   return new Function('lvFind', 'lvKeyOf', pwSrc + rxPure + '; return { ' + names + ' };')(lv.lvFind, lv.lvKeyOf);
 }
@@ -6730,12 +6732,11 @@ test('Reps seams: guarded by typeof, both versions record reps, each has its own
   assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{ruText(rxLabel(s))}'), 'resume brings the reps back, the journal label shows them');
   // после отметки подхода карточка отдыха спрашивает о повторах; закрылась карточка - вопрос снят
   assert(src.includes('function toggleDone(exId, setIdx, restStr, exName, repsStr) {') && src.includes('toggleDone(ex.id, i, ex.rest, ex.name, ex.reps)'), 'the planned reps reach toggleDone');
-  assert(src.includes('if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);'), 'only exercises with reps are asked about');
+  assert(src.includes('if (typeof rxPlan === "function") setRxAsk(!past && rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);'), 'only exercises with reps are asked about');
   assert(src.includes('useEffect(function() { if (!timer) setRxAsk(null); }, [!timer]);'), 'no rest card - no question');
   assert(/extra=\{rxAsk && typeof RxAsk === "function" \? <RxAsk name=\{[^}]*\} setIdx=\{rxAsk\.setIdx\} plan=\{rxAsk\.plan\} reps=\{getSetData\(rxAsk\.exId, rxAsk\.setIdx\)\.reps\}/.test(src) && fxUi.includes('{props.extra}'), 'the question lives inside the rest card');
-  assert(src.includes('const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;') && src.includes('paddingBottom: (timer ? (nx ? 180 : 120) : 100) + navLift + rxLift'), 'the page and the undo bar make room for the taller card');
-  assert((src.match(/onPick=\{n => \{ setData\(prev => rxSetReps\(prev, sessionKey, rxPick\.exId, rxPick\.setIdx, n\)\); setRxPick\(null\); \}\}/g) || []).length === 2, 'both sheets save and close');
-  assert(src.includes('{rxPick && typeof RxSheet !== "function" && typeof RpSheet === "function" && <RpSheet '), 'the beta never opens the main sheet on top of its own');
+  assert(src.includes('const rxLift = !rxAsk ? 0 : typeof RxAsk === "function" ? RX_ASK_H : RP_ASK_H;') && src.includes('paddingBottom: (timer ? (nx ? 180 : 120) : 100) + navLift + rxLift'), 'the page and the undo bar make room for the taller card');
+  assert((src.match(/onPick=\{n => \{ setData\(prev => rxSetReps\(prev, sessionKey, rxPick\.exId, rxPick\.setIdx, n\)\); setRxPick\(null\); \}\}/g) || []).length === 1, 'the beta sheet saves and closes; the main version types right in the row');
   // основная версия: всё, что прижато к низу или прокручивается под панелью отдыха, поднимается вместе с ней
   assert((src.match(/timer \? \d+ \+ rxLift : \d+/g) || []).length >= 7 && !/\$\{timer \? \d+ : \d+\}px \+ env\(safe-area-inset-bottom\)/.test(src), 'no bottom padding forgets the taller rest bar');
   info('Guarded seams: ' + Object.keys(used).sort().join(', '));
@@ -6799,7 +6800,7 @@ test('Reps in a saved entry: only the number changes, the next empty set follows
   assert(!rx.rxCanFix(live, auto, '2026-12-21') && rx.rxCanFix(live, auto, '2026-12-22') && rx.rxCanFix(data, auto, '2026-12-21') && rx.rxCanFix(live, e, '2026-12-21'), 'not while the autosaved workout is still going on');
   assert(rx.rxCanReps('') && rx.rxCanReps(undefined) && rx.rxCanReps('8-10') && !rx.rxCanReps('30 сек'), 'old entries without a plan can be filled');
   // экран
-  assert(src.includes('if (Date.now() - (rxFix.at || 0) < RX_FIX_GAP) return;') && rx.RX_FIX_GAP >= 200 && rx.RX_FIX_GAP <= 500, 'a double tap does not fill the next set');
+  assert(src.includes('if (Sheet !== RpSheet && Date.now() - (rxFix.at || 0) < RX_FIX_GAP) return;') && rx.RX_FIX_GAP >= 200 && rx.RX_FIX_GAP <= 500, 'a double tap on a number does not fill the next set; fast typing is not swallowed');
   assert(src.includes('Нажми на подход, чтобы вписать или исправить повторы') && src.includes('style={{ minWidth: 44, minHeight: 44, padding: 0, border: "none", background: "none"'), 'the journal says it can be tapped; 44pt');
   assert(/setRxPick\(null\); setRxFix\(null\);/.test(src), 'a new day closes the sheet');
   const log = betaRead('log.jsx');
@@ -6957,19 +6958,25 @@ test('Journal and trash: a custom workout keeps its own colour; a deleted one is
   info('custom colour from getWorkout, fallback #888888');
 });
 
-test('Reps visuals, main version: numbers in the rest bar, a button in the done set, theme tokens', () => {
-  assert(/const cell = \{[^}]*height: 44,/.test(rpUi) && rpUi.includes('onClick={() => props.onPick(n)} aria-pressed={sel} aria-label={"Повторов " + n}') && rpUi.includes('aria-label="Другое число повторов"'), 'six numbers and "...", 44pt');
-  assert(rpUi.includes('role="dialog" aria-modal="true"') && /zIndex: 640/.test(rpUi) && rpUi.includes('env(safe-area-inset-bottom)') && rpUi.includes('УБРАТЬ ЗАПИСЬ') && rpUi.includes('onClick={() => props.onPick(null)}'), 'the sheet covers the rest bar, is clear of the home indicator, can clear the record');
-  const buttons = [...rpUi.matchAll(/<button\b/g)].map(m => rpUi.slice(m.index, rpUi.indexOf('>', rpUi.indexOf('style=', m.index)) + 1));
-  assert(buttons.length === 5 && /const wide = \{[^}]*minHeight: 48/.test(rpUi), 'buttons found: ' + buttons.length);
-  buttons.forEach((x, i) => assert(/minHeight: 48\b/.test(x) || /Object\.assign\(\{\}, cell,/.test(x) || /style=\{wide\}/.test(x), 'button #' + (i + 1) + ' is shorter than 44pt: ' + x.slice(0, 90)));
+test('Reps, main version: the number is typed - in the rest bar, in the set row and in the journal window', () => {
+  const T = loadRx().rxTyped;
+  assert(T('12').reps === 12 && T('012').text === '12' && T('200').reps === 200 && T('1a2').reps === 12, 'digits');
+  assert(T('').reps === null && T('').text === '' && T('x').reps === null, 'an empty field removes the number');
+  assert(T('0') === null && T('201') === null && T('999') === null, 'zero and a slip of the finger are not typed at all');
+  assertNot(/aria-label=\{"Повторов "|rxChips\(|rxGridMax\(/.test(rpUi), 'nothing to pick from: the beta has its own row and grid');
+  assert((rpUi.match(/inputMode="numeric"/g) || []).length === 2 && !/type="number"/.test(rpUi), 'the keyboard of digits');
+  assert(rpUi.includes('width: 84, height: 44') && rpUi.includes('flex: 1, minWidth: 0, height: 52') && src.includes('style={{ width: 36, height: 46,') && src.includes('<label style={{ width: 78, height: 46,'), '44pt');
+  assert(rpUi.includes('role="dialog" aria-modal="true"') && /zIndex: 640/.test(rpUi) && rpUi.includes('alignItems: "flex-start"') && rpUi.includes('var(--sat)'), 'the window is above the rest bar and out of the way of the keyboard');
+  assert(rpUi.includes('УБРАТЬ ЗАПИСЬ') && rpUi.includes('onClick={() => props.onPick(null)}'), 'the record can be cleared');
+  const buttons = [...rpUi.matchAll(/<button\b/g)].map(m => rpUi.slice(m.index, m.index + 220));
+  assert(buttons.length === 3 && /const wide = \{[^}]*minHeight: 48/.test(rpUi) && buttons.every(x => /height: 52\b|style=\{wide\}/.test(x)), 'buttons found: ' + buttons.length);
   assertNot(/#[0-9a-fA-F]{3,8}\b/.test(rpUi.replace(/\/\/.*$/gm, '').replace(/#000\b/g, '')), 'theme tokens and the day colour only');
   [...rpUi.matchAll(/var\((--[a-z]+-[0-9a-z]+)\)/g)].forEach(m => assert(headSrc.includes(m[1] + ':'), 'unknown theme token ' + m[1]));
   const sizes = [...rpUi.matchAll(/fontSize: (\d+)/g)].map(m => +m[1]);
   assert(Math.min.apply(null, sizes) >= 11, 'text is readable');
-  // строка подхода: кнопка вместо "-" и "+" только у сделанного подхода и только если у упражнения есть повторы
-  assert(src.includes('{sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && (') && src.includes('": записать повторы"') && src.includes('sd.reps ? "x " + sd.reps : "повторы"'), 'recorded number or an invitation to record');
-  info(buttons.length + ' buttons, texts from ' + Math.min.apply(null, sizes) + 'px');
+  [...rpUi.matchAll(/<input[\s\S]*?\/>/g)].forEach(m => assert(+(m[0].match(/fontSize: (\d+)/) || [0, 0])[1] >= 16, 'smaller than 16px zooms the page'));
+  assert(src.includes('{sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && ('), 'the field stands in a done set of an exercise with reps');
+  info('texts from ' + Math.min.apply(null, sizes) + 'px');
 });
 
 // ── SECTION 32: REDESIGNED TEST VERSION (src/beta/look|home|session|log|stats|more.jsx, beta only) ───────────
@@ -7478,7 +7485,7 @@ test('Timed exercises: no "повт." after seconds, a set can be marked without
   const fnSrc = src.slice(src.indexOf('  function toggleDone('), src.indexOf('  function getExProgress('));
   const press = (reps, sug, name, typed) => {
     const log = [];
-    new Function('getSetData', 'getSuggestedWeight', 'repsTimed', 'showToast', 'updateSet', 'startTimer', 'stopTimer', 'lastExRef', 'sessionKey', 'setTimeout', 'getDayProgress', rxNoWeightSrc + fnSrc + '; toggleDone("e", 0, "90 сек", ' + JSON.stringify(name || 'Жим лёжа') + ', ' + JSON.stringify(reps) + ');')(
+    new Function('getSetData', 'getSuggestedWeight', 'repsTimed', 'showToast', 'updateSet', 'startTimer', 'stopTimer', 'lastExRef', 'sessionKey', 'setTimeout', 'getDayProgress', 'const data = {}, kpPast = () => false;' + rxNoWeightSrc + fnSrc + '; toggleDone("e", 0, "90 сек", ' + JSON.stringify(name || 'Жим лёжа') + ', ' + JSON.stringify(reps) + ');')(
       () => ({ weight: typed || '', done: false }), () => sug, m.repsTimed, t => log.push('toast'), (e, i, f, v) => log.push(f + '=' + v), () => log.push('rest'), () => {}, {}, 'k', () => {}, () => ({ exDone: 0 }));
     return log.join();
   };
@@ -8642,6 +8649,17 @@ test('The app: every screen of both versions is drawn - with an empty and with a
   info(Object.keys(seen).length + ' screens');
 });
 
+test('The app: typed reps - each set has its own field, the last card waits until the number is typed', () => {
+  // на iPhone галочка не закрывает клавиатуру: без key набранное для первого подхода показалось бы у второго
+  assert(src.includes('<RpAsk key={rxAsk.exId + "|" + rxAsk.setIdx}'), 'the typed number must not stay in the field of the next set');
+  assert(src.includes('box.className === "rp"') && src.includes('foldWait.current = key; return;') && src.includes('foldWait.current = null; holdFold(foldKey, null);'), 'the card waits for the field');
+  const r = runApp({ at: '2026-12-21T18:00:00' }), ex = r.a.getSessionExercises()[0], id = ex.id;
+  r.act(a => a.updateSet(id, 0, 'weight', '60')); r.act(a => a.toggleDone(id, 0, ex.rest, ex.name, ex.reps));
+  assert(r.a.rxAsk && r.a.rxAsk.exId === id && r.a.rxAsk.setIdx === 0, 'the rest bar asks about the first set');
+  r.act(a => a.updateSet(id, 1, 'weight', '60')); r.act(a => a.toggleDone(id, 1, ex.rest, ex.name, ex.reps));
+  assert(r.a.rxAsk.setIdx === 1 && !r.a.getSetData(id, 1).reps, 'then about the second one, and nothing is filled in by itself');
+});
+
 test('The app: small steps that were easy to break unnoticed', () => {
   // корзина: возвращается именно та запись, на которую нажали
   const S = runSeed(), r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }), a0 = S.data.history.push[1], pull = S.data.history.pull[0];
@@ -9118,6 +9136,48 @@ test('Messages: a new one is not hidden by the timer of the previous one', () =>
   waits[1](); assert(shown.join() === 'первое,второе,', 'shown: ' + shown.join());
   assert(src.includes('flexShrink: 0, whiteSpace: "nowrap", fontSize: 12, color: ink(w.color)'), 'the set counter breaks into two lines next to a long subtitle');
   info('one timer for all messages');
+});
+
+test('Dumbbells without the word: unit, lifted weight and the comparison of records', () => {
+  const f = new Function(rxFile.split('// ---- Интерфейс')[0] + '; return { wtDumbbell, rxHands };')(), r = runApp({ at: '2026-12-21T18:00:00' });
+  ['Молотковые сгибания', 'Жим Арнольда', 'Концентрированные сгибания', "Фермерская прогулка (Farmer's Walk)", 'Жим гантелей лёжа'].forEach(n =>
+    assert(f.wtDumbbell(n) && f.rxHands(n, 'single') === 2 && f.rxHands(n, 'total') === 1 && r.a.weightUnit(n) === 'кг/шт', n));
+  assert(f.rxHands('Приседания с гантелей (Goblet)', 'single') === 1, 'one dumbbell for both hands');
+  ['Жим штанги лёжа', 'Тяга верхнего блока', 'Подтягивания', ''].forEach(n => assert(!f.wtDumbbell(n) && r.a.weightUnit(n) === 'кг', 'not a dumbbell: ' + n));
+  assertNot(/\/гантел\/i/.test(src + rxFile + fs.readFileSync(path.join(FEATURES_SRC_DIR, 'past.jsx'), 'utf8') + fs.readFileSync(path.join(FEATURES_SRC_DIR, 'ux.jsx'), 'utf8')), 'one answer for the whole app: wtDumbbell');
+  info('hammer curls: кг/шт');
+});
+
+test('Names: Russian first, ФУЛБАДИ in the program and in old records', () => {
+  const E = loadExercises(2), all = [];
+  Object.keys(E.PROGRAM).forEach(k => E.PROGRAM[k].exercises.forEach(e => all.push(e.name)));
+  Object.keys(E.ALTERNATIVES).forEach(k => E.ALTERNATIVES[k].forEach(e => all.push(e.name)));
+  assert(all.filter(n => /^[A-Za-z]/.test(n)).length === 0, 'English first: ' + all.filter(n => /^[A-Za-z]/.test(n)).join());
+  assertNot(/name: "[A-Za-z]/.test(src.slice(0, src.indexOf('const ALTERNATIVES'))), 'the same in the warm-up');
+  const S = runSeed(); S.data.history.fullbody_a = [S.rec('2026-12-15', 50, 5, { workout: 'fullbody_a', name: 'ФУЛЛ БАДИ A' })]; S.data.history.own = [S.rec('2026-12-13', 50, 5, { workout: 'own', name: 'ФУЛЛ БАДИ A (КОПИЯ)' })];
+  const r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) });
+  assert(r.a.data.history.fullbody_a[0].name === 'ФУЛБАДИ A' && r.a.data.history.own[0].name === 'ФУЛЛ БАДИ A (КОПИЯ)', 'the program is renamed, a name given by the user is not');
+  r.act(a => a.setActiveTab('journal')); assert(/ЗАПИСИ .*КАЛЕНДАРЬ/.test(r.screen()), 'the tab inside the journal has its own name');
+  info(all.length + ' names');
+});
+
+test('Editing a record: no "today" in the windows, and the record is on the screen after a restart', () => {
+  const S = runSeed(), r = runApp({ at: '2026-12-22T18:00:00', store: runStore(S.data) }), id = S.ex[0].id;
+  r.act(a => a.resumeSession(S.data.history.push[1])); r.act(a => a.setExSets(id, 3));
+  r.act(a => a.setLiveEdit({ sheet: 'menu', id: id }));
+  assertNot(/сегодня|насовсем|следующ/i.test(r.screen().replace(/^.*УПРАЖНЕНИЕ 1 ИЗ/, '')), 'the exercise window');
+  r.act(a => a.setLiveEdit({ sheet: 'pick', id: id })); assert(/Только в этой записи/.test(r.screen()) && !/ВСЕГДА|ТОЛЬКО СЕГОДНЯ/.test(r.screen()), 'the replacement window');
+  r.act(a => a.setLiveEdit({ sheet: 'list' })); assert(/СОСТАВ ЗАПИСИ/.test(r.screen()) && /Изменится только эта запись/.test(r.screen()) && !/ВСЕГДА/.test(r.screen()), 'the overview');
+  r.act(a => a.setLiveEdit(null)); r.act(a => a.setActiveDay('legs'));
+  r.act(a => a.setActiveDay('push')); assert(!/цель/i.test(r.screen()), 'no goals for a workout that is over');
+  const T = (z, i) => z.act(a => { a.updateSet(id, i, 'weight', '65'); }) || z.act(a => a.toggleDone(id, i, '3 мин', S.ex[0].name, S.ex[0].reps));
+  T(r, 2); assert(r.a.getSetData(id, 2).done && !r.a.timer && !r.a.rxAsk, 'a set of another day starts no rest');
+  const S2 = runSeed(); S2.data.history.push.unshift(S2.rec('2026-12-22', 64, 5)); const y = runApp({ at: '2026-12-22T21:00:00', store: runStore(S2.data) });
+  y.act(a => a.resumeSession(S2.data.history.push[0])); y.act(a => a.setExSets(id, 3)); T(y, 2); assert(y.a.timer && y.a.rxAsk, 'one more set of today: the rest as usual');
+  r.act(a => a.setActiveDay('legs'));
+  const q = runApp({ at: '2026-12-22T19:00:00', store: r.store }); assert(q.a.activeDay === 'push' && /ПРАВКА ЗАПИСИ/.test(q.screen()), 'after a restart: ' + q.a.activeDay);
+  const z = runApp({ at: '2026-12-25T19:00:00', store: q.store }); assert(!/ПРАВКА ЗАПИСИ/.test(z.screen()), 'an abandoned edit of another day is dropped');
+  info('push stays open');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

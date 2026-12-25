@@ -17,6 +17,9 @@
 function kpRes(data, key) {
   return data.resuming && data.resuming.key === key ? data.resuming : null;
 }
+// Правится запись другого дня: та тренировка давно кончилась, отдых и цели на подход ей не нужны. Сегодняшнюю дополняют
+// прямо в зале, там всё как обычно
+function kpPast(data, key) { const r = kpRes(data, key); return !!r && r.date !== String(key).slice(0, 10); }
 // Правка, начатая сегодня: вчерашняя брошенная уже ни к чему не относится (её убирает kpDrop)
 function kpLive(data, today) {
   return data.resuming && String(data.resuming.key || "").slice(0, 10) === today ? data.resuming : null;

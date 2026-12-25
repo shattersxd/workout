@@ -70,6 +70,10 @@ function wtKind(name) {
   return fxIsBarbell(name) ? "bar" : "";
 }
 
+// Гантели ли это: от ответа зависят подпись "кг/шт", сравнение записей и поднятый вес. Раньше искали слово "гантел", и
+// молотковые сгибания с жимом Арнольда числились без пары
+function wtDumbbell(name) { return wtKind(name) === "db"; }
+
 // Ряд гантелей в зале по записям журнала: "2.5", если там чаще 12.5 / 17.5 / 22.5, иначе "2". Помнится, пока журнал тот же
 let wtSeen = { history: null, row: "2" };
 function wtGuess(history) {
@@ -78,7 +82,7 @@ function wtGuess(history) {
   Object.keys(history || {}).forEach(function (day) {
     (history[day] || []).forEach(function (e) {
       (e && e.detail || []).forEach(function (d) {
-        if (!d || !/гантел/i.test(d.name || "")) return;
+        if (!d || !wtDumbbell(d.name)) return;
         (d.sets || []).forEach(function (s) {
           const w = fxWeight(s && s.w) / (e.dbMode === "total" ? 2 : 1);
           if (!s || !s.done || !(w > 10)) return;
@@ -96,7 +100,7 @@ function wtDbRow(data) { return data.dbRow === "2" || data.dbRow === "2.5" ? dat
 // Как упражнение берёт вес: { kind, row, total (вес пары гантелей), bar }
 function wtOf(data, exId, name) {
   const kind = wtKind(name);
-  return { kind: kind, row: kind === "db" || kind === "free" ? wtDbRow(data) : "2", total: data.dbMode === "total" && /гантел/i.test(name || ""), bar: kind === "bar" ? fxBarGet(exId, name) : 0 };
+  return { kind: kind, row: kind === "db" || kind === "free" ? wtDbRow(data) : "2", total: data.dbMode === "total" && kind === "db", bar: kind === "bar" ? fxBarGet(exId, name) : 0 };
 }
 
 function wtDumbbells(row, max) {

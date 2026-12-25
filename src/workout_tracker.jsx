@@ -24,7 +24,7 @@ const WARMUP = {
         items: [
           { name: "Вращение руками вперёд и назад", sets: "2 x 15 в каждую сторону", tip: "Разогревает плечевой сустав и ротаторную манжету",
             steps: ["Встань прямо, руки опущены вдоль тела", "Начни вращать обе руки вперёд  -  маленькие круги постепенно увеличиваются до максимальной амплитуды", "15 вращений вперёд, затем 15 назад", "Лопатки двигаются вместе с руками  -  не фиксируй их", "Если слышишь хруст  -  нормально, продолжай с малой амплитудой пока не исчезнет"] },
-          { name: "Face pull с резинкой", sets: "3 x 15", tip: "Укрепляет задние дельты  -  антагонист грудных, критично для здоровья плеч",
+          { name: "Тяга резинки к лицу (Face Pull)", sets: "3 x 15", tip: "Укрепляет задние дельты  -  антагонист грудных, критично для здоровья плеч",
             steps: ["Закрепи резинку на уровне лица за стойку или дверь", "Возьми резинку обеими руками нейтральным хватом (большие пальцы к себе)", "Встань прямо, небольшой шаг назад чтобы резинка была натянута", "Потяни резинку к лицу разводя локти в стороны  -  они должны оказаться выше плеч", "В конечной точке: запястья у висков, локти максимально отведены", "1 секунда задержка в конце, медленно вернись"] },
           { name: "Раскрытие груди махами рук", sets: "2 x 10", tip: "Открывает грудной отдел перед жимом в движении, без задержек",
             steps: ["Встань прямо, руки вытянуты перед собой на уровне груди, ладони друг к другу", "Плавно разведи прямые руки в стороны до лёгкого натяжения в груди, лопатки сходятся", "Не задерживаясь, верни руки вперёд", "С каждым повтором амплитуда чуть больше", "Без рывков: растягивает движение, а не инерция"] },
@@ -162,9 +162,9 @@ const WARMUP = {
         items: [
           { name: "Ягодичный мостик (Glute Bridge)", sets: "3 x 15, задержка 1 сек", tip: "Критично: неактивированные ягодицы в приседе = вся нагрузка уходит на квадры и поясницу",
             steps: ["Ляг на спину, колени согнуты, стопы на полу на ширине таза", "Руки вдоль тела ладонями вниз", "Упрись в пол пятками  -  не носками", "Напряги ягодицы и подними таз вверх до прямой линии бедро-корпус", "В верхней точке: сожми ягодицы максимально, задержись 1 секунду", "Медленно опусти таз  -  не кидай его на пол"] },
-          { name: "Clam Shell с резинкой", sets: "2 x 15 на каждую ногу", tip: "Активирует малую ягодичную  -  предотвращает заваливание колен внутрь в приседе",
+          { name: "Ракушка с резинкой (Clam Shell)", sets: "2 x 15 на каждую ногу", tip: "Активирует малую ягодичную  -  предотвращает заваливание колен внутрь в приседе",
             steps: ["Надень резинку чуть выше или на уровне колен", "Ляг на бок, ноги согнуты под 90°, бёдра согнуты под 45°", "Нижнюю руку под голову, верхней держись за пол перед собой для баланса", "Не меняя положения стоп  -  раскрой верхнее колено вверх как раковина моллюска", "Таз не поворачивается назад  -  только колено раскрывается", "15 повторений, перевернись на другой бок"] },
-          { name: "Monster Walk с резинкой", sets: "2 x 10 шагов в каждую сторону", tip: "Последний шаг активации  -  если ягодицы не включились после предыдущих упражнений, это покажет",
+          { name: "Шаги в стороны с резинкой (Monster Walk)", sets: "2 x 10 шагов в каждую сторону", tip: "Последний шаг активации  -  если ягодицы не включились после предыдущих упражнений, это покажет",
             steps: ["Резинка на коленях или чуть выше", "Встань в полуприсед  -  бёдра параллельны полу или чуть выше", "Шагай в сторону: одна нога уходит, другая подтягивается  -  но не полностью, держи ширину", "Руки перед собой для баланса", "10 шагов вправо, затем 10 влево  -  не выпрямляйся между шагами", "Чувствуешь жжение в средних ягодицах сбоку  -  всё правильно"] },
         ]
       },
@@ -202,7 +202,7 @@ const WARMUP = {
   },
 
   fullbody_a: {
-    label: "ФУЛЛ БАДИ A",
+    label: "ФУЛБАДИ A",
     sub: "Присед  |  Жим  |  Тяга",
     duration: "9-12 мин",
     why: "Фулл-бади нагружает всё тело за одну сессию. Разминка должна подготовить и нижнюю часть (присед), и плечевой пояс (жим), и поясницу (тяга)  -  пропуск любого блока повышает риск травмы.",
@@ -243,13 +243,13 @@ const WARMUP = {
       },
     ],
     avoid: [
-      "Не пропускай разминочные подходы  -  на фулл-бади суставы работают в трёх плоскостях за одну сессию",
+      "Не пропускай разминочные подходы  -  на фулбади суставы работают в трёх плоскостях за одну сессию",
       "Не делай статическую растяжку перед приседом и жимом  -  падает сила и теряется стабильность сустава",
       "Не ставь тяжёлый присед первым без прогрева голеностопа  -  пятки оторвутся и вес уйдёт вперёд",
     ],
   },
   fullbody_b: {
-    label: "ФУЛЛ БАДИ B",
+    label: "ФУЛБАДИ B",
     sub: "Жим ногами  |  Наклонная  |  Подтягивания",
     duration: "9-12 мин",
     why: "День с акцентом на жим ногами и вертикальные тяги. Особое внимание тазобедренному суставу и мобильности плеч для подтягиваний.",
@@ -272,7 +272,7 @@ const WARMUP = {
             steps: ["Свободный вис хватом сверху", "Плечи активно опускаются вниз от ушей", "Тело расслаблено, позвоночник вытягивается", "Если хват слабый  -  используй лямки"] },
           { name: "Разводка резинки перед собой", sets: "2 x 15", tip: "Активирует задние дельты и средние трапеции",
             steps: ["Резинка в руках хватом сверху на ширине плеч", "Разводишь руки в стороны до упора", "Лопатки сводятся в конечной точке", "Медленно возвращаешь"] },
-          { name: "Face pull с резинкой", sets: "2 x 15", tip: "Здоровье плечевого пояса перед вертикальными тягами",
+          { name: "Тяга резинки к лицу (Face Pull)", sets: "2 x 15", tip: "Здоровье плечевого пояса перед вертикальными тягами",
             steps: ["Резинка на уровне лица", "Тянешь к лицу разводя локти в стороны", "Большие пальцы смотрят назад в конечной точке", "Локти выше уровня плеч"] },
         ]
       },
@@ -296,7 +296,7 @@ const WARMUP = {
     ],
   },
   fullbody_c: {
-    label: "ФУЛЛ БАДИ C",
+    label: "ФУЛБАДИ C",
     sub: "Становая  |  Присед  |  Тяга",
     duration: "12-15 мин",
     why: "Самый тяжёлый день  -  становая тяга требует максимально тщательной подготовки поясницы и тазобедренного сустава. Экономия времени здесь оборачивается месяцами реабилитации.",
@@ -507,7 +507,7 @@ const ALTERNATIVES = {
     { id: "upright_row", name: "Тяга штанги к подбородку", sets: 3, reps: "10-12", rest: "90 сек", warn: true,
       steps: ["Хват чуть уже ширины плеч", "Тянешь локтями вверх - они ведут движение", "Гриф идёт по телу вертикально вверх", "Верхняя точка: локти на уровне ушей"],
       danger: "Узкий хват = импинджмент субакромиального пространства. Используй хват шире или заменяй на EZ-гриф. При болях в плечах - исключи полностью." },
-    { id: "w_press", name: "W-жим (Face Press)", sets: 3, reps: "12-15", rest: "90 сек", warn: true,
+    { id: "w_press", name: "Жим буквой W (Face Press)", sets: 3, reps: "12-15", rest: "90 сек", warn: true,
       steps: ["Блок на уровне лица, тянешь к ушам как face pull", "Затем жмёшь вверх как OHP из этой позиции", "Комбо движение для задних и средних дельт", "Маленький вес - сложная координация"],
       danger: "Не перегружай - комбинированное движение со свежими мышцами. Освой face pull и OHP по отдельности сначала." },
   ],
@@ -567,7 +567,7 @@ const ALTERNATIVES = {
     { id: "goblet_squat", name: "Приседания с гантелей (Goblet)", sets: 3, reps: "12-15", rest: "2 мин", warn: true,
       steps: ["Гантель вертикально у груди двумя руками", "Ноги чуть шире плеч, носки наружу", "Глубокий присед - локти отталкивают колени наружу в нижней точке", "Отличное упражнение для обучения технике приседа"],
       danger: "Относительно безопасный вариант. Следи за коленями - не внутрь. Вес перед собой смещает нагрузку на квадрицепс." },
-    { id: "somersault_squat", name: "Somersault Squat (Перекатной присед)", sets: 3, reps: "10-15", rest: "2 мин", warn: true,
+    { id: "somersault_squat", name: "Перекатной присед (Somersault Squat)", sets: 3, reps: "10-15", rest: "2 мин", warn: true,
       steps: [
         "Встань прямо, ноги на ширине плеч или чуть шире, носки наружу",
         "Возьми гирю или гантель двумя руками и опусти между ног как в свинге",
@@ -890,7 +890,7 @@ const ALTERNATIVES = {
     { id: "fb_lateral_alt1", name: "Махи в блоке", sets: 3, reps: "15-20", rest: "60 сек", warn: true,
       steps: ["Нижний блок с одной стороны", "Тянешь через сторону вверх", "Постоянное натяжение на всей амплитуде", "Поочерёдно каждую руку"],
       danger: "Импинджмент при подъёме выше уровня плеч с пронацией запястья." },
-    { id: "fb_lateral_alt2", name: "Face Pull для задних дельт", sets: 3, reps: "15-20", rest: "60 сек", warn: false,
+    { id: "fb_lateral_alt2", name: "Тяга к лицу для задних дельт (Face Pull)", sets: 3, reps: "15-20", rest: "60 сек", warn: false,
       steps: ["Канат на уровне лица", "Тянешь к лицу разводя локти", "Внешняя ротация плеча - здоровье сустава", "Маленький вес, высокие повторения"],
       danger: "Одно из наиболее полезных упражнений для здоровья плечевого пояса. Не пропускай." },
   ],
@@ -923,7 +923,7 @@ const ALTERNATIVES = {
     { id: "fb_plank_alt1", name: "Ролик для пресса (Ab Wheel)", sets: 3, reps: "8-12", rest: "90 сек", warn: true,
       steps: ["На коленях, ролик перед собой", "Медленно катишь вперёд, тело прямая линия", "Не прогибай поясницу в нижней точке", "Возвращаешься усилием пресса"],
       danger: "При прогибе поясницы в нижней точке = компрессия дисков. Начни с короткой амплитудой." },
-    { id: "fb_plank_alt2", name: "Dead Bug (Мёртвый жук)", sets: 3, reps: "10-12", rest: "60 сек", warn: false,
+    { id: "fb_plank_alt2", name: "Мёртвый жук (Dead Bug)", sets: 3, reps: "10-12", rest: "60 сек", warn: false,
       steps: ["Лёжа на спине, руки и ноги вверх", "Одновременно опускаешь противоположную руку и ногу", "Поясница прижата к полу всё время", "Медленно, с контролем дыхания"],
       danger: "Отрыв поясницы от пола = потеря нейтрали и нагрузка на диски. Начни без весов." },
   ],
@@ -1081,7 +1081,7 @@ const PROGRAM = {
 
 
   fullbody_a: {
-    label: "FB-A", name: "ФУЛЛ БАДИ A", sub: "Присед  |  Жим  |  Тяга", color: "#4488ff",
+    label: "FB-A", name: "ФУЛБАДИ A", sub: "Присед  |  Жим  |  Тяга", color: "#4488ff",
     exercises: [
       { id: "fb_squat", name: "Приседания со штангой", sets: 4, reps: "6-8", rest: "3 мин", warn: true,
         steps: ["Гриф на трапециях, ноги чуть шире плеч, носки наружу 30 градусов", "Присед до параллели или ниже - таз уходит назад и вниз", "Колени строго по линии носков, не завали внутрь", "Вставай через пятки, корпус поднимается синхронно с тазом", "Нейтральный позвоночник на всей амплитуде"],
@@ -1107,7 +1107,7 @@ const PROGRAM = {
     ]
   },
   fullbody_b: {
-    label: "FB-B", name: "ФУЛЛ БАДИ B", sub: "Наклонный жим  |  Тяга  |  Ноги", color: "#00d4aa",
+    label: "FB-B", name: "ФУЛБАДИ B", sub: "Наклонный жим  |  Тяга  |  Ноги", color: "#00d4aa",
     exercises: [
       { id: "fb_leg_press", name: "Жим ногами", sets: 4, reps: "10-12", rest: "3 мин", warn: true,
         steps: ["Ноги средняя ширина на платформе, носки чуть наружу", "Опускай до угла 90 в коленях, не меньше", "Не блокируй колени в верхней точке", "Пятки в платформу, не жми носками"],
@@ -1133,7 +1133,7 @@ const PROGRAM = {
     ]
   },
   fullbody_c: {
-    label: "FB-C", name: "ФУЛЛ БАДИ C", sub: "Тяга  |  Присед  |  Жим", color: "#c084fc",
+    label: "FB-C", name: "ФУЛБАДИ C", sub: "Тяга  |  Присед  |  Жим", color: "#c084fc",
     exercises: [
       { id: "fb_deadlift_c", name: "Становая тяга", sets: 4, reps: "5-6", rest: "4 мин", warn: true,
         steps: ["Штанга у голени, хват чуть шире ног", "Спина нейтральная - не горб, не гиперлордоз", "Отжимай пол ногами, а не тяни спиной", "Штанга ведёт по ногам весь путь вверх", "В верхней точке: бёдра вперёд, не прогибайся назад"],
@@ -1280,6 +1280,8 @@ function dataDefaults(d) {
   Object.keys(d.customWorkouts).forEach(function (k) { const c = d.customWorkouts[k]; if (c && Array.isArray(c.exercises)) c.exercises = c.exercises.map(customRow); });
   if (!d.customSets) d.customSets = {}; if (!d.addedEx) d.addedEx = {};
   if (!d.resuming) d.resuming = null; if (!d.dbMode) d.dbMode = "single"; if (!d.trash) d.trash = [];
+  // раньше программы назывались "ФУЛЛ БАДИ"; имя записано в каждой записи журнала. Свои тренировки не трогаем
+  Object.keys(d.history).forEach(function (k) { if (Array.isArray(d.history[k])) d.history[k].forEach(function (e) { if (e && /^ФУЛЛ БАДИ [ABC]$/.test(e.name || "")) e.name = "ФУЛБАДИ" + e.name.slice(9); }); });
   d = pruneOldKeys(d);
   if (!d.schedule) d.schedule = ["push",null,"pull",null,"legs",null,null];
   return d;
@@ -1793,6 +1795,8 @@ export default function App() {
   if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()));   // раньше всего, что спрашивает todayKey()
   const [data, setData] = useState(() => kpDrop(loadData(), todayKey()));   // kp* - сохранность записей, src/features/keep.jsx
   const [activeDay, setActiveDay] = useState(() => {
+    const fix = kpLive(data, todayKey());   // открыта правка записи - показываем её, иначе она осталась бы незамеченной
+    if (fix && (PROGRAM[fix.workout] || (data.customWorkouts || {})[fix.workout])) return fix.workout;
     const last = dayLast(Date.now());   // тренировка идёт - после перезапуска открыта она же
     if (last && (PROGRAM[last.workout] || (data.customWorkouts || {})[last.workout])) return last.workout;
     return scheduledDay(data.schedule);
@@ -1825,6 +1829,7 @@ export default function App() {
     dayRowTab.current = activeTab;
   }, [activeDay, warmPick, activeTab]);
   const foldTimers = useRef({});
+  const foldWait = useRef(null);                   // карточку пора свернуть, но в ней вписывают повторы: ключ карточки
   const foldDone = useRef({});                     // выполнено ли упражнение на последнем рендере: таймер ниже видит свежее
   const [swapModal, setSwapModal] = useState(null);
   // Окна правки тренировки на ходу (src/features/liveedit.jsx): null | { sheet, id }
@@ -2528,7 +2533,7 @@ export default function App() {
   }
 
   function isDumbbell(name) {
-    return /гантел/i.test(name || "");
+    return wtDumbbell(name);   // src/features/weights.jsx
   }
   function weightUnit(name, mode) {
     if (!isDumbbell(name)) return "кг";
@@ -2606,11 +2611,12 @@ export default function App() {
     const newDone = !cur.done;
     updateSet(exId, setIdx, "done", newDone);
     if (newDone) {
-      // Каждый закрытый подход начинает отдых заново
-      startTimer(restStr);
+      // Каждый закрытый подход начинает отдых заново. В записи другого дня отдыхать не от чего; повторы там - нажатием в строке
+      const past = kpPast(data, sessionKey);
+      if (!past) startTimer(restStr);
       lastExRef.current = sessionKey + "|" + exId;
       // во время отдыха карточка спросит, сколько повторов было (src/features/reps.jsx)
-      if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);
+      if (typeof rxPlan === "function") setRxAsk(!past && rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);
       // Звук (нужно нажатие), начало тренировки и рекорд: src/features/ux.jsx
       if (typeof uxOnSetDone === "function") uxOnSetDone({ data: data, setData: setData, sessionKey: sessionKey, activeDay: activeDay, session: session, exId: exId, setIdx: setIdx, weight: usedWeight, name: exName, unit: weightUnit(exName), show: setRecordPop });
       // Этот подход был последним в тренировке - предлагаем её завершить. Свежий счёт берём из progRef: getDayProgress внутри
@@ -2633,6 +2639,8 @@ export default function App() {
     clearTimeout(foldTimers.current[key]);
     foldTimers.current[key] = setTimeout(() => {
       setJustSet(cur => cur === mark ? null : cur);
+      const box = document.activeElement, card = box && box.className === "rp" && box.closest ? box.closest("[id^=exc-]") : null;
+      if (card && card.id === "exc-" + key.split("|")[1]) { foldWait.current = key; return; }   // допишут - свернётся
       setFoldEx(prev => { const n = { ...prev }; delete n[key]; return n; });
       // верх карточки уже выше экрана: после сворачивания она и начало следующей остались бы за краем
       const el = foldDone.current[key] && document.getElementById("exc-" + key.split("|")[1]);
@@ -3275,7 +3283,7 @@ export default function App() {
   // Нижняя панель вкладок (src/beta/nav.jsx, только в тестовой сборке): на её высоту поднимается всё, что прижато к низу
   const navLift = typeof NV_H === "number" ? NV_H : 0;
   // Карточка отдыха выше на ряд чисел, пока она спрашивает о повторах (src/features/reps.jsx)
-  const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;
+  const rxLift = !rxAsk ? 0 : typeof RxAsk === "function" ? RX_ASK_H : RP_ASK_H;
   // Текущее упражнение и "что дальше" для панели отдыха (src/features/prep.jsx)
   const fxItems = typeof fxCurrent === "function" ? getSessionExercises().filter(e => !isSkipped(e.id)).map(e => { const x = getExercise(e.id); const n = getExSets(e.id); return { id: e.id, exId: x.id, name: x.name, n: n, sets: Array.from({ length: n }, (_, i) => getSetData(x.id, i)) }; }) : null;
   const lastEx = lastExRef.current.indexOf(sessionKey + "|") === 0 ? lastExRef.current.slice(sessionKey.length + 1) : "";
@@ -3478,10 +3486,11 @@ export default function App() {
               // Подсказка прогрессии - до первой отметки и пока есть пустые подходы. Раньше исчезала от первого нажатия на "+",
               // кнопки уезжали вверх, и следующее нажатие приходилось мимо
               const hintSets = Array.from({ length: getExSets(baseEx.id) }, (_, si) => getSetData(ex.id, si));
-              const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);
+              const past = kpPast(data, sessionKey);   // запись другого дня: советы на следующий подход ни к чему
+              const hintOn = !past && hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);
               // Повторы прошлого раза записаны: прибавка - когда верх диапазона взят во всех подходах (src/features/reps.jsx)
               const repTip = hintOn && typeof rxTip === "function" ? rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey)) : null;
-              const aim = skipped || editMode ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
+              const aim = skipped || editMode || past ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
               const ease = hintOn ? getEase(ex) : null;   // после перерыва - вес легче, а не прибавка
               const stall = hintOn && !ease ? getStall(ex) : null;
               const soft = ease && (ease.to || !aim) ? ease : stall;   // одна плашка на оба случая: легче, чем в прошлый раз
@@ -3641,8 +3650,10 @@ export default function App() {
                             {!sd.done && <button onClick={e => nudge(e, more, true)} aria-label={"Подход " + (i + 1) + ": прибавить до " + ruText(more)} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
                             {sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && <span aria-hidden="true" style={{ ...cellLine, background: `${w.color}50` }} />}
                             {sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && (
-                              <button onClick={() => setRxPick({ exId: ex.id, setIdx: i, name: ex.name, plan: ex.reps })} aria-label={"Подход " + (i + 1) + (sd.reps ? ": повторов " + sd.reps + ". Изменить" : ": записать повторы")}
-                                style={{ ...stepBtn, width: 78, color: sd.reps ? "var(--tx-fff)" : "var(--tx-999)", fontSize: sd.reps ? 18 : 13, fontWeight: sd.reps ? 700 : 500 }}>{sd.reps ? "x " + sd.reps : "повторы"}</button>
+                              <label style={{ width: 78, height: 46, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: sd.reps ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 18, fontWeight: 700 }}>x
+                                <RpField reps={sd.reps} label={"Повторы, подход " + (i + 1)} onSet={n => setData(prev => rxSetReps(prev, sessionKey, ex.id, i, n))} onDone={() => { if (foldWait.current === foldKey) { foldWait.current = null; holdFold(foldKey, null); } }}
+                                  style={{ width: 36, height: 46, background: "none", border: "none" }} />
+                              </label>
                             )}
                           </div>
                           <button onClick={() => { holdFold(foldKey, mark); toggleDone(ex.id, i, ex.rest, ex.name, ex.reps); }} aria-pressed={!!sd.done} aria-label={"Подход " + (i + 1) + (sd.done ? " сделан. Снять отметку" : ": отметить")}
@@ -3893,7 +3904,7 @@ export default function App() {
           return (
             <div style={{ paddingTop: 20 }}>
               <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-                {(typeof UxCalendar === "function" ? [["log","ЖУРНАЛ"],["calendar","КАЛЕНДАРЬ"],["progress","ПРОГРЕССИЯ"]] : [["log","ЖУРНАЛ"],["progress","ПРОГРЕССИЯ"]]).map(m => (
+                {(typeof UxCalendar === "function" ? [["log","ЗАПИСИ"],["calendar","КАЛЕНДАРЬ"],["progress","ПРОГРЕССИЯ"]] : [["log","ЗАПИСИ"],["progress","ПРОГРЕССИЯ"]]).map(m => (
                   <button key={m[0]} onClick={() => { setJournalMode(m[0]); setJournalEx(null); }}
                     style={{ flex: 1, padding: "12px 8px", borderRadius: 10, border: `1px solid ${journalMode === m[0] ? w.color : "var(--bd-1a1a22)"}`, background: journalMode === m[0] ? `${w.color}18` : "var(--bg-0c0c0f)", color: journalMode === m[0] ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", fontWeight: journalMode === m[0] ? 700 : 400 }}>
                     {m[1]}
@@ -4915,9 +4926,10 @@ export default function App() {
           <div className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : "app-anim"} style={{ animation: done ? undefined : "upIn 0.25s ease-out", position: "fixed", bottom: 0, left: 0, right: 0, maxWidth: 560, margin: "0 auto", boxSizing: "border-box", zIndex: 500,
             background: done ? "var(--bg-0e1a13)" : "var(--bg-111)", borderTop: `1px solid ${done ? "#00d4aa50" : "var(--bd-2a2a35)"}`,
             borderRadius: "16px 16px 0 0", padding: "10px 14px max(10px, env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)", transition: "border-color 0.3s" }}>
-            {/* сколько повторов было: ряд сверху, кнопки отдыха остаются на своём месте */}
-            {rxAsk && typeof RpAsk === "function" && <RpAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color}
-              onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} />}
+            {/* сколько повторов было: строка с полем сверху, кнопки отдыха остаются на своём месте. key - у каждого подхода
+                своё поле: на iPhone нажатие галочки не закрывает клавиатуру, и набранное показалось бы у следующего подхода */}
+            {rxAsk && typeof RpAsk === "function" && <RpAsk key={rxAsk.exId + "|" + rxAsk.setIdx} name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color}
+              onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} />}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {/* Ring */}
             <div style={{ position: "relative", width: 52, height: 52, flexShrink: 0 }}>
@@ -4960,14 +4972,12 @@ export default function App() {
       {typeof LvLayer === "function" && activeTab === "workout" && <LvLayer state={liveEdit} onState={setLiveEdit} data={data} setData={setData} sessionKey={sessionKey} base={dayBase(activeDay)} pool={getAllExercises} color={w.color} ink={ink} timerOn={!!timer} lift={navLift + rxLift} onAdd={() => { setAddExModal(true); setAddExSearch(""); }} />}
 
       {/* Окно выбора числа повторов: в тестовой сборке свой вид (RxSheet, src/beta/reps.jsx) */}
-      {rxPick && typeof RxSheet !== "function" && typeof RpSheet === "function" && <RpSheet pick={rxPick} reps={getSetData(rxPick.exId, rxPick.setIdx).reps} color={w.color} onClose={() => setRxPick(null)}
-        onPick={n => { setData(prev => rxSetReps(prev, sessionKey, rxPick.exId, rxPick.setIdx, n)); setRxPick(null); }} />}
-      {/* То же окно для подхода из журнала: после выбора само переходит к следующему подходу без повторов */}
+      {/* Повторы подхода из журнала: после записи окно само переходит к следующему подходу без повторов */}
       {rxFix && (() => {
         const pick = rxFixPick(data, rxFix, weightUnit), Sheet = typeof RxSheet === "function" ? RxSheet : RpSheet;
         if (!pick) return null;
         const save = n => {
-          if (Date.now() - (rxFix.at || 0) < RX_FIX_GAP) return;
+          if (Sheet !== RpSheet && Date.now() - (rxFix.at || 0) < RX_FIX_GAP) return;   // где вписывают, второе касание безвредно: поле пустое
           setData(prev => rxFixReps(prev, rxFix, n));
           setRxFix(rxFixNext(data, rxFix, n, Date.now()));
         };

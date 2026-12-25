@@ -16,7 +16,7 @@ function pwLast(entries, exId, skipDate, skipTs) {
     if (!d) return;
     const sets = (d.sets || []).filter(function (s) { return s && s.done && (s.w || (s.r && rxNoWeight(d.name))); }).map(function (s) { return { w: s.w ? String(s.w) : "", r: s.r }; });
     if (!sets.length) return;
-    if (!best || String(e.date) > String(best.date)) best = { date: e.date, sets: sets, mode: /гантел/i.test(String(d.name || "")) ? e.dbMode : "" };
+    if (!best || String(e.date) > String(best.date)) best = { date: e.date, sets: sets, mode: wtDumbbell(d.name) ? e.dbMode : "" };
   });
   return best;
 }

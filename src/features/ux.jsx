@@ -30,7 +30,7 @@ function uxPriorBest(entries, exId, mode) {
   (entries || []).forEach(function (e) {
     (e.detail || []).forEach(function (d) {
       if (!d || d.id !== exId) return;
-      if (mode && e.dbMode && e.dbMode !== mode && /гантел/i.test(String(d.name || ""))) return;
+      if (mode && e.dbMode && e.dbMode !== mode && wtDumbbell(d.name)) return;
       (d.sets || []).forEach(function (s) {
         if (!s || !s.done) return;
         const w = parseFloat(s.w) || 0;

@@ -126,6 +126,7 @@
     .mainui button{font-family:inherit}
     .mainui button:active:not(:disabled){transform:scale(.96)}
     .wt::placeholder{color:var(--ph);opacity:1}
+    .rp::placeholder{color:var(--tx-999);opacity:1;font-size:13px;font-weight:500}
     ::-webkit-scrollbar{display:none;width:0;height:0}
     *{scrollbar-width:none;-ms-overflow-style:none}
     #root{min-height:100vh;min-height:100dvh}
@@ -218,7 +219,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '8931ff3f431c';
+var APP_BUILD = '6f110896746f';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -351,7 +352,7 @@ const WARMUP = {
         items: [
           { name: "Вращение руками вперёд и назад", sets: "2 x 15 в каждую сторону", tip: "Разогревает плечевой сустав и ротаторную манжету",
             steps: ["Встань прямо, руки опущены вдоль тела", "Начни вращать обе руки вперёд  -  маленькие круги постепенно увеличиваются до максимальной амплитуды", "15 вращений вперёд, затем 15 назад", "Лопатки двигаются вместе с руками  -  не фиксируй их", "Если слышишь хруст  -  нормально, продолжай с малой амплитудой пока не исчезнет"] },
-          { name: "Face pull с резинкой", sets: "3 x 15", tip: "Укрепляет задние дельты  -  антагонист грудных, критично для здоровья плеч",
+          { name: "Тяга резинки к лицу (Face Pull)", sets: "3 x 15", tip: "Укрепляет задние дельты  -  антагонист грудных, критично для здоровья плеч",
             steps: ["Закрепи резинку на уровне лица за стойку или дверь", "Возьми резинку обеими руками нейтральным хватом (большие пальцы к себе)", "Встань прямо, небольшой шаг назад чтобы резинка была натянута", "Потяни резинку к лицу разводя локти в стороны  -  они должны оказаться выше плеч", "В конечной точке: запястья у висков, локти максимально отведены", "1 секунда задержка в конце, медленно вернись"] },
           { name: "Раскрытие груди махами рук", sets: "2 x 10", tip: "Открывает грудной отдел перед жимом в движении, без задержек",
             steps: ["Встань прямо, руки вытянуты перед собой на уровне груди, ладони друг к другу", "Плавно разведи прямые руки в стороны до лёгкого натяжения в груди, лопатки сходятся", "Не задерживаясь, верни руки вперёд", "С каждым повтором амплитуда чуть больше", "Без рывков: растягивает движение, а не инерция"] },
@@ -489,9 +490,9 @@ const WARMUP = {
         items: [
           { name: "Ягодичный мостик (Glute Bridge)", sets: "3 x 15, задержка 1 сек", tip: "Критично: неактивированные ягодицы в приседе = вся нагрузка уходит на квадры и поясницу",
             steps: ["Ляг на спину, колени согнуты, стопы на полу на ширине таза", "Руки вдоль тела ладонями вниз", "Упрись в пол пятками  -  не носками", "Напряги ягодицы и подними таз вверх до прямой линии бедро-корпус", "В верхней точке: сожми ягодицы максимально, задержись 1 секунду", "Медленно опусти таз  -  не кидай его на пол"] },
-          { name: "Clam Shell с резинкой", sets: "2 x 15 на каждую ногу", tip: "Активирует малую ягодичную  -  предотвращает заваливание колен внутрь в приседе",
+          { name: "Ракушка с резинкой (Clam Shell)", sets: "2 x 15 на каждую ногу", tip: "Активирует малую ягодичную  -  предотвращает заваливание колен внутрь в приседе",
             steps: ["Надень резинку чуть выше или на уровне колен", "Ляг на бок, ноги согнуты под 90°, бёдра согнуты под 45°", "Нижнюю руку под голову, верхней держись за пол перед собой для баланса", "Не меняя положения стоп  -  раскрой верхнее колено вверх как раковина моллюска", "Таз не поворачивается назад  -  только колено раскрывается", "15 повторений, перевернись на другой бок"] },
-          { name: "Monster Walk с резинкой", sets: "2 x 10 шагов в каждую сторону", tip: "Последний шаг активации  -  если ягодицы не включились после предыдущих упражнений, это покажет",
+          { name: "Шаги в стороны с резинкой (Monster Walk)", sets: "2 x 10 шагов в каждую сторону", tip: "Последний шаг активации  -  если ягодицы не включились после предыдущих упражнений, это покажет",
             steps: ["Резинка на коленях или чуть выше", "Встань в полуприсед  -  бёдра параллельны полу или чуть выше", "Шагай в сторону: одна нога уходит, другая подтягивается  -  но не полностью, держи ширину", "Руки перед собой для баланса", "10 шагов вправо, затем 10 влево  -  не выпрямляйся между шагами", "Чувствуешь жжение в средних ягодицах сбоку  -  всё правильно"] },
         ]
       },
@@ -529,7 +530,7 @@ const WARMUP = {
   },
 
   fullbody_a: {
-    label: "ФУЛЛ БАДИ A",
+    label: "ФУЛБАДИ A",
     sub: "Присед  |  Жим  |  Тяга",
     duration: "9-12 мин",
     why: "Фулл-бади нагружает всё тело за одну сессию. Разминка должна подготовить и нижнюю часть (присед), и плечевой пояс (жим), и поясницу (тяга)  -  пропуск любого блока повышает риск травмы.",
@@ -570,13 +571,13 @@ const WARMUP = {
       },
     ],
     avoid: [
-      "Не пропускай разминочные подходы  -  на фулл-бади суставы работают в трёх плоскостях за одну сессию",
+      "Не пропускай разминочные подходы  -  на фулбади суставы работают в трёх плоскостях за одну сессию",
       "Не делай статическую растяжку перед приседом и жимом  -  падает сила и теряется стабильность сустава",
       "Не ставь тяжёлый присед первым без прогрева голеностопа  -  пятки оторвутся и вес уйдёт вперёд",
     ],
   },
   fullbody_b: {
-    label: "ФУЛЛ БАДИ B",
+    label: "ФУЛБАДИ B",
     sub: "Жим ногами  |  Наклонная  |  Подтягивания",
     duration: "9-12 мин",
     why: "День с акцентом на жим ногами и вертикальные тяги. Особое внимание тазобедренному суставу и мобильности плеч для подтягиваний.",
@@ -599,7 +600,7 @@ const WARMUP = {
             steps: ["Свободный вис хватом сверху", "Плечи активно опускаются вниз от ушей", "Тело расслаблено, позвоночник вытягивается", "Если хват слабый  -  используй лямки"] },
           { name: "Разводка резинки перед собой", sets: "2 x 15", tip: "Активирует задние дельты и средние трапеции",
             steps: ["Резинка в руках хватом сверху на ширине плеч", "Разводишь руки в стороны до упора", "Лопатки сводятся в конечной точке", "Медленно возвращаешь"] },
-          { name: "Face pull с резинкой", sets: "2 x 15", tip: "Здоровье плечевого пояса перед вертикальными тягами",
+          { name: "Тяга резинки к лицу (Face Pull)", sets: "2 x 15", tip: "Здоровье плечевого пояса перед вертикальными тягами",
             steps: ["Резинка на уровне лица", "Тянешь к лицу разводя локти в стороны", "Большие пальцы смотрят назад в конечной точке", "Локти выше уровня плеч"] },
         ]
       },
@@ -623,7 +624,7 @@ const WARMUP = {
     ],
   },
   fullbody_c: {
-    label: "ФУЛЛ БАДИ C",
+    label: "ФУЛБАДИ C",
     sub: "Становая  |  Присед  |  Тяга",
     duration: "12-15 мин",
     why: "Самый тяжёлый день  -  становая тяга требует максимально тщательной подготовки поясницы и тазобедренного сустава. Экономия времени здесь оборачивается месяцами реабилитации.",
@@ -834,7 +835,7 @@ const ALTERNATIVES = {
     { id: "upright_row", name: "Тяга штанги к подбородку", sets: 3, reps: "10-12", rest: "90 сек", warn: true,
       steps: ["Хват чуть уже ширины плеч", "Тянешь локтями вверх - они ведут движение", "Гриф идёт по телу вертикально вверх", "Верхняя точка: локти на уровне ушей"],
       danger: "Узкий хват = импинджмент субакромиального пространства. Используй хват шире или заменяй на EZ-гриф. При болях в плечах - исключи полностью." },
-    { id: "w_press", name: "W-жим (Face Press)", sets: 3, reps: "12-15", rest: "90 сек", warn: true,
+    { id: "w_press", name: "Жим буквой W (Face Press)", sets: 3, reps: "12-15", rest: "90 сек", warn: true,
       steps: ["Блок на уровне лица, тянешь к ушам как face pull", "Затем жмёшь вверх как OHP из этой позиции", "Комбо движение для задних и средних дельт", "Маленький вес - сложная координация"],
       danger: "Не перегружай - комбинированное движение со свежими мышцами. Освой face pull и OHP по отдельности сначала." },
   ],
@@ -894,7 +895,7 @@ const ALTERNATIVES = {
     { id: "goblet_squat", name: "Приседания с гантелей (Goblet)", sets: 3, reps: "12-15", rest: "2 мин", warn: true,
       steps: ["Гантель вертикально у груди двумя руками", "Ноги чуть шире плеч, носки наружу", "Глубокий присед - локти отталкивают колени наружу в нижней точке", "Отличное упражнение для обучения технике приседа"],
       danger: "Относительно безопасный вариант. Следи за коленями - не внутрь. Вес перед собой смещает нагрузку на квадрицепс." },
-    { id: "somersault_squat", name: "Somersault Squat (Перекатной присед)", sets: 3, reps: "10-15", rest: "2 мин", warn: true,
+    { id: "somersault_squat", name: "Перекатной присед (Somersault Squat)", sets: 3, reps: "10-15", rest: "2 мин", warn: true,
       steps: [
         "Встань прямо, ноги на ширине плеч или чуть шире, носки наружу",
         "Возьми гирю или гантель двумя руками и опусти между ног как в свинге",
@@ -1217,7 +1218,7 @@ const ALTERNATIVES = {
     { id: "fb_lateral_alt1", name: "Махи в блоке", sets: 3, reps: "15-20", rest: "60 сек", warn: true,
       steps: ["Нижний блок с одной стороны", "Тянешь через сторону вверх", "Постоянное натяжение на всей амплитуде", "Поочерёдно каждую руку"],
       danger: "Импинджмент при подъёме выше уровня плеч с пронацией запястья." },
-    { id: "fb_lateral_alt2", name: "Face Pull для задних дельт", sets: 3, reps: "15-20", rest: "60 сек", warn: false,
+    { id: "fb_lateral_alt2", name: "Тяга к лицу для задних дельт (Face Pull)", sets: 3, reps: "15-20", rest: "60 сек", warn: false,
       steps: ["Канат на уровне лица", "Тянешь к лицу разводя локти", "Внешняя ротация плеча - здоровье сустава", "Маленький вес, высокие повторения"],
       danger: "Одно из наиболее полезных упражнений для здоровья плечевого пояса. Не пропускай." },
   ],
@@ -1250,7 +1251,7 @@ const ALTERNATIVES = {
     { id: "fb_plank_alt1", name: "Ролик для пресса (Ab Wheel)", sets: 3, reps: "8-12", rest: "90 сек", warn: true,
       steps: ["На коленях, ролик перед собой", "Медленно катишь вперёд, тело прямая линия", "Не прогибай поясницу в нижней точке", "Возвращаешься усилием пресса"],
       danger: "При прогибе поясницы в нижней точке = компрессия дисков. Начни с короткой амплитудой." },
-    { id: "fb_plank_alt2", name: "Dead Bug (Мёртвый жук)", sets: 3, reps: "10-12", rest: "60 сек", warn: false,
+    { id: "fb_plank_alt2", name: "Мёртвый жук (Dead Bug)", sets: 3, reps: "10-12", rest: "60 сек", warn: false,
       steps: ["Лёжа на спине, руки и ноги вверх", "Одновременно опускаешь противоположную руку и ногу", "Поясница прижата к полу всё время", "Медленно, с контролем дыхания"],
       danger: "Отрыв поясницы от пола = потеря нейтрали и нагрузка на диски. Начни без весов." },
   ],
@@ -1408,7 +1409,7 @@ const PROGRAM = {
 
 
   fullbody_a: {
-    label: "FB-A", name: "ФУЛЛ БАДИ A", sub: "Присед  |  Жим  |  Тяга", color: "#4488ff",
+    label: "FB-A", name: "ФУЛБАДИ A", sub: "Присед  |  Жим  |  Тяга", color: "#4488ff",
     exercises: [
       { id: "fb_squat", name: "Приседания со штангой", sets: 4, reps: "6-8", rest: "3 мин", warn: true,
         steps: ["Гриф на трапециях, ноги чуть шире плеч, носки наружу 30 градусов", "Присед до параллели или ниже - таз уходит назад и вниз", "Колени строго по линии носков, не завали внутрь", "Вставай через пятки, корпус поднимается синхронно с тазом", "Нейтральный позвоночник на всей амплитуде"],
@@ -1434,7 +1435,7 @@ const PROGRAM = {
     ]
   },
   fullbody_b: {
-    label: "FB-B", name: "ФУЛЛ БАДИ B", sub: "Наклонный жим  |  Тяга  |  Ноги", color: "#00d4aa",
+    label: "FB-B", name: "ФУЛБАДИ B", sub: "Наклонный жим  |  Тяга  |  Ноги", color: "#00d4aa",
     exercises: [
       { id: "fb_leg_press", name: "Жим ногами", sets: 4, reps: "10-12", rest: "3 мин", warn: true,
         steps: ["Ноги средняя ширина на платформе, носки чуть наружу", "Опускай до угла 90 в коленях, не меньше", "Не блокируй колени в верхней точке", "Пятки в платформу, не жми носками"],
@@ -1460,7 +1461,7 @@ const PROGRAM = {
     ]
   },
   fullbody_c: {
-    label: "FB-C", name: "ФУЛЛ БАДИ C", sub: "Тяга  |  Присед  |  Жим", color: "#c084fc",
+    label: "FB-C", name: "ФУЛБАДИ C", sub: "Тяга  |  Присед  |  Жим", color: "#c084fc",
     exercises: [
       { id: "fb_deadlift_c", name: "Становая тяга", sets: 4, reps: "5-6", rest: "4 мин", warn: true,
         steps: ["Штанга у голени, хват чуть шире ног", "Спина нейтральная - не горб, не гиперлордоз", "Отжимай пол ногами, а не тяни спиной", "Штанга ведёт по ногам весь путь вверх", "В верхней точке: бёдра вперёд, не прогибайся назад"],
@@ -1607,6 +1608,8 @@ function dataDefaults(d) {
   Object.keys(d.customWorkouts).forEach(function (k) { const c = d.customWorkouts[k]; if (c && Array.isArray(c.exercises)) c.exercises = c.exercises.map(customRow); });
   if (!d.customSets) d.customSets = {}; if (!d.addedEx) d.addedEx = {};
   if (!d.resuming) d.resuming = null; if (!d.dbMode) d.dbMode = "single"; if (!d.trash) d.trash = [];
+  // раньше программы назывались "ФУЛЛ БАДИ"; имя записано в каждой записи журнала. Свои тренировки не трогаем
+  Object.keys(d.history).forEach(function (k) { if (Array.isArray(d.history[k])) d.history[k].forEach(function (e) { if (e && /^ФУЛЛ БАДИ [ABC]$/.test(e.name || "")) e.name = "ФУЛБАДИ" + e.name.slice(9); }); });
   d = pruneOldKeys(d);
   if (!d.schedule) d.schedule = ["push",null,"pull",null,"legs",null,null];
   return d;
@@ -2134,7 +2137,7 @@ const EXTRA_EXERCISES = {
     { id: "cable_crunch", name: "Скручивания на блоке (Cable Crunch)", sets: 3, reps: "10-15", rest: "90 сек", warn: false,
       steps: ["Встань на колени лицом к верхнему блоку, канатная рукоять у лба или за шеей", "Бёдра неподвижны, таз остаётся над коленями", "Скручивай грудную клетку к тазу, округляя поясницу - работает пресс, а не руки", "Медленно вернись, сохраняя натяжение троса"],
       danger: "Не тяни руками и не садись назад на пятки - это превращает упражнение в тягу. Слишком большой вес даёт рывок поясницей: бери вес, с которым пресс сокращается плавно." },
-    { id: "pallof_press", name: "Pallof press (антиротация)", sets: 3, reps: "10-12 на сторону", rest: "60 сек", warn: false,
+    { id: "pallof_press", name: "Жим Паллофа (Pallof Press)", sets: 3, reps: "10-12 на сторону", rest: "60 сек", warn: false,
       steps: ["Встань боком к блоку или резинке, рукоять у груди, стопы на ширине плеч", "Напряги пресс и ягодицы, корпус не должен поворачиваться к блоку", "Выжми руки вперёд до полного выпрямления, пауза 2 секунды", "Медленно верни к груди, потом смени сторону"],
       danger: "Если корпус проворачивается - вес слишком большой. Не прогибай поясницу и не отклоняйся от блока." },
     { id: "russian_twist", name: "Русские скручивания (Russian Twist)", sets: 3, reps: "16-20", rest: "60 сек", warn: true,
@@ -2264,6 +2267,9 @@ Object.keys(EXTRA_EXERCISES).forEach(function (k) { if (!ALTERNATIVES[k]) ALTERN
 function kpRes(data, key) {
   return data.resuming && data.resuming.key === key ? data.resuming : null;
 }
+// Правится запись другого дня: та тренировка давно кончилась, отдых и цели на подход ей не нужны. Сегодняшнюю дополняют
+// прямо в зале, там всё как обычно
+function kpPast(data, key) { const r = kpRes(data, key); return !!r && r.date !== String(key).slice(0, 10); }
 // Правка, начатая сегодня: вчерашняя брошенная уже ни к чему не относится (её убирает kpDrop)
 function kpLive(data, today) {
   return data.resuming && String(data.resuming.key || "").slice(0, 10) === today ? data.resuming : null;
@@ -2536,7 +2542,12 @@ const LV_SAME = [
   ["Кроссовер на средней груди", "Кроссовер средний (Cable Fly)"],
   ["Кроссовер на верхней груди", "Кроссовер снизу вверх"],
   ["Махи на нижнем блоке", "Махи в блоке"],
-  ["Тяга к лицу (Face Pull)", "Face Pull для задних дельт", "Тяга к лицу для осанки (Face Pull)"],
+  ["Тяга к лицу (Face Pull)", "Тяга к лицу для задних дельт (Face Pull)", "Тяга к лицу для осанки (Face Pull)", "Face Pull для задних дельт"],
+  // прежние названия: остались в журнале и в своих тренировках
+  ["Мёртвый жук (Dead Bug)", "Dead Bug (Мёртвый жук)"],
+  ["Перекатной присед (Somersault Squat)", "Somersault Squat (Перекатной присед)"],
+  ["Жим буквой W (Face Press)", "W-жим (Face Press)"],
+  ["Жим Паллофа (Pallof Press)", "Pallof press (антиротация)"],
   ["Разводка гантелей в наклоне", "Обратные махи гантелями"],
   ["Разведение резинки перед собой", "Разводка резинки перед собой"],
   ["Отведение ноги назад в блоке", "Отведение ноги в блоке"],
@@ -2938,7 +2949,7 @@ function LvSkipped(props) {
   if (!list.length) return null;
   return (
     <div style={{ border: "1px dashed var(--bd-2a2a2a)", borderRadius: 12, padding: "12px 12px 6px 14px", marginBottom: 12 }}>
-      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("ПРОПУЩЕНО СЕГОДНЯ")}</div>
+      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps(lvEditing(props.data, key) ? "УБРАНО ИЗ ЗАПИСИ" : "ПРОПУЩЕНО СЕГОДНЯ")}</div>
       {list.map(e => {
         const s = lvSlot(props.data, key, props.base, e.id);
         return (
@@ -2999,7 +3010,7 @@ function LvClose(props) {
 
 // Окно упражнения: заменить, порядок, пропустить
 function LvMenu(props) {
-  const s = props.slot;
+  const s = props.slot, rec = props.editing;   // rec - открыта запись журнала: слова "сегодня" и "в следующий раз" не к месту
   const can = props.can;
   const moveBtn = (icon, text, on, onClick) => (
     <button key={text} onClick={on ? onClick : undefined} disabled={!on}
@@ -3015,11 +3026,11 @@ function LvMenu(props) {
         <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("УПРАЖНЕНИЕ " + props.no + " ИЗ " + props.total)}</div>
         <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3, marginBottom: 6 }}>{s.ex.name}</div>
         <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>
-          {s.done === 0 ? "Ещё не начато" : s.done >= s.n ? "Все подходы сделаны" : "Сделано подходов: " + s.done + " из " + s.n}
+          {s.done === 0 ? (rec ? "Подходы не отмечены" : "Ещё не начато") : s.done >= s.n ? "Все подходы сделаны" : "Сделано подходов: " + s.done + " из " + s.n}
           {s.swapped ? "  |  вместо: " + s.slot.name : ""}
-          {s.added ? "  |  добавлено сегодня" : ""}
+          {s.added ? (rec ? "  |  добавлено" : "  |  добавлено сегодня") : ""}
         </div>
-        {s.plan && (
+        {s.plan && !rec && (
           <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: props.ink(props.color), lineHeight: 1.5, marginTop: 6 }}>
             <LvIcon name="pin" size={14} />
             <span>{s.kept ? "Замена запомнена: так будет и в следующих тренировках" : "Запомнена замена: " + props.planName}</span>
@@ -3029,13 +3040,13 @@ function LvMenu(props) {
 
       {s.done < s.n && (
         <LvAction icon="swap" title="Заменить" onClick={props.onReplace}
-          sub={s.done > 0 ? "Сделанное останется (" + s.done + " " + lvWord(s.done, LV_SETS) + "), замена встанет следом: " + left + " " + lvWord(left, LV_SETS) : s.added ? "Другое упражнение на сегодня" : "Другое упражнение: на сегодня или насовсем"} />
+          sub={s.done > 0 ? "Сделанное останется (" + s.done + " " + lvWord(s.done, LV_SETS) + "), замена встанет следом: " + left + " " + lvWord(left, LV_SETS) : rec ? "Другое упражнение в этой записи" : s.added ? "Другое упражнение на сегодня" : "Другое упражнение: на сегодня или насовсем"} />
       )}
 
-      {s.swapped && !s.kept && !s.added && (
+      {s.swapped && !s.kept && !s.added && !rec && (
         <LvAction icon="pin" title="Запомнить замену" sub={"В следующих тренировках здесь будет: " + s.ex.name} onClick={props.onKeep} />
       )}
-      {s.plan && (
+      {s.plan && !rec && (
         <LvAction icon="unpin" title="Больше не заменять" sub={"Со следующей тренировки вернётся: " + s.slot.name + ". Сегодня ничего не изменится"} onClick={props.onForget} />
       )}
 
@@ -3047,10 +3058,10 @@ function LvMenu(props) {
       </div>
 
       {s.done === 0 && !s.added && (
-        <LvAction icon="skip" title="Пропустить сегодня" sub="В следующий раз упражнение вернётся" onClick={props.onSkip} />
+        <LvAction icon="skip" title={rec ? "Убрать из записи" : "Пропустить сегодня"} sub={rec ? "План и другие записи не изменятся" : "В следующий раз упражнение вернётся"} onClick={props.onSkip} />
       )}
       {s.done === 0 && s.added && (
-        <LvAction icon="trash" title="Убрать из тренировки" sub="Добавлено сегодня, подходов ещё нет" onClick={props.onSkip} />
+        <LvAction icon="trash" title="Убрать из тренировки" sub={rec ? "Подходов ещё нет" : "Добавлено сегодня, подходов ещё нет"} onClick={props.onSkip} />
       )}
       {s.done > 0 && s.done < s.n && (
         <LvAction icon="check" title={"Закончить на " + s.done + " " + lvWord(s.done, ["подходе", "подходах", "подходах"])} sub={"Несделанное уберётся (" + left + " " + lvWord(left, LV_SETS) + "), упражнение засчитается"} onClick={props.onSkip} />
@@ -3080,7 +3091,8 @@ function LvPicker(props) {
           <LvIcon name="close" size={18} />
         </button>
       </div>
-      {!s.added && (
+      {props.editing && <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.45, padding: "0 4px", marginBottom: 12 }}>Только в этой записи: план и другие тренировки не изменятся</div>}
+      {!s.added && !props.editing && (
         <div style={{ marginBottom: 12 }}>
           <div role="group" aria-label="На какой срок заменить" style={{ display: "flex", gap: 8, marginBottom: 6 }}>
             {[[false, "ТОЛЬКО СЕГОДНЯ"], [true, "ВСЕГДА"]].map(m => {
@@ -3145,7 +3157,7 @@ function LvOverview(props) {
     <LvSheet label="Состав тренировки" onClose={props.onClose} foot={<LvClose onClick={props.onClose} text="ГОТОВО" />}>
       <div style={{ padding: "0 4px 12px" }}>
         <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps(lvEditing(data, key) ? "СОСТАВ ЗАПИСИ" : "СОСТАВ НА СЕГОДНЯ")}</div>
-        <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>Правки действуют только на эту тренировку, кроме замен с выбором "ВСЕГДА". Нажатие на название - переход к упражнению.</div>
+        <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>{lvEditing(data, key) ? "Изменится только эта запись." : "Правки действуют только на эту тренировку, кроме замен с выбором \"ВСЕГДА\"."} Нажатие на название - переход к упражнению.</div>
       </div>
       {shown.map((e, i) => {
         const s = lvSlot(data, key, base, e.id);
@@ -3168,7 +3180,7 @@ function LvOverview(props) {
           </div>
         );
       })}
-      {skipped.length > 0 && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "14px 4px 8px" }}>{lvCaps("ПРОПУЩЕНО")}</div>}
+      {skipped.length > 0 && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "14px 4px 8px" }}>{lvCaps(lvEditing(data, key) ? "УБРАНО ИЗ ЗАПИСИ" : "ПРОПУЩЕНО")}</div>}
       {skipped.map(e => {
         const s = lvSlot(data, key, base, e.id);
         return (
@@ -3277,7 +3289,7 @@ function LvLayer(props) {
   let sheet = null;
   if (st && st.sheet === "menu" && s) {
     sheet = (
-      <LvMenu slot={s} can={lvCanMove(data, key, base, st.id)} no={shownIds.indexOf(st.id) + 1} total={shownIds.length} onClose={close}
+      <LvMenu slot={s} editing={lvEditing(data, key)} can={lvCanMove(data, key, base, st.id)} no={shownIds.indexOf(st.id) + 1} total={shownIds.length} onClose={close}
         color={props.color} ink={props.ink} planName={s.plan && lvFind(s.plan) ? lvFind(s.plan).name : ""}
         onKeep={() => { act("Замена запомнена: " + s.ex.name, d => lvKeep(d, key, base, st.id)); close(); }}
         onForget={() => { act("Замена больше не запоминается", d => lvForget(d, key, base, st.id)); close(); }}
@@ -3286,14 +3298,14 @@ function LvLayer(props) {
         onEnd={() => { act("Перенесено в конец", d => lvToEnd(d, key, base, st.id)); close(); }}
         onSkip={() => {
           const r = lvSkip(data, key, base, st.id);
-          const text = r.mode === "skip" ? "Пропущено: " + s.ex.name : r.mode === "remove" ? "Убрано: " + s.ex.name : "Закончено на " + r.kept + " " + lvWord(r.kept, ["подходе", "подходах", "подходах"]);
+          const text = r.mode === "skip" ? (lvEditing(data, key) ? "Убрано: " : "Пропущено: ") + s.ex.name : r.mode === "remove" ? "Убрано: " + s.ex.name : "Закончено на " + r.kept + " " + lvWord(r.kept, ["подходе", "подходах", "подходах"]);
           act(text, d => lvSkip(d, key, base, st.id).data);
           close();
         }} />
     );
   } else if (st && st.sheet === "pick" && s) {
     sheet = (
-      <LvPicker slot={s} slotId={st.id} all={props.pool()} busy={lvBusy(data, key, base)} color={props.color} ink={props.ink} onClose={close}
+      <LvPicker slot={s} editing={lvEditing(data, key)} slotId={st.id} all={props.pool()} busy={lvBusy(data, key, base)} color={props.color} ink={props.ink} onClose={close}
         onPick={(rec, always) => {
           const r = lvReplace(data, key, base, st.id, rec, always);
           const keep = always && !s.added;
@@ -3822,7 +3834,7 @@ function pwLast(entries, exId, skipDate, skipTs) {
     if (!d) return;
     const sets = (d.sets || []).filter(function (s) { return s && s.done && (s.w || (s.r && rxNoWeight(d.name))); }).map(function (s) { return { w: s.w ? String(s.w) : "", r: s.r }; });
     if (!sets.length) return;
-    if (!best || String(e.date) > String(best.date)) best = { date: e.date, sets: sets, mode: /гантел/i.test(String(d.name || "")) ? e.dbMode : "" };
+    if (!best || String(e.date) > String(best.date)) best = { date: e.date, sets: sets, mode: wtDumbbell(d.name) ? e.dbMode : "" };
   });
   return best;
 }
@@ -4005,11 +4017,11 @@ function PrNext(props) {
 // ==== ФАКТИЧЕСКИЕ ПОВТОРЫ (обе версии) ====
 // Раньше в подходе хранился только вес, повторы были диапазоном из программы ("8-10"). Теперь к подходу можно
 // записать, сколько повторов сделано на самом деле:
-//   - после отметки подхода в карточке отдыха появляется ряд чисел: одно нажатие во время отдыха - и повторы
-//     записаны (лишнего шага в самой тренировке нет: отдыхать всё равно надо);
-//   - в строке подхода стоит кнопка: показывает записанное число, по нажатию - окно с числами. В бете она есть всегда,
-//     в основной - у отмеченного подхода, на месте кнопок "-" и "+";
-//   - ничего не выдумывается: если число не выбрано, повторы остаются неизвестными, как раньше;
+//   - после отметки подхода карточка отдыха спрашивает, сколько было: в основной версии число вписывают в поле, в бете -
+//     нажимают в ряду (лишнего шага в самой тренировке нет: отдыхать всё равно надо);
+//   - в строке подхода то же число можно исправить: в основной - поле у отмеченного подхода, на месте кнопок "-" и "+",
+//     в бете - кнопка и окно с числами;
+//   - ничего не выдумывается: если число не записано, повторы остаются неизвестными, как раньше;
 //   - запись уходит в журнал (95x8), на свёрнутую выполненную карточку и в подсказку перед следующей тренировкой:
 //     "прошлый раз 8, 8, 7 - сначала 10 во всех подходах, потом прибавка веса" (двойная прогрессия).
 // У упражнений на время ("30 сек") повторов нет, там всё по-прежнему.
@@ -4017,7 +4029,8 @@ function PrNext(props) {
 // Тексты без "ты" и "вы". Всё, что тесты исполняют, лежит выше разделителя "Интерфейс" (его строка ниже).
 
 const RX_MAX = 200;        // больше в подходе не бывает: защита от опечатки
-const RX_ASK_H = 84;       // на столько вырастает карточка отдыха, когда в ней ряд чисел
+const RX_ASK_H = 84;       // на столько вырастает карточка отдыха беты, когда в ней ряд чисел
+const RP_ASK_H = 61;       // то же в основной версии: там одна строка с полем
 
 // Диапазон из программы: "8-10" -> { lo: 8, hi: 10 }, "12" -> { lo: 12, hi: 12 }, "10-12 на сторону" -> 10..12.
 // Упражнение на время или без чисел - null (повторы не записываются).
@@ -4188,7 +4201,7 @@ function rxFixNext(data, fix, reps, now) {
   const b = rxBlanksAfter(rxEntryAt(data, fix), fix)[0];
   return b ? { workout: fix.workout, ts: fix.ts, di: b.di, si: b.si, at: now } : null;
 }
-const RX_FIX_GAP = 300;    // мс: окно только что перешло к другому подходу, второе касание - случайное
+const RX_FIX_GAP = 300;    // мс, для кнопок с числами (бета): окно только что перешло к другому подходу, второе касание - случайное
 
 // ---- Поднятый вес: вес x повторы ----
 // Считается, только когда повторы известны у ВСЕХ подходов с весом: иначе число было бы меньше настоящего, а выглядело
@@ -4198,7 +4211,7 @@ const RX_FIX_GAP = 300;    // мс: окно только что перешло 
 // "кг/шт" - вес одной гантели, работают две. Одна гантель на обе руки (гоблет, пуловер) не удваивается
 function rxHands(name, mode) {
   const s = String(name || "");
-  return /гантел/i.test(s) && !/с гантел(ей|ью)/i.test(s) && (mode || "single") === "single" ? 2 : 1;
+  return wtDumbbell(s) && !/с гантел(ей|ью)/i.test(s) && (mode || "single") === "single" ? 2 : 1;
 }
 // Подходы одного упражнения [{ w, r }], только сделанные: { kg, n - с повторами, of - всего с весом }
 function rxExTons(name, planStr, sets, mode) {
@@ -4274,7 +4287,7 @@ function rxOwnWeight(name) {
 // Вес можно не вписывать: отягощения обычно нет вовсе (скручивания, отжимания, резинка). "С весом" - значит с весом
 function rxNoWeight(name) {
   const s = String(name || "");
-  if (/с весом|гантел|штанг|гриф|тренаж|блок/i.test(s)) return false;
+  if (/с весом|штанг|гриф|тренаж|блок/i.test(s) || wtDumbbell(s)) return false;
   return rxOwnWeight(s) || /скручивани|м[её]ртвый жук|подъ[её]мы y-t|ангелы|мостик|резинк|сведение лопаток|планка/i.test(s);
 }
 // Лучший подход тренировки по оценке: { e1, w, r }; sets - только сделанные [{ w, r }]. null - оценить не по чему
@@ -4298,7 +4311,7 @@ function rxE1Line(prog) {
 // с весом, но без оценки: [{ t, w }] }. Гантели в другом режиме (одна или пара) не сравниваются
 const RX_E1_MIN = 0.5;     // кг: меньший рост оценки - шум формулы
 function rxE1Past(entries, exId, name, mode) {
-  const out = { prior: 0, from: "", top: 0, blind: [] }, pair = /гантел/i.test(String(name || ""));
+  const out = { prior: 0, from: "", top: 0, blind: [] }, pair = wtDumbbell(name);
   entries.forEach(function (e) {
     if (pair && (e.dbMode || "single") !== (mode || "single")) return;
     (e.detail || []).forEach(function (x) {
@@ -4388,7 +4401,7 @@ function rxRuns(entries, exId, mode) {
   const byDate = {};
   (entries || []).forEach(function (e) {
     (e && e.detail || []).forEach(function (x) {
-      if (!x || x.id !== exId || (/гантел/i.test(x.name || "") && (e.dbMode || "single") !== (mode || "single"))) return;
+      if (!x || x.id !== exId || (wtDumbbell(x.name) && (e.dbMode || "single") !== (mode || "single"))) return;
       const sets = (x.sets || []).filter(function (s) { return s && s.done; }).map(function (s) { return { w: parseFloat(String(s.w).replace(",", ".")) || 0, r: s.r }; }).filter(function (s) { return s.w > 0; });
       if (!sets.length) return;
       byDate[e.date] = { t: Date.UTC(+e.date.slice(0, 4), +e.date.slice(5, 7) - 1, +e.date.slice(8, 10)) / 86400000, w: Math.max.apply(null, sets.map(function (s) { return s.w; })),
@@ -4438,30 +4451,47 @@ function rxHit(goal, reps) {
   return reps >= Number(goal) ? { text: ", цель " + goal + " взята", ok: true } : { text: ", цель " + goal, ok: false };
 }
 
+// Поле повторов: число вписывают с клавиатуры. Записывается сразу, по мере набора: телефон могут убрать в карман, не
+// закрыв клавиатуру. Лишнее (ноль первым, больше RX_MAX, буквы) просто не набирается, пустое поле убирает запись
+function rxTyped(text) {
+  const s = String(text || "").replace(/\D/g, "");
+  if (!s) return { text: "", reps: null };
+  const n = parseInt(s, 10);
+  return rxValid(n) ? { text: String(n), reps: n } : null;
+}
+
 // ---- Интерфейс ----
 // Основная версия; в бете вид свой - RxAsk и RxSheet в src/beta/reps.jsx.
-// Ряд чисел в панели отдыха: сколько повторов было в только что отмеченном подходе
-function RpAsk(props) {
-  const plan = rxPlan(props.plan);
-  if (!plan) return null;
-  const chips = rxChips(plan), known = rxValid(props.reps), hit = rxHit(props.goal, props.reps);
-  const cell = { flex: 1, minWidth: 0, height: 44, padding: 0, borderRadius: 10, border: "1px solid transparent", fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", transition: "background 0.15s" };
+function RpField(props) {
+  const [typed, setTyped] = useState(null);   // пока пишут - то, что набрано; иначе - записанное
   return (
-    <div style={{ paddingBottom: 8, marginBottom: 8, borderBottom: "1px solid var(--bd-2a2a35)" }}>
-      <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, display: "flex", overflow: "hidden", whiteSpace: "nowrap" }}>
-        {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name.split(" (")[0]}</span>}
-        <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}{hit && (hit.ok
+    <input className="rp" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" enterKeyHint="done" aria-label={props.label} placeholder={props.hint || "повт."}
+      value={typed !== null ? typed : rxValid(props.reps) ? String(props.reps) : ""}
+      onFocus={e => { setTyped(e.target.value); e.target.select(); }}
+      onChange={e => { const v = rxTyped(e.target.value); if (v) { setTyped(v.text); props.onSet(v.reps); } }}
+      onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+      onBlur={() => { setTyped(null); if (props.onDone) props.onDone(); }}
+      style={Object.assign({ minWidth: 0, padding: 0, outline: "none", color: "var(--tx-fff)", fontSize: 18, fontWeight: 700, fontFamily: "inherit" }, props.style)} />
+  );
+}
+
+// Вопрос в панели отдыха: сколько повторов было в только что отмеченном подходе. Слева слова, справа поле
+function RpAsk(props) {
+  if (!rxPlan(props.plan)) return null;
+  const known = rxValid(props.reps), hit = rxHit(props.goal, props.reps);
+  return (
+    <label style={{ display: "flex", alignItems: "center", gap: 12, paddingBottom: 8, marginBottom: 8, borderBottom: "1px solid var(--bd-2a2a35)" }}>
+      <span style={{ flex: 1, minWidth: 0, paddingLeft: 4, lineHeight: "20px", whiteSpace: "nowrap" }}>
+        <span style={{ display: "flex", fontSize: 13, color: "var(--tx-999)" }}>
+          {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name.split(" (")[0]}</span>}
+          <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1)}</span>
+        </span>
+        <span style={{ display: "block", fontSize: 14, color: "var(--tx-ccc)" }}>{known ? "Записано " + props.reps : "Сколько повторов?"}{hit && (hit.ok
           ? <span key="ok" className="app-anim" style={{ animation: "menuFade 0.25s ease-out", color: "var(--tx-00d4aa)", fontWeight: 600 }}>{hit.text}</span> : hit.text)}</span>
-      </div>
-      <div role="group" aria-label="Повторы" style={{ display: "flex", gap: 3 }}>
-        {chips.map(n => {
-          const sel = props.reps === n, inPlan = n >= plan.lo && n <= plan.hi;
-          return <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel} aria-label={"Повторов " + n}
-            style={Object.assign({}, cell, sel ? { background: props.color, color: "#000" } : inPlan ? { background: "var(--bg-1a1a22)", color: "var(--tx-fff)" } : { background: "none", color: "var(--tx-999)" })}>{n}</button>;
-        })}
-        <button onClick={props.onMore} aria-label="Другое число повторов" style={Object.assign({}, cell, { background: "none", color: "var(--tx-999)" })}>...</button>
-      </div>
-    </div>
+      </span>
+      <RpField reps={props.reps} onSet={props.onPick} label={"Повторы, подход " + (props.setIdx + 1)}
+        style={{ width: 84, height: 44, flexShrink: 0, boxSizing: "border-box", textAlign: "center", borderRadius: 10, border: "1px solid " + (known ? props.color : "var(--bd-333)"), background: "var(--bg-1a1a22)" }} />
+    </label>
   );
 }
 
@@ -4479,27 +4509,32 @@ function RpGoal(props) {
   );
 }
 
-// Окно выбора: все числа, диапазон программы светлее. Стоит выше панели отдыха
+// Окно для подхода из журнала: вписать, исправить или убрать повторы. Стоит вверху экрана: низ занимает клавиатура.
+// Вписали пустой подход - окно само переходит к следующему пустому, поле остаётся открытым для набора
 function RpSheet(props) {
-  const p = props.pick, plan = rxPlan(p.plan), nums = [];
-  for (let i = 1; i <= rxGridMax(plan); i++) nums.push(i);
-  const wide = { width: "100%", minHeight: 48, marginTop: 10, borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 13, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
+  const p = props.pick, id = p.name + "|" + p.setIdx + "|" + (p.at || 0), box = useRef(null);
+  const [typed, setTyped] = useState("");
+  useEffect(() => { setTyped(rxValid(props.reps) ? String(props.reps) : ""); if (box.current) { box.current.focus(); box.current.select(); } }, [id]);
+  const val = rxTyped(typed), ready = !!val && val.reps !== null;
+  const wide = { flex: 1, minHeight: 48, borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
   return (
-    <div className="app-anim" onClick={props.onClose} style={{ animation: "menuFade 0.18s ease-out", position: "fixed", inset: 0, background: "var(--scrim)", zIndex: 640, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div className="app-anim" role="dialog" aria-modal="true" aria-label={"Повторы, подход " + (p.setIdx + 1)} onClick={e => e.stopPropagation()}
-        style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", borderRadius: "16px 16px 0 0", padding: "20px 20px calc(20px + env(safe-area-inset-bottom))", width: "100%", maxWidth: 560, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch", boxSizing: "border-box" }}>
+    <div className="app-anim" onClick={props.onClose} style={{ animation: "menuFade 0.18s ease-out", position: "fixed", inset: 0, background: "var(--scrim)", zIndex: 640, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "calc(28px + var(--sat)) 14px 14px" }}>
+      <form className="app-anim" role="dialog" aria-modal="true" aria-label={"Повторы, подход " + (p.setIdx + 1)} onClick={e => e.stopPropagation()}
+        onSubmit={e => { e.preventDefault(); if (!ready) return; props.onPick(val.reps); if (p.left > 0 && box.current) box.current.focus(); }}
+        style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a35)", borderRadius: 16, padding: 20, width: "100%", maxWidth: 420, boxSizing: "border-box", boxShadow: "var(--shadow-pop)" }}>
         <div style={{ fontSize: 16, fontWeight: 700, color: "var(--tx-fff)" }}>Повторы, подход {p.setIdx + 1}</div>
         <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)", margin: "4px 0 14px" }}><span key={p.at || 0} className="app-anim" style={{ animation: p.at ? "menuFade 0.25s ease-out" : undefined }}>{p.name}{p.w ? ", " + ruText(p.w) : ""}.{p.plan ? <> По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span>.</> : null}{p.left > 0 ? " Дальше ещё без повторов: " + p.left + "." : ""}</span></div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
-          {nums.map(n => {
-            const sel = props.reps === n, inPlan = plan && n >= plan.lo && n <= plan.hi;
-            return <button key={n} onClick={() => props.onPick(n)} aria-pressed={sel}
-              style={{ minHeight: 48, padding: 0, borderRadius: 10, border: "1px solid " + (sel ? props.color : inPlan ? "var(--bd-333)" : "var(--bd-1a1a22)"), background: sel ? props.color : inPlan ? "var(--bg-1a1a22)" : "none", color: sel ? "#000" : inPlan ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 17, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{n}</button>;
-          })}
+        <div style={{ display: "flex", gap: 8 }}>
+          <input ref={box} className="rp" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" enterKeyHint={p.left > 0 ? "next" : "done"} aria-label="Число повторов" placeholder="повт." value={typed}
+            onChange={e => { const v = rxTyped(e.target.value); if (v) setTyped(v.text); }}
+            style={{ flex: 1, minWidth: 0, height: 52, padding: 0, boxSizing: "border-box", textAlign: "center", borderRadius: 10, border: "1px solid " + (ready ? props.color : "var(--bd-333)"), background: "var(--bg-1a1a22)", color: "var(--tx-fff)", fontSize: 22, fontWeight: 700, fontFamily: "inherit", outline: "none" }} />
+          <button type="submit" disabled={!ready} style={{ flex: 1, height: 52, borderRadius: 10, border: "none", background: ready ? props.color : "var(--bg-1a1a22)", color: ready ? "#000" : "var(--tx-888)", fontSize: 12, letterSpacing: 1, fontWeight: 700, cursor: ready ? "pointer" : "default", fontFamily: "inherit" }}>{p.left > 0 ? "ДАЛЬШЕ" : "СОХРАНИТЬ"}</button>
         </div>
-        {rxValid(props.reps) && <button style={wide} onClick={() => props.onPick(null)}>УБРАТЬ ЗАПИСЬ</button>}
-        <button style={wide} onClick={props.onClose}>ЗАКРЫТЬ</button>
-      </div>
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          {rxValid(props.reps) && <button type="button" style={wide} onClick={() => props.onPick(null)}>УБРАТЬ ЗАПИСЬ</button>}
+          <button type="button" style={wide} onClick={props.onClose}>ЗАКРЫТЬ</button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -4639,7 +4674,7 @@ function uxPriorBest(entries, exId, mode) {
   (entries || []).forEach(function (e) {
     (e.detail || []).forEach(function (d) {
       if (!d || d.id !== exId) return;
-      if (mode && e.dbMode && e.dbMode !== mode && /гантел/i.test(String(d.name || ""))) return;
+      if (mode && e.dbMode && e.dbMode !== mode && wtDumbbell(d.name)) return;
       (d.sets || []).forEach(function (s) {
         if (!s || !s.done) return;
         const w = parseFloat(s.w) || 0;
@@ -5311,6 +5346,10 @@ function wtKind(name) {
   return fxIsBarbell(name) ? "bar" : "";
 }
 
+// Гантели ли это: от ответа зависят подпись "кг/шт", сравнение записей и поднятый вес. Раньше искали слово "гантел", и
+// молотковые сгибания с жимом Арнольда числились без пары
+function wtDumbbell(name) { return wtKind(name) === "db"; }
+
 // Ряд гантелей в зале по записям журнала: "2.5", если там чаще 12.5 / 17.5 / 22.5, иначе "2". Помнится, пока журнал тот же
 let wtSeen = { history: null, row: "2" };
 function wtGuess(history) {
@@ -5319,7 +5358,7 @@ function wtGuess(history) {
   Object.keys(history || {}).forEach(function (day) {
     (history[day] || []).forEach(function (e) {
       (e && e.detail || []).forEach(function (d) {
-        if (!d || !/гантел/i.test(d.name || "")) return;
+        if (!d || !wtDumbbell(d.name)) return;
         (d.sets || []).forEach(function (s) {
           const w = fxWeight(s && s.w) / (e.dbMode === "total" ? 2 : 1);
           if (!s || !s.done || !(w > 10)) return;
@@ -5337,7 +5376,7 @@ function wtDbRow(data) { return data.dbRow === "2" || data.dbRow === "2.5" ? dat
 // Как упражнение берёт вес: { kind, row, total (вес пары гантелей), bar }
 function wtOf(data, exId, name) {
   const kind = wtKind(name);
-  return { kind: kind, row: kind === "db" || kind === "free" ? wtDbRow(data) : "2", total: data.dbMode === "total" && /гантел/i.test(name || ""), bar: kind === "bar" ? fxBarGet(exId, name) : 0 };
+  return { kind: kind, row: kind === "db" || kind === "free" ? wtDbRow(data) : "2", total: data.dbMode === "total" && kind === "db", bar: kind === "bar" ? fxBarGet(exId, name) : 0 };
 }
 
 function wtDumbbells(row, max) {
@@ -5436,6 +5475,8 @@ function App() {
   if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()));   // раньше всего, что спрашивает todayKey()
   const [data, setData] = useState(() => kpDrop(loadData(), todayKey()));   // kp* - сохранность записей, src/features/keep.jsx
   const [activeDay, setActiveDay] = useState(() => {
+    const fix = kpLive(data, todayKey());   // открыта правка записи - показываем её, иначе она осталась бы незамеченной
+    if (fix && (PROGRAM[fix.workout] || (data.customWorkouts || {})[fix.workout])) return fix.workout;
     const last = dayLast(Date.now());   // тренировка идёт - после перезапуска открыта она же
     if (last && (PROGRAM[last.workout] || (data.customWorkouts || {})[last.workout])) return last.workout;
     return scheduledDay(data.schedule);
@@ -5468,6 +5509,7 @@ function App() {
     dayRowTab.current = activeTab;
   }, [activeDay, warmPick, activeTab]);
   const foldTimers = useRef({});
+  const foldWait = useRef(null);                   // карточку пора свернуть, но в ней вписывают повторы: ключ карточки
   const foldDone = useRef({});                     // выполнено ли упражнение на последнем рендере: таймер ниже видит свежее
   const [swapModal, setSwapModal] = useState(null);
   // Окна правки тренировки на ходу (src/features/liveedit.jsx): null | { sheet, id }
@@ -6171,7 +6213,7 @@ function App() {
   }
 
   function isDumbbell(name) {
-    return /гантел/i.test(name || "");
+    return wtDumbbell(name);   // src/features/weights.jsx
   }
   function weightUnit(name, mode) {
     if (!isDumbbell(name)) return "кг";
@@ -6249,11 +6291,12 @@ function App() {
     const newDone = !cur.done;
     updateSet(exId, setIdx, "done", newDone);
     if (newDone) {
-      // Каждый закрытый подход начинает отдых заново
-      startTimer(restStr);
+      // Каждый закрытый подход начинает отдых заново. В записи другого дня отдыхать не от чего; повторы там - нажатием в строке
+      const past = kpPast(data, sessionKey);
+      if (!past) startTimer(restStr);
       lastExRef.current = sessionKey + "|" + exId;
       // во время отдыха карточка спросит, сколько повторов было (src/features/reps.jsx)
-      if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);
+      if (typeof rxPlan === "function") setRxAsk(!past && rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);
       // Звук (нужно нажатие), начало тренировки и рекорд: src/features/ux.jsx
       if (typeof uxOnSetDone === "function") uxOnSetDone({ data: data, setData: setData, sessionKey: sessionKey, activeDay: activeDay, session: session, exId: exId, setIdx: setIdx, weight: usedWeight, name: exName, unit: weightUnit(exName), show: setRecordPop });
       // Этот подход был последним в тренировке - предлагаем её завершить. Свежий счёт берём из progRef: getDayProgress внутри
@@ -6276,6 +6319,8 @@ function App() {
     clearTimeout(foldTimers.current[key]);
     foldTimers.current[key] = setTimeout(() => {
       setJustSet(cur => cur === mark ? null : cur);
+      const box = document.activeElement, card = box && box.className === "rp" && box.closest ? box.closest("[id^=exc-]") : null;
+      if (card && card.id === "exc-" + key.split("|")[1]) { foldWait.current = key; return; }   // допишут - свернётся
       setFoldEx(prev => { const n = { ...prev }; delete n[key]; return n; });
       // верх карточки уже выше экрана: после сворачивания она и начало следующей остались бы за краем
       const el = foldDone.current[key] && document.getElementById("exc-" + key.split("|")[1]);
@@ -6918,7 +6963,7 @@ function App() {
   // Нижняя панель вкладок (src/beta/nav.jsx, только в тестовой сборке): на её высоту поднимается всё, что прижато к низу
   const navLift = typeof NV_H === "number" ? NV_H : 0;
   // Карточка отдыха выше на ряд чисел, пока она спрашивает о повторах (src/features/reps.jsx)
-  const rxLift = rxAsk && typeof RX_ASK_H === "number" ? RX_ASK_H : 0;
+  const rxLift = !rxAsk ? 0 : typeof RxAsk === "function" ? RX_ASK_H : RP_ASK_H;
   // Текущее упражнение и "что дальше" для панели отдыха (src/features/prep.jsx)
   const fxItems = typeof fxCurrent === "function" ? getSessionExercises().filter(e => !isSkipped(e.id)).map(e => { const x = getExercise(e.id); const n = getExSets(e.id); return { id: e.id, exId: x.id, name: x.name, n: n, sets: Array.from({ length: n }, (_, i) => getSetData(x.id, i)) }; }) : null;
   const lastEx = lastExRef.current.indexOf(sessionKey + "|") === 0 ? lastExRef.current.slice(sessionKey.length + 1) : "";
@@ -7121,10 +7166,11 @@ function App() {
               // Подсказка прогрессии - до первой отметки и пока есть пустые подходы. Раньше исчезала от первого нажатия на "+",
               // кнопки уезжали вверх, и следующее нажатие приходилось мимо
               const hintSets = Array.from({ length: getExSets(baseEx.id) }, (_, si) => getSetData(ex.id, si));
-              const hintOn = hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);
+              const past = kpPast(data, sessionKey);   // запись другого дня: советы на следующий подход ни к чему
+              const hintOn = !past && hintSets.every(s => !s.done) && hintSets.some(s => !s.weight);
               // Повторы прошлого раза записаны: прибавка - когда верх диапазона взят во всех подходах (src/features/reps.jsx)
               const repTip = hintOn && typeof rxTip === "function" ? rxTip(data, activeDay, ex.id, ex.reps, todayKey(), kpRes(data, sessionKey)) : null;
-              const aim = skipped || editMode ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
+              const aim = skipped || editMode || past ? null : getAim(ex, getExSets(baseEx.id));   // цель следующего подхода
               const ease = hintOn ? getEase(ex) : null;   // после перерыва - вес легче, а не прибавка
               const stall = hintOn && !ease ? getStall(ex) : null;
               const soft = ease && (ease.to || !aim) ? ease : stall;   // одна плашка на оба случая: легче, чем в прошлый раз
@@ -7284,8 +7330,10 @@ function App() {
                             {!sd.done && <button onClick={e => nudge(e, more, true)} aria-label={"Подход " + (i + 1) + ": прибавить до " + ruText(more)} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
                             {sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && <span aria-hidden="true" style={{ ...cellLine, background: `${w.color}50` }} />}
                             {sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && (
-                              <button onClick={() => setRxPick({ exId: ex.id, setIdx: i, name: ex.name, plan: ex.reps })} aria-label={"Подход " + (i + 1) + (sd.reps ? ": повторов " + sd.reps + ". Изменить" : ": записать повторы")}
-                                style={{ ...stepBtn, width: 78, color: sd.reps ? "var(--tx-fff)" : "var(--tx-999)", fontSize: sd.reps ? 18 : 13, fontWeight: sd.reps ? 700 : 500 }}>{sd.reps ? "x " + sd.reps : "повторы"}</button>
+                              <label style={{ width: 78, height: 46, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: sd.reps ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 18, fontWeight: 700 }}>x
+                                <RpField reps={sd.reps} label={"Повторы, подход " + (i + 1)} onSet={n => setData(prev => rxSetReps(prev, sessionKey, ex.id, i, n))} onDone={() => { if (foldWait.current === foldKey) { foldWait.current = null; holdFold(foldKey, null); } }}
+                                  style={{ width: 36, height: 46, background: "none", border: "none" }} />
+                              </label>
                             )}
                           </div>
                           <button onClick={() => { holdFold(foldKey, mark); toggleDone(ex.id, i, ex.rest, ex.name, ex.reps); }} aria-pressed={!!sd.done} aria-label={"Подход " + (i + 1) + (sd.done ? " сделан. Снять отметку" : ": отметить")}
@@ -7536,7 +7584,7 @@ function App() {
           return (
             <div style={{ paddingTop: 20 }}>
               <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-                {(typeof UxCalendar === "function" ? [["log","ЖУРНАЛ"],["calendar","КАЛЕНДАРЬ"],["progress","ПРОГРЕССИЯ"]] : [["log","ЖУРНАЛ"],["progress","ПРОГРЕССИЯ"]]).map(m => (
+                {(typeof UxCalendar === "function" ? [["log","ЗАПИСИ"],["calendar","КАЛЕНДАРЬ"],["progress","ПРОГРЕССИЯ"]] : [["log","ЗАПИСИ"],["progress","ПРОГРЕССИЯ"]]).map(m => (
                   <button key={m[0]} onClick={() => { setJournalMode(m[0]); setJournalEx(null); }}
                     style={{ flex: 1, padding: "12px 8px", borderRadius: 10, border: `1px solid ${journalMode === m[0] ? w.color : "var(--bd-1a1a22)"}`, background: journalMode === m[0] ? `${w.color}18` : "var(--bg-0c0c0f)", color: journalMode === m[0] ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", fontWeight: journalMode === m[0] ? 700 : 400 }}>
                     {m[1]}
@@ -8558,9 +8606,10 @@ function App() {
           <div className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : "app-anim"} style={{ animation: done ? undefined : "upIn 0.25s ease-out", position: "fixed", bottom: 0, left: 0, right: 0, maxWidth: 560, margin: "0 auto", boxSizing: "border-box", zIndex: 500,
             background: done ? "var(--bg-0e1a13)" : "var(--bg-111)", borderTop: `1px solid ${done ? "#00d4aa50" : "var(--bd-2a2a35)"}`,
             borderRadius: "16px 16px 0 0", padding: "10px 14px max(10px, env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)", transition: "border-color 0.3s" }}>
-            {/* сколько повторов было: ряд сверху, кнопки отдыха остаются на своём месте */}
-            {rxAsk && typeof RpAsk === "function" && <RpAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color}
-              onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} />}
+            {/* сколько повторов было: строка с полем сверху, кнопки отдыха остаются на своём месте. key - у каждого подхода
+                своё поле: на iPhone нажатие галочки не закрывает клавиатуру, и набранное показалось бы у следующего подхода */}
+            {rxAsk && typeof RpAsk === "function" && <RpAsk key={rxAsk.exId + "|" + rxAsk.setIdx} name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color}
+              onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} />}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {/* Ring */}
             <div style={{ position: "relative", width: 52, height: 52, flexShrink: 0 }}>
@@ -8603,14 +8652,12 @@ function App() {
       {typeof LvLayer === "function" && activeTab === "workout" && <LvLayer state={liveEdit} onState={setLiveEdit} data={data} setData={setData} sessionKey={sessionKey} base={dayBase(activeDay)} pool={getAllExercises} color={w.color} ink={ink} timerOn={!!timer} lift={navLift + rxLift} onAdd={() => { setAddExModal(true); setAddExSearch(""); }} />}
 
       {/* Окно выбора числа повторов: в тестовой сборке свой вид (RxSheet, src/beta/reps.jsx) */}
-      {rxPick && typeof RxSheet !== "function" && typeof RpSheet === "function" && <RpSheet pick={rxPick} reps={getSetData(rxPick.exId, rxPick.setIdx).reps} color={w.color} onClose={() => setRxPick(null)}
-        onPick={n => { setData(prev => rxSetReps(prev, sessionKey, rxPick.exId, rxPick.setIdx, n)); setRxPick(null); }} />}
-      {/* То же окно для подхода из журнала: после выбора само переходит к следующему подходу без повторов */}
+      {/* Повторы подхода из журнала: после записи окно само переходит к следующему подходу без повторов */}
       {rxFix && (() => {
         const pick = rxFixPick(data, rxFix, weightUnit), Sheet = typeof RxSheet === "function" ? RxSheet : RpSheet;
         if (!pick) return null;
         const save = n => {
-          if (Date.now() - (rxFix.at || 0) < RX_FIX_GAP) return;
+          if (Sheet !== RpSheet && Date.now() - (rxFix.at || 0) < RX_FIX_GAP) return;   // где вписывают, второе касание безвредно: поле пустое
           setData(prev => rxFixReps(prev, rxFix, n));
           setRxFix(rxFixNext(data, rxFix, n, Date.now()));
         };
