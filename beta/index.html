@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '91b82dc709d2';
+var APP_BUILD = '7bc07dca42c7';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -11643,7 +11643,7 @@ function App() {
                             {!sd.done && <button onClick={e => nudge(e, less, false)} aria-label={"Подход " + (i + 1) + ": убавить" + (less ? " до " + less : "")} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
                             {!sd.done && <span aria-hidden="true" style={cellLine} />}
                             <label style={{ flex: sd.done ? "1 0 auto" : 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
-                              <input type="number" inputMode="decimal" className="wt" aria-label={"Вес, подход " + (i + 1)} placeholder={getSuggestedWeight(ex.id, i) || " - "} value={sd.weight}
+                              <input type="number" inputMode="decimal" className="wt" aria-label={"Вес, подход " + (i + 1)} placeholder={getSuggestedWeight(ex.id, i) || (repsTimed(ex.reps) ? "-" : "вес")} value={sd.weight}
                                 readOnly={sd.done}
                                 onFocus={() => { if (!sd.done) setWtOpen(mark); }}
                                 onClick={() => { if (sd.done) showToast("Сними отметку, чтобы изменить вес"); }}
@@ -11761,15 +11761,15 @@ function App() {
           const wu = WARMUP[activeDay] || null;
           if (!wu) return (
             <div style={{ paddingTop: 40, textAlign: "center" }}>
-              <div style={{ fontSize: 12, color: "var(--tx-888)", letterSpacing: 1, marginBottom: 12 }}>НЕТ РАЗМИНКИ</div>
-              <div style={{ fontSize: 12, color: "var(--tx-888)", lineHeight: 1.7 }}>Для этой тренировки разминка не задана.</div>
-              <div style={{ display: "flex", gap: 6, marginTop: 24, justifyContent: "center", flexWrap: "wrap" }}>
+              <div style={{ fontSize: 17, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 6 }}>Разминки нет</div>
+              <div style={{ maxWidth: 290, margin: "0 auto", fontSize: 13, color: "var(--tx-999)", lineHeight: 1.6 }}>Для своей тренировки она не задана. Можно открыть разминку другого дня:</div>
+              <div style={{ display: "flex", gap: 8, marginTop: 20, justifyContent: "center", flexWrap: "wrap" }}>
                 {Object.keys(WARMUP).map(day => {
                   const dp = PROGRAM[day];
                   if (!dp) return null;
                   return (
                     <button key={day} onClick={() => setActiveDay(day)}
-                      style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid var(--bd-1a1a22)", background: "var(--bg-0f0f12)", color: "var(--tx-888)", fontSize: 11, cursor: "pointer", fontFamily: "inherit" }}>
+                      style={{ padding: "8px 14px", borderRadius: 10, border: `1px solid ${dp.color}50`, background: `${dp.color}12`, color: ink(dp.color), fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>
                       {dp.name}
                     </button>
                   );
@@ -11913,9 +11913,7 @@ function App() {
               {/* Календарь: UxCalendar лежит в src/features/ux.jsx */}
               {journalMode === "calendar" && typeof UxCalendar === "function" && (
                 entries.length === 0 ? (
-                  <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--tx-888)", fontSize: 13, lineHeight: 1.7 }}>
-                    Журнал пуст.<br />Завершённые тренировки появятся здесь отметками по дням.
-                  </div>
+                  <EmptyNote icon="cal" title="Календарь пуст" text="Завершённые тренировки появятся здесь отметками по дням." color={w.color} ink={ink} onGo={() => goTab("workout")} />
                 ) : (
                   <UxCalendar entries={entries} today={todayKey()} colorOf={getPlanColor} ink={ink}
                     onOpen={en => {
@@ -11957,9 +11955,7 @@ function App() {
 
               {journalMode === "log" && (
                 entries.length === 0 ? (
-                  <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--tx-888)", fontSize: 13, lineHeight: 1.7 }}>
-                    Журнал пуст.<br />Заверши тренировку — появятся детали:<br />какие упражнения, сколько подходов и с каким весом.
-                  </div>
+                  <EmptyNote icon="log" title="Журнал пуст" text="Заверши тренировку, и здесь появятся упражнения, подходы и веса." color={w.color} ink={ink} onGo={() => goTab("workout")} />
                 ) : shown.length === 0 ? (
                   <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--tx-888)", fontSize: 13, lineHeight: 1.7 }}>
                     Ничего не найдено.<br />
@@ -12010,7 +12006,7 @@ function App() {
                           {!isResuming && (isOpen || detail.length === 0) && (
                             <button onClick={() => deleteHistoryEntry(entry.workout, entry.ts)}
                               style={{ marginLeft: "auto", padding: "9px 12px", borderRadius: 8, border: "1px solid var(--bd-241618)", background: "none", color: "var(--tx-cc7777)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44, flexShrink: 0 }}>
-                              Удалить
+                              УДАЛИТЬ
                             </button>
                           )}
                         </div>
@@ -12102,7 +12098,7 @@ function App() {
                     style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, cursor: "pointer" }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-999)" }}>КОРЗИНА</div>
-                      <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 3 }}>{(data.trash || []).length} удалённых  -  можно вернуть</div>
+                      <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 3 }}>{data.trash.length} {plural(data.trash.length, "запись", "записи", "записей")}, можно вернуть</div>
                     </div>
                     <div style={{ color: "var(--tx-888)", transform: trashOpen ? "rotate(90deg)" : "none", transition: "transform 0.2s", padding: "4px" }}><LineIcon name="right" size={18} /></div>
                   </div>
@@ -12117,7 +12113,7 @@ function App() {
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 13, color: "var(--tx-aaa)", fontWeight: 600 }}>{entry.name}</div>
                               <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 3 }}>
-                                {new Date(entry.date).toLocaleDateString("ru", { day: "numeric", month: "long" })}  |  {pct}%  |  {entry.done}/{entry.total}
+                                {new Date(entry.date).toLocaleDateString("ru", { day: "numeric", month: "long" })}  |  {entry.done}/{entry.total} подходов
                               </div>
                             </div>
                             <button onClick={() => restoreHistoryEntry(entry.ts)}
@@ -12205,9 +12201,7 @@ function App() {
                   );
                 })() : (
                   tracked.length === 0 ? (
-                    <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--tx-888)", fontSize: 13, lineHeight: 1.7 }}>
-                      Пока нет данных для прогрессии.<br />Заверши пару тренировок с записанными весами.
-                    </div>
+                    <EmptyNote icon="chart" title="Пока нет данных" text="Заверши пару тренировок с записанными весами, и здесь будет виден рост." color={w.color} ink={ink} onGo={() => goTab("workout")} />
                   ) : (() => {
                     const ov = getOverallProgress();
                     const groups = groupTrackedByWorkout();
@@ -12712,15 +12706,13 @@ function App() {
                   <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginTop: 20, marginBottom: 10 }}>МОИ ТРЕНИРОВКИ</div>
                   {Object.entries(data.customWorkouts).map(([id, cw]) => (
                     <div key={id} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderLeft: `3px solid ${cw.color}`, borderRadius: 10, padding: "14px 16px", marginBottom: 8 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 3 }}>{cw.name}</div>
-                          <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{exCount(cw.exercises.length)}</div>
-                        </div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 3, overflowWrap: "anywhere" }}>{cw.name}</div>
+                      <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{exCount(cw.exercises.length)}</div>
+                      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                         <button onClick={() => { setActiveDay(id); setPlanScreen(null); setActiveTab("workout"); }}
-                          style={{ padding: "6px 10px", borderRadius: 6, border: `1px solid ${cw.color}60`, background: `${cw.color}15`, color: ink(cw.color), fontSize: 11, cursor: "pointer", fontFamily: "inherit" }}>ОТКРЫТЬ</button>
+                          style={{ flex: "1 1 auto", padding: "6px 8px", borderRadius: 6, border: `1px solid ${cw.color}60`, background: `${cw.color}15`, color: ink(cw.color), fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>ОТКРЫТЬ</button>
                         <button onClick={() => startBuilder(id)}
-                          style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-888)", fontSize: 11, cursor: "pointer", fontFamily: "inherit" }}>ИЗМЕНИТЬ</button>
+                          style={{ flex: "1 1 auto", padding: "6px 8px", borderRadius: 6, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>ИЗМЕНИТЬ</button>
                         <DropButton onDrop={() => deleteCustomWorkout(id)} />
                       </div>
                     </div>
@@ -13025,7 +13017,7 @@ function DropButton(props) {
   }, [sure]);
   return (
     <button onClick={() => { if (sure) props.onDrop(); else setSure(true); }}
-      style={{ width: props.wide ? "100%" : undefined, padding: "6px 10px", borderRadius: 6, border: `1px solid ${sure ? "var(--tx-ff6b6b)" : "var(--bd-3a1a1a)"}`, background: "none", color: sure ? "var(--tx-ff6b6b)" : "var(--tx-cc7777)", fontSize: 11, fontWeight: sure ? 700 : 400, cursor: "pointer", fontFamily: "inherit" }}>
+      style={{ width: props.wide ? "100%" : undefined, padding: "6px 10px", borderRadius: props.wide ? 10 : 6, letterSpacing: 1, border: `1px solid ${sure ? "var(--tx-ff6b6b)" : "var(--bd-3a1a1a)"}`, background: "none", color: sure ? "var(--tx-ff6b6b)" : "var(--tx-cc7777)", fontSize: 11, fontWeight: sure ? 700 : 400, cursor: "pointer", fontFamily: "inherit" }}>
       {sure ? props.ask || "ТОЧНО?" : props.label || "УДАЛИТЬ"}
     </button>
   );
@@ -13083,7 +13075,8 @@ function WeightLine(props) {
 // Значки линиями: символы вроде галочки в строках запрещены (Babel на iOS), буквы "O" и "OK" вместо них читались как текст
 function LineIcon(props) {
   const d = { check: "M5 12.5l4.5 4.5L19 7.5", down: "M6 9.5l6 6 6-6",
-    up: "M6 14.5l6-6 6 6", right: "M9.5 6l6 6-6 6", left: "M14.5 6l-6 6 6 6", close: "M6.5 6.5l11 11M17.5 6.5l-11 11", plus: "M12 5.5v13M5.5 12h13", minus: "M5.5 12h13" }[props.name];
+    up: "M6 14.5l6-6 6 6", right: "M9.5 6l6 6-6 6", left: "M14.5 6l-6 6 6 6", close: "M6.5 6.5l11 11M17.5 6.5l-11 11", plus: "M12 5.5v13M5.5 12h13", minus: "M5.5 12h13",
+    log: "M8.5 6H20M8.5 12H20M8.5 18H20M4 6h.01M4 12h.01M4 18h.01", cal: "M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4", chart: "M4 19.5h16M5.5 15l4.5-5 3.5 3 5-7" }[props.name];
   return (
     <svg width={props.size || 22} height={props.size || 22} style={{ display: "block" }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={props.name === "check" ? 3.2 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{props.draw
       ? <path className="app-anim" d={d} pathLength="1" strokeDasharray="1" style={{ animation: "setTick 0.28s ease-out" }} />
@@ -13196,6 +13189,19 @@ function AchCelebration(props) {
         </button>
         {props.left > 0 && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginTop: 12 }}>{cap("ЕЩЁ " + props.left)}</div>}
       </div>
+    </div>
+  );
+}
+
+// Пустой экран журнала: что здесь будет и кнопка туда, откуда это берётся
+function EmptyNote(props) {
+  return (
+    <div style={{ textAlign: "center", padding: "56px 20px 40px" }}>
+      <div style={{ width: 64, height: 64, margin: "0 auto 18px", borderRadius: 20, display: "flex", alignItems: "center", justifyContent: "center", background: `${props.color}18`, border: `1px solid ${props.color}50`, color: props.ink(props.color) }}><LineIcon name={props.icon} size={28} /></div>
+      <div style={{ fontSize: 17, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 6 }}>{props.title}</div>
+      <div style={{ maxWidth: 290, margin: "0 auto 22px", fontSize: 13, lineHeight: 1.6, color: "var(--tx-999)" }}>{props.text}</div>
+      <button onClick={props.onGo}
+        style={{ minHeight: 48, padding: "0 24px", borderRadius: 12, border: "none", background: props.color, color: "#000", fontSize: 12, fontWeight: 700, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>К ТРЕНИРОВКЕ</button>
     </div>
   );
 }

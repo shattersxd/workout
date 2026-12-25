@@ -2555,7 +2555,7 @@ test('Marking an empty set takes the suggestion; with no suggestion it still ask
   assert(/if \(!sug && !repsTimed\(repsStr\)\) \{\s*showToast\("Впиши вес перед отметкой"\);\s*return;/.test(afterGuard),
     'without a suggestion the set must still be refused with the toast');
   assert(afterGuard.includes('updateSet(exId, setIdx, "weight", sug)'), 'suggestion must be written as the real weight');
-  assert(src.includes('placeholder={getSuggestedWeight(ex.id, i) || " - "}'), 'suggestion must show in the weight field');
+  assert(src.includes('placeholder={getSuggestedWeight(ex.id, i) || (repsTimed(ex.reps) ? "-" : "вес")}'), 'suggestion must show in the weight field');
   assert(html.includes('.wt::placeholder'), 'suggestion needs its own placeholder colour');
   info('Suggestion shown grey, taken on mark, guard intact');
 });
@@ -8887,6 +8887,22 @@ test('Workout list window: the closing button stays in view, only the list above
   assert(sheet.indexOf('{props.foot && <div style={{ flexShrink: 0') > sheet.indexOf('{props.children}') && sheet.includes('calc(12px + env(safe-area-inset-bottom))'), 'the button is outside the list and above the home indicator');
   assert(ui.includes('foot={<LvClose onClick={props.onClose} text="ГОТОВО" />}') && ui.split('text="ГОТОВО"').length === 2, 'one button, and it is the pinned one');
   info('foot of LvSheet');
+});
+
+test('Main version: an empty journal says what will be here and leads to the workout; the trash counts records in words', () => {
+  const r = runApp({ at: '2026-12-21T18:00:00', store: runStore({ history: {} }, false) });
+  r.act(a => a.setActiveTab('journal'));
+  [['log', 'Журнал пуст'], ['calendar', 'Календарь пуст'], ['progress', 'Пока нет данных']].forEach(m => {
+    r.act(a => a.setJournalMode(m[0])); const t = r.screen();
+    assert(t.includes(m[1]) && src.includes('title="' + m[1] + '"') && src.includes('onGo={() => goTab("workout")}'), m[0] + ': ' + t.slice(0, 200));
+  });
+  const S = runSeed(), rec = d => S.rec(d, 80, 5);
+  const p = runApp({ at: '2026-12-21T18:00:00', store: runStore({ history: { push: [rec('2026-12-14')] }, trash: [rec('2026-12-07')] }, false) });
+  p.act(a => a.setActiveTab('journal'));
+  assert(/1 запись ?, можно вернуть/.test(p.screen()), 'it said "1 удалённых": ' + (p.screen().match(/КОРЗИНА.{0,60}/) || ['no trash'])[0]);
+  // без прошлого веса поле говорит, что в него вписать; у упражнений на время вес не обязателен
+  assert(src.includes('(repsTimed(ex.reps) ? "-" : "вес")'), 'a dash next to the minus button looked like a second minus');
+  info('three empty screens, trash, weight field');
 });
 
 test('Main version: tabs are as wide as their words, so the gaps are equal; the line measures the tab', () => {
