@@ -2725,7 +2725,7 @@ test('formatVolume: kg until a tonne, then tonnes with one decimal', () => {
   assert(f(1449) === '1,4 ТОНН', 'one decimal, rounded, got ' + f(1449));
   assert(f(1450) === '1,5 ТОНН', 'rounds half up, got ' + f(1450));
   assert(f(25340) === '25,3 ТОНН', 'big totals, got ' + f(25340));
-  assert(src.includes('const totalVol = formatVolume(ov.totalVolume)') && src.includes('[totalVol.unit, totalVol.value]'),
+  assert(src.includes('const totalVol = formatVolume(ov.totalVolume)') && src.includes('[totalVol.unit.toLowerCase(), totalVol.value]'),
     'the all-time tile must use formatVolume');
   assert(!src.includes('["ТОНН", Math.round(ov.totalVolume / 1000)]'), 'the old always-tonnes tile is still there');
   info('418 КГ -> 1,0 ТОНН at 1000');
@@ -6318,7 +6318,7 @@ test('Live edit visuals: 44pt buttons, layers, safe areas, animation marks, neut
   assert(buttons.length >= 12, 'buttons found: ' + buttons.length);
   buttons.forEach((b, i) => assert(/(minHeight|height): (4[4-9]|[5-9]\d)\b/.test(b.slice(0, b.indexOf('>', b.indexOf('style={{')) + 1 || 900)), 'button #' + (i + 1) + ' is shorter than 44pt: ' + b.slice(0, 110).replace(/\s+/g, ' ')));
   const z = [...lvUi.matchAll(/zIndex: (\d+)/g)].map(m => +m[1]).sort();
-  assert(z.join() === '640,660', 'sheet 640, undo 660: ' + z.join());
+  assert(z.join() === '660' && lvUi.includes('zIndex: beta ? 640 : 240'), 'undo 660, sheet 640 in the test version, 240 (under the rest bar) in the main one: ' + z.join());
   assert(src.includes('zIndex: 500') && src.includes('zIndex: 999'), 'above the rest timer (500), below the plain toast (999)');
   assert((lvUi.match(/env\(safe-area-inset-bottom\)/g) || []).length >= 2 && !/inset: 0/.test(lvUi), 'sheets and the undo bar clear the home indicator; explicit edges');
   assert(lvUi.includes('bottom: `calc(${(props.timerOn ? (props.lift ? 128 : 92) : 28) + (props.lift || 0)}px + env(safe-area-inset-bottom))`'), 'the undo bar moves above the rest timer and above the bottom tab bar');
@@ -6977,7 +6977,7 @@ test('Reps, main version: the number is typed - in the rest bar, in the set row 
   assert((rpUi.match(/inputMode="numeric"/g) || []).length === 2 && !/type="number"/.test(rpUi), 'the keyboard of digits');
   assert(rpUi.includes('width: 84, height: 44') && rpUi.includes('flex: 1, minWidth: 0, height: 52') && src.includes('style={{ width: 36, height: 46,') && src.includes('<label style={{ width: 78, height: 46,'), '44pt');
   assert(rpUi.includes('role="dialog" aria-modal="true"') && /zIndex: 640/.test(rpUi) && rpUi.includes('alignItems: "flex-start"') && rpUi.includes('var(--sat)'), 'the window is above the rest bar and out of the way of the keyboard');
-  assert(rpUi.includes('УБРАТЬ ЗАПИСЬ') && rpUi.includes('onClick={() => props.onPick(null)}'), 'the record can be cleared');
+  assert(rpUi.includes('УБРАТЬ ПОВТОРЫ') && rpUi.includes('onClick={() => props.onPick(null)}'), 'the record can be cleared');
   const buttons = [...rpUi.matchAll(/<button\b/g)].map(m => rpUi.slice(m.index, m.index + 220));
   assert(buttons.length === 3 && /const wide = \{[^}]*minHeight: 48/.test(rpUi) && buttons.every(x => /height: 52\b|style=\{wide\}/.test(x)), 'buttons found: ' + buttons.length);
   assertNot(/#[0-9a-fA-F]{3,8}\b/.test(rpUi.replace(/\/\/.*$/gm, '').replace(/#000\b/g, '')), 'theme tokens and the day colour only');
@@ -7748,7 +7748,7 @@ test('Big journal: drawn in parts, the weights are collected once, labels say wh
   assert(/const logN = Math\.max\(logMore, openAt \+ 1\);/.test(src) && src.includes('ПОКАЗАТЬ ЕЩЁ ({shown.length - logN})'), 'the entry opened from the calendar is always drawn');
   assert(src.includes('key={entry.workout + "|" + (entry.ts || i)}'), 'a deleted entry does not hand its open state to the neighbour');
   assert(/if \(memo\.list && memo\.h === data\.history && memo\.s === data\.sessions && memo\.m === data\.dbMode && memo\.r === data\.resuming\) return memo\.list;/.test(src), 'one pass while the data is the same');
-  assert(src.includes('["СЕЙЧАС", ruText(last) + ') && src.includes('["РЕКОРД", ruText(maxAll) + ') && src.includes('|  сейчас {ruText(last)}') && !src.includes('макс {last}'), 'the last weight is not called the maximum');
+  assert(src.includes('["сейчас", ruText(last)]') && src.includes('["рекорд", ruText(maxAll)]') && src.includes('|  сейчас {ruText(last)}') && !src.includes('макс {last}'), 'the last weight is not called the maximum');
   assert((src.match(/ref=\{dayRow\}/g) || []).length === 2, 'the chosen workout is scrolled into view in both rows');
   info('30 entries at a time');
 });
@@ -8948,7 +8948,7 @@ test('Workout list window: the closing button stays in view, only the list above
   const ui = fs.readFileSync(path.join(__dirname, '../src/features/liveedit.jsx'), 'utf8');
   const sheet = ui.slice(ui.indexOf('function LvSheet('), ui.indexOf('function LvAction('));
   assert(/maxHeight: "88vh", height: props\.tall \? "88vh" : undefined, display: "flex", flexDirection: "column", overflow: "hidden"/.test(sheet) && /minHeight: 0, overflowY: "auto"/.test(sheet), 'the window is a column, its list scrolls');
-  assert(sheet.indexOf('{props.foot && <div style={{ flexShrink: 0') > sheet.indexOf('{props.children}') && sheet.includes('calc(12px + env(safe-area-inset-bottom))'), 'the button is outside the list and above the home indicator');
+  assert(sheet.indexOf('{props.foot && <div style={{ flexShrink: 0') > sheet.indexOf('{props.children}') && sheet.includes('calc(${12 + room}px + env(safe-area-inset-bottom))'), 'the button is outside the list and above the home indicator');
   assert(ui.includes('foot={<LvClose onClick={props.onClose} text="ГОТОВО" />}') && ui.split('text="ГОТОВО"').length === 2, 'one button, and it is the pinned one');
   info('foot of LvSheet');
 });
@@ -9127,7 +9127,7 @@ test('Journal: a finished record can be corrected too', () => {
   const S = runSeed(), r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) });
   r.act(a => a.setActiveTab('journal')); r.act(a => a.setOpenEntry(S.data.history.push[1].ts));
   assert(/ИЗМЕНИТЬ .*УДАЛИТЬ|УДАЛИТЬ .*ИЗМЕНИТЬ/.test(r.screen()), 'there was only "delete"');
-  assert(src.includes('maxWidth: 560, height: "85vh", overflowY') && lvUi.includes('<LvSheet tall label="Замена упражнения"'), 'windows with a search keep their height: the field used to slide under the keyboard');
+  assert(src.includes('<Sheet tall label="Добавить упражнение"') && lvUi.includes('<LvSheet tall label="Замена упражнения"'), 'windows with a search keep their height: the field used to slide under the keyboard');
   ['ДОПОЛНЕНИЕ', 'ДОПОЛНЯЕТСЯ', 'дополнять нечего'].forEach(t => assertNot(src.includes(t), 'one word for one thing: ' + t));
   const q = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }), e = q.a.getSessionExercises()[0];
   q.act(a => a.updateSet(e.id, 0, 'weight', '60')); q.act(a => a.toggleDone(e.id, 0, e.rest, e.name, e.reps)); assert(q.a.timer && q.a.rxAsk, 'a rest with its question');
@@ -9144,7 +9144,7 @@ test('Messages: a new one is not hidden by the timer of the previous one', () =>
   show('первое'); show('второе');
   assert(waits[0] === null && typeof waits[1] === 'function', 'the first timer still runs and hides the second message early');
   waits[1](); assert(shown.join() === 'первое,второе,', 'shown: ' + shown.join());
-  assert(src.includes('flexShrink: 0, whiteSpace: "nowrap", fontSize: 12, color: ink(w.color)'), 'the set counter breaks into two lines next to a long subtitle');
+  assert(lvUi.includes('<span style={{ whiteSpace: "nowrap", color: props.ink(props.color) }}>{props.count}</span>'), 'the set counter breaks into two lines next to a long subtitle');
   info('one timer for all messages');
 });
 
@@ -9457,6 +9457,24 @@ test('Editing a record: no "today" in the windows, and the record is on the scre
   const q = runApp({ at: '2026-12-22T19:00:00', store: r.store }); assert(q.a.activeDay === 'push' && /ПРАВКА ЗАПИСИ/.test(q.screen()), 'after a restart: ' + q.a.activeDay);
   const z = runApp({ at: '2026-12-25T19:00:00', store: q.store }); assert(!/ПРАВКА ЗАПИСИ/.test(z.screen()), 'an abandoned edit of another day is dropped');
   info('push stays open');
+});
+
+test('Design check: week bars without the running workout, all-time tonnes, the current set', () => {
+  const S = runSeed(), r = runApp({ at: '2026-12-22T18:00:00', store: runStore(S.data) }), id = S.ex[0].id;
+  const was = JSON.stringify(r.a.getOverallProgress().weeks);
+  r.act(a => a.toggleDone(id, 0, '2 мин', S.ex[0].name, S.ex[0].reps)); const o = r.a.getOverallProgress();
+  assert(o.todayOpen.volume > 0 && JSON.stringify(o.weeks) === was, 'one marked set changed the bar of the week');
+  assert(src.includes('allReps = ov.lifted.n > 0 && ov.lifted.n === ov.totalWorkouts'), 'the lifted weight is in the tile only when the reps of every workout are known');
+  assert(src.includes('const now = !sd.done && Array.from({ length: i }') && src.includes('color: now ? "var(--tx-fff)" : "var(--tx-888)"'), 'the first unmarked set stands out');
+});
+
+test('Design check: windows over a workout leave the rest bar in sight in the main version', () => {
+  const at = lvUi.indexOf('function LvSheet('), sheet = lvUi.slice(at, lvUi.indexOf('function LvAction('));
+  assert(sheet.includes('room = beta ? 0 : props.room || 0') && sheet.includes('${20 + room}px') && sheet.includes('${12 + room}px'), 'the list and the pinned button end above the bar');
+  assert(lvUi.split('room={room}').length === 4 && lvUi.split('room={props.room}').length === 4 && src.includes('room={timer ? 84 + rxLift : 0}'), 'all four windows know about the bar');
+  assert(/zIndex: 500/.test(src), 'the bar is above 240');
+  const wt = /\.wt::placeholder\{color:var\(--ph\)/.exec(html), ph = html.indexOf('input::placeholder,textarea::placeholder');
+  assert(wt && ph > 0 && ph < wt.index, 'search hints have a readable colour, weight hints keep their own');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

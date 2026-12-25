@@ -3003,9 +3003,9 @@ export default function App() {
     return monday.toISOString().slice(0, 10);
   }
 
-  function getWeeklyStats() {
-    // Объём и число тренировок по неделям, новые -> старые
-    const recs = collectExerciseData();
+  function getWeeklyStats(list) {
+    // Объём и число тренировок по неделям, новые -> старые. list - записи, если нужны не все
+    const recs = list || collectExerciseData();
     const byWeek = {};
     recs.forEach(r => {
       const wk = weekKey(r.date);
@@ -3022,12 +3022,13 @@ export default function App() {
 
   function getOverallProgress() {
     const recs = collectExerciseData();
-    const weeks = getWeeklyStats();
     const today = todayKey();
     const saved = Object.values(data.history || {}).flat().some(e => e.date === today);
     // Идущая и ещё не сохранённая тренировка в итоги не входит (в ачивках её тоже нет): of у неё - "дата|день", а не запись
     const isOpen = r => r.date === today && !r.src && typeof r.of[0] === "string";
     const todays = recs.filter(isOpen), kept = recs.filter(r => !isOpen(r));
+    // Столбики недель - по тем же записям, что и карточка над ними: один отмеченный подход превращал неделю в "?"
+    const weeks = getWeeklyStats(kept);
     const wtd = weekToDate(kept, today, saved);
     const cur = wtd.cur, prev = wtd.prev;
     const totalVolume = kept.reduce((a, r) => a + r.volume, 0);
@@ -3040,7 +3041,7 @@ export default function App() {
       view: rxWeekView(cur, prev), lifted: rxTonsAll(Object.values(data.history || {}).flat()),
       deltaWorkouts: cur.workouts - prev.workouts,
       weeks: weeks,
-      // сегодняшнее до сохранения в сравнение недель не идёт, но в "объёме по неделям" уже есть - разницу надо назвать
+      // сегодняшнее до сохранения в числа недель не идёт - об этом говорит строка под карточкой
       todayOpen: { volume: todays.reduce((a, r) => a + r.volume, 0), tons: todays.some(r => r.tons === null) ? null : todays.reduce((a, r) => a + r.tons, 0) },
     };
   }
@@ -3443,8 +3444,9 @@ export default function App() {
         {/* ===== WORKOUT ===== */}
         {activeTab === "workout" && (nx ? <NxSession x={nx} /> :
           <>
-            <div ref={dayRow} style={{ position: "relative", overflowX: "auto", paddingBottom: 4 }}>
-              <div style={{ display: "flex", gap: 8, padding: "12px 0 12px", minWidth: "max-content" }}>
+            {/* лента идёт до краёв экрана: обрезанная по полю кнопка выглядела поломкой */}
+            <div ref={dayRow} style={{ position: "relative", overflowX: "auto", margin: "0 -20px", paddingBottom: 4 }}>
+              <div style={{ display: "flex", gap: 8, padding: "16px 20px 10px", minWidth: "max-content" }}>
                 {getScheduledDayKeys().map(key => {
                   const day = getWorkout(key);
                   if (!day) return null;
@@ -3472,24 +3474,6 @@ export default function App() {
               next={(p => p && getWorkout(p.key) ? { name: getWorkout(p.key).name, when: p.when } : null)(nextPlanned(data.schedule, todayKey(), k => weekDone((data.history || {})[k], data.schedule, k, todayKey())))}
               onOpen={() => { setActiveTab("journal"); setJournalMode("log"); setJournalDay(null); setJournalQ(""); setJournalEx(null); setOpenEntry(doneToday.ts); }}
               onAgain={() => setAgainKey(sessionKey)} />}
-
-            {!doneToday && <div style={{ marginBottom: 12 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 6 }}>
-                <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: "var(--tx-888)" }}>{w.sub}</div>
-                <div style={{ flexShrink: 0, whiteSpace: "nowrap", fontSize: 12, color: ink(w.color) }}>{prog.done}/{prog.total} подходов</div>
-              </div>
-              {/* отрезок = упражнение, длина - по числу подходов */}
-              <div style={{ display: "flex", gap: 3 }}>
-                {getSessionExercises().filter(e => !isSkipped(e.id)).map(e => {
-                  const p = getExProgress(getExercise(e.id).id, getExSets(e.id));
-                  return (
-                    <div key={e.id} style={{ flex: p.total, height: 6, background: "var(--bg-1a1a22)", borderRadius: 3, overflow: "hidden" }}>
-                      <div style={{ height: "100%", width: (p.total ? p.done / p.total * 100 : 0) + "%", background: w.color, borderRadius: 3, transition: "width 0.4s ease-out" }} />
-                    </div>
-                  );
-                })}
-              </div>
-            </div>}
 
             {/* Напоминание о резервной копии - не мешаем, когда тренировка уже идёт */}
             {prog.done === 0 && backupDue(data, todayKey()) && (
@@ -3531,7 +3515,7 @@ export default function App() {
             {!doneToday && <div key={activeDay} className="app-anim" style={{ animation: "menuFade 0.2s ease-out" }}>
             {/* Вместо режима правки - обзор "СОСТАВ" (src/features/liveedit.jsx); прежний режим остаётся для сборки без модуля */}
             {typeof LvBar === "function" ? (
-              <LvBar data={data} sessionKey={sessionKey} base={dayBase(activeDay)} color={w.color} ink={ink} onOpen={() => setLiveEdit({ sheet: "list" })} />
+              <LvBar data={data} sessionKey={sessionKey} base={dayBase(activeDay)} color={w.color} ink={ink} sub={w.sub} count={prog.done + "/" + prog.total + " подходов"} onOpen={() => setLiveEdit({ sheet: "list" })} />
             ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
               <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1 }}>
@@ -3543,6 +3527,17 @@ export default function App() {
               </button>
             </div>
             )}
+            {/* отрезок = упражнение, длина - по числу подходов */}
+            <div style={{ display: "flex", gap: 3, marginBottom: 12 }}>
+              {getSessionExercises().filter(e => !isSkipped(e.id)).map(e => {
+                const p = getExProgress(getExercise(e.id).id, getExSets(e.id));
+                return (
+                  <div key={e.id} style={{ flex: p.total, height: 6, background: "var(--bg-1a1a22)", borderRadius: 3, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: (p.total ? p.done / p.total * 100 : 0) + "%", background: w.color, borderRadius: 3, transition: "width 0.4s ease-out" }} />
+                  </div>
+                );
+              })}
+            </div>
 
             {getSessionExercises().map((baseEx, exIdx, exList) => {
               const skipped = isSkipped(baseEx.id);
@@ -3612,7 +3607,7 @@ export default function App() {
                       {/* План, а после выполнения - что получилось. Строка на всю ширину под названием, переносится целыми словами */}
                       <div style={{ fontSize: 13, color: "var(--tx-999)", marginTop: 3, lineHeight: 1.4 }}>
                         {allDone && !skipped
-                          ? ruText(setsResult(Array.from({ length: getExSets(baseEx.id) }, (_, si) => getSetData(ex.id, si).weight), weightUnit(ex.name))) + (typeof rxList === "function" && rxList(hintSets, hintSets.length) ? ", повторы " + rxList(hintSets, hintSets.length) : "")
+                          ? ruText(setsResult(Array.from({ length: getExSets(baseEx.id) }, (_, si) => getSetData(ex.id, si).weight), weightUnit(ex.name))) + (typeof rxList === "function" && rxList(hintSets, hintSets.length) ? ", повт. " + rxList(hintSets, hintSets.length) : "")
                           : folded && exProg.done > 0 ? exProg.done + " из " + exProg.total + " подходов" : setsLine + ", отдых " + ex.rest}
                       </div>
                     </div>
@@ -3692,6 +3687,8 @@ export default function App() {
                     {Array.from({ length: getExSets(baseEx.id) }, (_, i) => {
                       const sd = getSetData(ex.id, i);
                       const mark = foldKey + "|" + i;
+                      // подход, который делают сейчас (первый неотмеченный): номер и рамка ярче. Без цвета дня - цвет значит "сделано"
+                      const now = !sd.done && Array.from({ length: i }, (_, k) => getSetData(ex.id, k).done).every(Boolean);
                       const fresh = sd.done && justSet === mark;
                       const sug = getSuggestedWeight(ex.id, i);
                       const less = wtNext(wtHow, sd.weight || sug, -1), more = wtNext(wtHow, sd.weight || sug, 1);
@@ -3700,9 +3697,9 @@ export default function App() {
                       return (
                         <div key={i} className={added ? "app-anim" : undefined} style={{ animation: added ? "menuFade 0.24s ease-out" : undefined }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <div style={{ fontSize: 13, color: "var(--tx-888)", width: 18, textAlign: "center", flexShrink: 0, fontWeight: 600 }}>{i + 1}</div>
+                          <div style={{ fontSize: 13, color: now ? "var(--tx-fff)" : "var(--tx-888)", width: 18, textAlign: "center", flexShrink: 0, fontWeight: now ? 700 : 600 }}>{i + 1}</div>
                           {/* у отмеченного подхода на месте "-" и "+" - записанные повторы */}
-                          <div style={{ flex: 1, display: "flex", alignItems: "center", background: sd.done ? `${w.color}12` : "var(--bg-0c0c0f)", borderRadius: 12, minHeight: 48, minWidth: 0, border: `1px solid ${sd.done ? w.color + "50" : "var(--bd-1e1e28)"}`, transition: "border-color 0.2s, background 0.2s" }}>
+                          <div style={{ flex: 1, display: "flex", alignItems: "center", background: sd.done ? `${w.color}12` : "var(--bg-0c0c0f)", borderRadius: 12, minHeight: 48, minWidth: 0, border: `1px solid ${sd.done ? w.color + "50" : now ? "var(--bd-333)" : "var(--bd-1e1e28)"}`, transition: "border-color 0.2s, background 0.2s" }}>
                             {sd.done && <span style={{ flex: "0 1 44px" }} />}
                             {!sd.done && <button onClick={e => nudge(e, less, false)} aria-label={"Подход " + (i + 1) + ": убавить" + (less ? " до " + ruText(less) : "")} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
                             {!sd.done && <span aria-hidden="true" style={cellLine} />}
@@ -3804,13 +3801,13 @@ export default function App() {
 
             <div style={{ marginTop: 8 }}>
               {prog.exDone < prog.need && (
-                <div style={{ textAlign: "center", fontSize: 12, color: "var(--tx-888)", marginBottom: 10, padding: "8px 12px", background: "var(--bg-111)", borderRadius: 8, border: "1px solid var(--bd-222)" }}>
+                <div style={{ textAlign: "center", fontSize: 12, color: "var(--tx-888)", marginBottom: 10 }}>
                   {prog.exDone > 0 ? `${prog.exDone} / ${prog.need} упражнений выполнено` : exNeedText(prog.need)}
                 </div>
               )}
               <button onClick={finishWorkout}
                 disabled={prog.exDone < prog.need}
-                style={{ width: "100%", padding: 16, background: prog.exDone >= prog.need ? w.color : "var(--bg-1a1a22)", border: `1px solid ${prog.exDone >= prog.need ? "transparent" : "var(--bd-333)"}`, borderRadius: 10, color: prog.exDone >= prog.need ? "#000" : "var(--tx-888)", fontSize: 13, fontWeight: 700, letterSpacing: 1, cursor: prog.exDone >= prog.need ? "pointer" : "default", fontFamily: "inherit", transition: "all 0.3s" }}>
+                style={{ width: "100%", padding: 16, background: prog.exDone >= prog.need ? w.color : "none", border: `1px solid ${prog.exDone >= prog.need ? "transparent" : "var(--bd-222)"}`, borderRadius: 10, color: prog.exDone >= prog.need ? "#000" : "var(--tx-888)", fontSize: 13, fontWeight: 700, letterSpacing: 1, cursor: prog.exDone >= prog.need ? "pointer" : "default", fontFamily: "inherit", transition: "all 0.3s" }}>
                 {kpRes(data, sessionKey) ? "СОХРАНИТЬ ПРАВКУ" : "ЗАВЕРШИТЬ ТРЕНИРОВКУ"}
               </button>
             </div>
@@ -3857,14 +3854,14 @@ export default function App() {
           }); };
           return (
             <div style={{ paddingTop: 16 }}>
-              <div ref={dayRow} style={{ position: "relative", overflowX: "auto", paddingBottom: 4, marginBottom: 16 }}>
-                <div style={{ display: "flex", gap: 6, minWidth: "max-content" }}>
+              <div ref={dayRow} style={{ position: "relative", overflowX: "auto", margin: "0 -20px 14px", paddingBottom: 4 }}>
+                <div style={{ display: "flex", gap: 8, padding: "0 20px", minWidth: "max-content" }}>
                   {Object.keys(WARMUP).map(day => {
                     const dayProg = PROGRAM[day];
                     if (!dayProg) return null;
                     return (
                       <button key={day} aria-pressed={warmDay === day} onClick={() => pickWarm(day)}
-                        style={{ minWidth: 72, padding: "8px 10px", borderRadius: 8, border: `1px solid ${warmDay === day ? dayProg.color : "var(--bd-1a1a22)"}`, background: warmDay === day ? `${dayProg.color}18` : "var(--bg-0c0c0f)", color: warmDay === day ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
+                        style={{ minWidth: 72, minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${warmDay === day ? dayProg.color : "var(--bd-1a1a22)"}`, background: warmDay === day ? `${dayProg.color}18` : "var(--bg-0c0c0f)", color: warmDay === day ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 11, letterSpacing: 1, fontWeight: warmDay === day ? 700 : 400, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
                         {dayProg.name}
                       </button>
                     );
@@ -3971,7 +3968,7 @@ export default function App() {
           const logN = Math.max(logMore, openAt + 1);
 
           return (
-            <div style={{ paddingTop: 20 }}>
+            <div style={{ paddingTop: 16 }}>
               <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
                 {(typeof UxCalendar === "function" ? [["log","ЗАПИСИ"],["calendar","КАЛЕНДАРЬ"],["progress","ПРОГРЕССИЯ"]] : [["log","ЗАПИСИ"],["progress","ПРОГРЕССИЯ"]]).map(m => (
                   <button key={m[0]} onClick={() => { setJournalMode(m[0]); setJournalEx(null); }}
@@ -3997,7 +3994,7 @@ export default function App() {
               {journalMode === "log" && entries.length > 0 && (
                 <div style={{ marginBottom: 14 }}>
                   {dayOpts.length > 1 && (
-                    <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 10 }}>
+                    <div style={{ display: "flex", gap: 8, overflowX: "auto", margin: "0 -20px", padding: "0 20px 10px" }}>
                       {[{ key: null, name: "ВСЕ", color: w.color }].concat(dayOpts).map(o => {
                         const on = dayFilter === o.key;
                         return (
@@ -4121,7 +4118,7 @@ export default function App() {
                             })}
                           </div>
                           {detail.length > 0 && (
-                            <div style={{ color: isOpen ? ink(day.color) : "var(--tx-888)", transform: isOpen ? "rotate(90deg)" : "none", transition: "all 0.2s", flexShrink: 0, padding: "6px 4px" }}><LineIcon name="right" size={18} /></div>
+                            <div style={{ color: isOpen ? ink(day.color) : "var(--tx-888)", transform: isOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s", flexShrink: 0, padding: "6px 4px" }}><LineIcon name="down" size={18} /></div>
                           )}
                         </div>
 
@@ -4178,7 +4175,7 @@ export default function App() {
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-999)" }}>КОРЗИНА</div>
                       <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 3 }}>{data.trash.length} {plural(data.trash.length, "запись", "записи", "записей")}, можно вернуть</div>
                     </div>
-                    <div style={{ color: "var(--tx-888)", transform: trashOpen ? "rotate(90deg)" : "none", transition: "transform 0.2s", padding: "4px" }}><LineIcon name="right" size={18} /></div>
+                    <div style={{ color: "var(--tx-888)", transform: trashOpen ? "rotate(180deg)" : "none", transition: "transform 0.2s", padding: "4px" }}><LineIcon name="down" size={18} /></div>
                   </div>
 
                   {trashOpen && (
@@ -4224,10 +4221,10 @@ export default function App() {
                       <div style={{ fontSize: 15, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 16 }}>{journalEx.name}</div>
 
                       <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-                        {[["СЕЙЧАС", ruText(last) + " " + unit], ["РЕКОРД", ruText(maxAll) + " " + unit], ["ПРИРОСТ", (delta >= 0 ? "+" : "") + ruText(delta)]].map(s => (
+                        {[["сейчас", ruText(last)], ["рекорд", ruText(maxAll)], ["за всё время", (delta > 0 ? "+" : "") + ruText(delta), delta]].map(s => (
                           <div key={s[0]} style={{ flex: 1, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 6px", textAlign: "center" }}>
-                            <div style={{ fontSize: 15, fontWeight: 700, color: s[0] === "ПРИРОСТ" ? (delta > 0 ? "var(--tx-00d4aa)" : delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-888)") : "var(--tx-ddd)", marginBottom: 3 }}>{s[1]}</div>
-                            <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1 }}>{s[0]}</div>
+                            <div style={{ fontSize: 20, fontWeight: 700, color: s[2] > 0 ? "var(--tx-7fc79a)" : s[2] < 0 ? "var(--tx-ff6b6b)" : "var(--tx-ddd)", marginBottom: 2, whiteSpace: "nowrap" }}>{s[1]}<span style={{ fontSize: 12, fontWeight: 600, color: "var(--tx-888)", marginLeft: 4 }}>{unit}</span></div>
+                            <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 0.3 }}>{s[0]}</div>
                           </div>
                         ))}
                       </div>
@@ -4241,7 +4238,7 @@ export default function App() {
                               <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 4 }}>К ПРОШЛОЙ НЕДЕЛЕ</div>
                               <div style={{ fontSize: 12, color: "var(--tx-888)" }}>было {ruText(wd.prev)}, стало {ruText(wd.cur)} {unit}</div>
                             </div>
-                            <div style={{ fontSize: 17, fontWeight: 700, color: wd.delta > 0 ? "var(--tx-00d4aa)" : wd.delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)", flexShrink: 0 }}>
+                            <div style={{ fontSize: 17, fontWeight: 700, color: wd.delta > 0 ? "var(--tx-7fc79a)" : wd.delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)", flexShrink: 0 }}>
                               {wd.delta > 0 ? "+" : ""}{ruText(wd.delta)}
                             </div>
                           </div>
@@ -4289,20 +4286,22 @@ export default function App() {
                     const bars = rxWeekBars(ov.weeks.slice(0, 8)), maxWeekVol = Math.max.apply(null, bars.list.map(b => b.v || 0).concat([1]));
                     const todayKg = wv.byTons ? ov.todayOpen.tons : ov.todayOpen.volume;
                     const totalVol = formatVolume(ov.totalVolume);
+                    // повторы известны у всех тренировок - в плитке поднятый вес: сумма весов рядом с тоннами недели выглядела ошибкой
+                    const allReps = ov.lifted.n > 0 && ov.lifted.n === ov.totalWorkouts, liftedAll = rxTonText(ov.lifted.kg).split(" ");
                     return (
                     <>
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>ЗА ВСЁ ВРЕМЯ</div>
                       <div style={{ display: "flex", gap: 8, marginBottom: ov.lifted.n > 0 ? 8 : 16 }}>
-                        {[[plural(ov.totalWorkouts, "ТРЕНИРОВКА", "ТРЕНИРОВКИ", "ТРЕНИРОВОК"), ov.totalWorkouts], [plural(ov.totalSets, "ПОДХОД", "ПОДХОДА", "ПОДХОДОВ"), ov.totalSets], [totalVol.unit, totalVol.value]].map(s => (
+                        {[[plural(ov.totalWorkouts, "тренировка", "тренировки", "тренировок"), ov.totalWorkouts], [plural(ov.totalSets, "подход", "подхода", "подходов"), ov.totalSets], allReps ? [liftedAll[1] === "т" ? "тонн" : "кг", liftedAll[0]] : [totalVol.unit.toLowerCase(), totalVol.value]].map(s => (
                           <div key={s[0]} style={{ flex: 1, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 6px", textAlign: "center" }}>
-                            <div style={{ fontSize: 17, fontWeight: 700, color: "var(--tx-ddd)", marginBottom: 3 }}>{s[1]}</div>
-                            <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1 }}>{s[0]}</div>
+                            <div style={{ fontSize: 20, fontWeight: 700, color: "var(--tx-ddd)", marginBottom: 2 }}>{s[1]}</div>
+                            <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 0.3 }}>{s[0]}</div>
                           </div>
                         ))}
                       </div>
 
                       {ov.lifted.n > 0 && <div style={{ fontSize: 12, lineHeight: 1.5, color: "var(--tx-888)", marginBottom: 16 }}>
-                        {totalVol.unit === "КГ" ? "Килограммы" : "Тонны"} выше - сумма весов без повторов, как в ачивках. С повторами поднято <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{rxTonText(ov.lifted.kg)}</span> за {ov.lifted.n} {plural(ov.lifted.n, "тренировку", "тренировки", "тренировок")}, где они записаны у всех подходов.
+                        {allReps ? "Сумма весов без повторов, как в ачивках: " + totalVol.value + (totalVol.unit === "КГ" ? " кг" : " т") : <>{totalVol.unit === "КГ" ? "Килограммы" : "Тонны"} выше - сумма весов без повторов, как в ачивках. С повторами поднято <span style={{ color: "var(--tx-ccc)", fontWeight: 600 }}>{rxTonText(ov.lifted.kg)}</span> за {ov.lifted.n} {plural(ov.lifted.n, "тренировку", "тренировки", "тренировок")}, где они записаны у всех подходов.</>}
                       </div>}
 
                       <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>ЭТА НЕДЕЛЯ К ПРОШЛОЙ</div>
@@ -4318,11 +4317,11 @@ export default function App() {
                           </div>
                           {ov.curWeek.workouts > 0 && !Math.round(wv.delta) && <div style={{ fontSize: 13, color: "var(--tx-999)" }}>столько же</div>}
                           {ov.curWeek.workouts > 0 && !!Math.round(wv.delta) && <div style={{ textAlign: "right" }}>
-                            <div style={{ fontSize: 18, fontWeight: 700, color: wv.delta > 0 ? "var(--tx-00d4aa)" : wv.delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)" }}>
+                            <div style={{ fontSize: 18, fontWeight: 700, color: wv.delta > 0 ? "var(--tx-7fc79a)" : wv.delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)" }}>
                               {wv.delta > 0 ? "+" : ""}{wv.byTons ? rxTonText(wv.delta) : Math.round(wv.delta)}
                             </div>
                             {wv.pct !== null && (
-                              <div style={{ fontSize: 11, color: wv.pct > 0 ? "var(--tx-00d4aa)" : wv.pct < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)", marginTop: 2 }}>
+                              <div style={{ fontSize: 11, color: wv.pct > 0 ? "var(--tx-7fc79a)" : wv.pct < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)", marginTop: 2 }}>
                                 {wv.pct > 0 ? "+" : ""}{wv.pct}%
                               </div>
                             )}
@@ -4330,7 +4329,7 @@ export default function App() {
                         </div>
                         {ov.curWeek.workouts > 0 && <div style={{ display: "flex", gap: 16, fontSize: 11, color: "var(--tx-888)", paddingTop: 12, borderTop: "1px solid var(--bd-1a1a22)" }}>
                           <span>тренировок: <span style={{ color: "var(--tx-aaa)" }}>{ov.curWeek.workouts}</span>
-                            {ov.deltaWorkouts !== 0 && <span style={{ color: ov.deltaWorkouts > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)" }}> ({ov.deltaWorkouts > 0 ? "+" : ""}{ov.deltaWorkouts})</span>}
+                            {ov.deltaWorkouts !== 0 && <span style={{ color: ov.deltaWorkouts > 0 ? "var(--tx-7fc79a)" : "var(--tx-ff6b6b)" }}> ({ov.deltaWorkouts > 0 ? "+" : ""}{ov.deltaWorkouts})</span>}
                           </span>
                           <span>подходов: <span style={{ color: "var(--tx-aaa)" }}>{ov.curWeek.sets}</span></span>
                         </div>}
@@ -4341,7 +4340,7 @@ export default function App() {
                       {ov.weeks.length > 1 && (
                         <>
                           <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 10 }}>{bars.byTons ? "ПОДНЯТО ПО НЕДЕЛЯМ" : "СУММА ВЕСОВ ПО НЕДЕЛЯМ"}</div>
-                          <div style={{ display: "flex", gap: 4, alignItems: "flex-end", height: 90, background: "var(--bg-0a0a0c)", borderRadius: 10, padding: "12px 10px", border: "1px solid var(--bd-161620)", marginBottom: 6 }}>
+                          <div style={{ display: "flex", gap: 4, alignItems: "flex-end", height: 106, background: "var(--bg-0a0a0c)", borderRadius: 10, padding: "12px 10px", border: "1px solid var(--bd-161620)", marginBottom: 6 }}>
                             {bars.list.slice().reverse().map((wk, wi, arr) => {
                               const h = Math.max(4, Math.round(((wk.v || 0) / maxWeekVol) * 58));
                               const isLast = wi === arr.length - 1;
@@ -4353,7 +4352,7 @@ export default function App() {
                               );
                             })}
                           </div>
-                          <div style={{ display: "flex", gap: 4, marginBottom: bars.list.some(b => b.v === null) ? 8 : 24 }}>
+                          <div style={{ display: "flex", gap: 4, padding: "0 11px", marginBottom: bars.list.some(b => b.v === null) ? 8 : 24 }}>
                             {ov.weeks.slice(0, 8).reverse().map((wk, wi) => (
                               <div key={wi} style={{ flex: 1, fontSize: 11, color: "var(--tx-888)", textAlign: "center", minWidth: 0, overflow: "hidden" }}>
                                 {dayMonth(wk.week)}
@@ -4366,6 +4365,7 @@ export default function App() {
 
                       <MuLoad load={muLoad(data.history, todayKey(), muGroupMap(getAllExercises()))} color={w.color} />
 
+                      {groups.length > 0 && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 14 }}>ПРИРОСТ ВЕСА ЗА ВСЁ ВРЕМЯ</div>}
                       {groups.map(g => (
                         <div key={g.key} style={{ marginBottom: 20 }}>
                           <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8, paddingBottom: 6, borderBottom: `1px solid ${g.color}30`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -4386,13 +4386,13 @@ export default function App() {
                                   <div style={{ fontSize: 11, color: "var(--tx-888)" }}>
                                     {t.count} {plural(t.count, "тренировка", "тренировки", "тренировок")}  |  сейчас {ruText(last)} {weightUnit(t.name, p.length ? p[0].mode : "")}
                                     {wd && wd.delta !== 0 && (
-                                      <>  |  за неделю <span style={{ color: wd.delta > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)" }}>{wd.delta > 0 ? "+" : ""}{ruText(wd.delta)}</span></>
+                                      <>  |  за неделю <span style={{ color: wd.delta > 0 ? "var(--tx-7fc79a)" : "var(--tx-ff6b6b)" }}>{wd.delta > 0 ? "+" : ""}{ruText(wd.delta)}</span></>
                                     )}
                                   </div>
                                 </div>
                                 {d !== 0 && (
-                                  <div style={{ fontSize: 13, fontWeight: 700, color: d > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)", flexShrink: 0 }}>
-                                    {d > 0 ? "+" : ""}{ruText(d)}
+                                  <div style={{ fontSize: 13, fontWeight: 700, color: d > 0 ? "var(--tx-7fc79a)" : "var(--tx-ff6b6b)", flexShrink: 0 }}>
+                                    {d > 0 ? "+" : ""}{ruText(d)} кг
                                   </div>
                                 )}
                                 <div style={{ color: "var(--tx-888)", flexShrink: 0 }}><LineIcon name="right" size={18} /></div>
@@ -4451,7 +4451,7 @@ export default function App() {
                     <div style={{ fontSize: 13, color: "var(--tx-ddd)", fontWeight: 600 }}>{ex.name}</div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       {delta !== null && (
-                        <span style={{ fontSize: 11, color: delta > 0 ? "var(--tx-00d4aa)" : delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-888)",
+                        <span style={{ fontSize: 11, color: delta > 0 ? "var(--tx-7fc79a)" : delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-888)",
                           background: delta > 0 ? "#00d4aa15" : delta < 0 ? "#ff4d4d15" : "var(--bg-1a1a22)",
                           padding: "2px 7px", borderRadius: 4 }}>
                           {delta > 0 ? "+" : ""}{delta} кг
@@ -4512,7 +4512,7 @@ export default function App() {
           const got = achUnlocked(st).length;
           const total = ACHIEVEMENTS.length;
           return (
-            <div style={{ paddingTop: 20 }}>
+            <div style={{ paddingTop: nx ? 20 : 16 }}>
               <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
                 {[["ВСЕГО", st.workouts, nx ? nxPlural(st.workouts, "тренировка", "тренировки", "тренировок") : plural(st.workouts, "тренировка", "тренировки", "тренировок")], ["СТРИК", st.curStreak, nx ? nxPlural(st.curStreak, "неделя", "недели", "недель") + " подряд" : plural(st.curStreak, "неделя", "недели", "недель") + " подряд"], ["PPL", st.cycles, nx ? nxPlural(st.cycles, "полный цикл", "полных цикла", "полных циклов") : plural(st.cycles, "полный цикл", "полных цикла", "полных циклов")]].map(function(item) {
                   return (
@@ -4662,8 +4662,8 @@ export default function App() {
                           </div>
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                          <button disabled={idx === 0} onClick={() => moveBuilderEx(idx, -1)} aria-label={"Выше: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, color: "var(--tx-999)", cursor: "pointer", padding: 0, opacity: idx === 0 ? 0.35 : 1 }}><LineIcon name="up" size={20} /></button>
-                          <button disabled={idx === builderExercises.length - 1} onClick={() => moveBuilderEx(idx, 1)} aria-label={"Ниже: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, color: "var(--tx-999)", cursor: "pointer", padding: 0, opacity: idx === builderExercises.length - 1 ? 0.35 : 1 }}><LineIcon name="down" size={20} /></button>
+                          <button disabled={idx === 0} onClick={() => moveBuilderEx(idx, -1)} aria-label={"Выше: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, color: "var(--tx-999)", cursor: "pointer", padding: 0, opacity: idx === 0 ? 0.35 : 1 }}>{typeof LvIcon === "function" ? <LvIcon name="up" size={18} /> : <LineIcon name="up" size={20} />}</button>
+                          <button disabled={idx === builderExercises.length - 1} onClick={() => moveBuilderEx(idx, 1)} aria-label={"Ниже: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, color: "var(--tx-999)", cursor: "pointer", padding: 0, opacity: idx === builderExercises.length - 1 ? 0.35 : 1 }}>{typeof LvIcon === "function" ? <LvIcon name="down" size={18} /> : <LineIcon name="down" size={20} />}</button>
                         </div>
                         <button onClick={() => toggleBuilderExercise(ex)} aria-label={"Убрать: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: "var(--tx-ff5555)", cursor: "pointer", padding: 0, marginRight: -8 }}><LineIcon name="close" size={20} /></button>
                       </div>
@@ -4841,6 +4841,8 @@ export default function App() {
         // занято и то упражнение, что стоит в слоте заменой (lvBusy, src/features/liveedit.jsx): иначе два слота писали бы подходы в одно место
         const busyMap = typeof lvBusy === "function" ? lvBusy(data, sessionKey, dayBase(activeDay)) : null;
         const inSession = busyMap ? Object.keys(busyMap) : getSessionExercises().map(e => e.id);
+        const Sheet = typeof LvSheet === "function" ? LvSheet : null;   // то же окно, что у "Замены" и "Состава"
+        if (!Sheet) return null;
         const q = addExSearch.trim().toLowerCase();
         const filtered = q
           ? all.filter(e => typeof lvMatch !== "function" || lvMatch(e, q))
@@ -4848,42 +4850,38 @@ export default function App() {
         const groups = {};
         filtered.forEach(e => { const g = e._group || "Другое"; if (!groups[g]) groups[g] = []; groups[g].push(e); });
         return (
-          <div className="app-anim" style={{ animation: "menuFade 0.18s ease-out", position: "fixed", inset: 0, background: "var(--scrim)", zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}
-            onClick={() => setAddExModal(false)}>
-            <div className="app-anim" onClick={e => e.stopPropagation()}
-              style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", borderRadius: "16px 16px 0 0", padding: `20px 20px calc(${timer ? 104 + rxLift : 30}px + env(safe-area-inset-bottom))`, width: "100%", maxWidth: 560, height: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)" }}>ДОБАВИТЬ УПРАЖНЕНИЕ</div>
-                <button onClick={() => setAddExModal(false)} aria-label="Закрыть"
-                  style={{ width: 44, height: 44, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 10, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-888)", cursor: "pointer", fontFamily: "inherit" }}><LineIcon name="close" size={20} /></button>
-              </div>
-              <input value={addExSearch} onChange={e => setAddExSearch(e.target.value)}
-                placeholder="Поиск по названию или группе..."
-                style={{ width: "100%", background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "12px 14px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", outline: "none", marginBottom: 16, boxSizing: "border-box" }} />
-              {filtered.length === 0 && <div style={{ fontSize: 13, color: "var(--tx-888)", padding: "8px 4px 20px" }}>Ничего не нашлось</div>}
-              {Object.entries(groups).map(([group, list]) => (
-                <div key={group} style={{ marginBottom: 18 }}>
-                  <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8, paddingBottom: 6, borderBottom: "1px solid var(--bd-1a1a22)", display: "flex", justifyContent: "space-between" }}>
-                    <span>{groupTitle(group)}</span>
-                    <span style={{ color: "var(--tx-888)" }}>{list.length}</span>
-                  </div>
-                  {list.map(ex => {
-                    const already = busyMap && typeof lvIsBusy === "function" ? lvIsBusy(busyMap, ex) : inSession.indexOf(ex.id) >= 0;
-                    return (
-                      <div key={ex.id} onClick={() => { if (!already) { addExerciseToSession(ex); setAddExModal(false); } }}
-                        style={{ display: "flex", alignItems: "center", gap: 10, background: already ? "var(--bg-0a0a0c)" : "var(--bg-0f0f12)", border: `1px solid ${already ? "var(--bd-161620)" : "var(--bd-1a1a22)"}`, borderRadius: 10, padding: "12px 14px", marginBottom: 6, cursor: already ? "default" : "pointer", opacity: already ? 0.45 : 1 }}>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontSize: 13, color: already ? "var(--tx-888)" : "var(--tx-fff)", fontWeight: 600 }}>{ex.name}</div>
-                          <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 3 }}>{ex.sets} x {ex.reps} | {ex.rest}</div>
-                        </div>
-                        <div style={{ color: already ? "var(--tx-888)" : ink(w.color), flexShrink: 0 }}><LineIcon name={already ? "check" : "plus"} /></div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+          <Sheet tall label="Добавить упражнение" room={timer ? 84 + rxLift : 0} onClose={() => setAddExModal(false)}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3 }}>Добавить упражнение</div>
+              <button onClick={() => setAddExModal(false)} aria-label="Закрыть"
+                style={{ width: 44, height: 44, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 11, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-888)", cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}><LineIcon name="close" size={20} /></button>
             </div>
-          </div>
+            <input value={addExSearch} onChange={e => setAddExSearch(e.target.value)}
+              placeholder="Поиск: название или группа"
+              style={{ width: "100%", background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 12, padding: "13px 14px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", outline: "none", marginBottom: 14, boxSizing: "border-box" }} />
+            {filtered.length === 0 && <div style={{ fontSize: 13, color: "var(--tx-888)", padding: "8px 0 20px" }}>Ничего не нашлось</div>}
+            {Object.entries(groups).map(([group, list]) => (
+              <div key={group} style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8, display: "flex", justifyContent: "space-between" }}>
+                  <span>{groupTitle(group)}</span>
+                  <span>{list.length}</span>
+                </div>
+                {list.map(ex => {
+                  const already = busyMap && typeof lvIsBusy === "function" ? lvIsBusy(busyMap, ex) : inSession.indexOf(ex.id) >= 0;
+                  return (
+                    <button key={ex.id} className="lv-row" disabled={already} onClick={() => { addExerciseToSession(ex); setAddExModal(false); }}
+                      style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", marginBottom: 6, borderRadius: 12, border: "1px solid var(--bd-1a1a22)", background: "var(--bg-0f0f12)", opacity: already ? 0.45 : 1, cursor: already ? "default" : "pointer", fontFamily: "inherit", textAlign: "left" }}>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: already ? "var(--tx-888)" : "var(--tx-fff)", lineHeight: 1.35 }}>{ex.name}</span>
+                        <span style={{ display: "block", fontSize: 11, color: "var(--tx-888)", marginTop: 3 }}>{already ? "уже в тренировке" : ex.sets + " x " + ex.reps + "  |  " + ex.rest}</span>
+                      </span>
+                      <span style={{ color: already ? "var(--tx-888)" : ink(w.color), display: "flex", flexShrink: 0 }}><LineIcon name={already ? "check" : "plus"} /></span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </Sheet>
         );
       })()}
 
@@ -5022,7 +5020,7 @@ export default function App() {
               <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {done
                   ? <span style={{ fontSize: 20 }}>💪</span>
-                  : <span style={{ fontSize: 15, fontWeight: 700, color: "var(--tx-fff)" }}>
+                  : <span style={{ fontSize: mins > 9 ? 15 : 18, fontWeight: 700, color: "var(--tx-fff)" }}>
                       {mins > 0 ? `${mins}:${String(secs).padStart(2,"0")}` : secs}
                     </span>}
               </div>

@@ -539,7 +539,7 @@ function LvMenuButton(props) {
   );
 }
 
-// Строка над списком: сколько упражнений сегодня и кнопка обзора
+// Строка над списком: мышцы дня (sub), счёт подходов (count), сколько упражнений сегодня и кнопка обзора
 function LvBar(props) {
   const ids = lvIds(props.data, props.sessionKey, props.base);
   const skipped = ids.filter(id => lvIsSkipped(props.data, props.sessionKey, id)).length;
@@ -547,8 +547,9 @@ function LvBar(props) {
   const changed = lvChanged(props.data, props.sessionKey);
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
-      <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.5, minWidth: 0 }}>
-        {shown} {lvWord(shown, LV_EXES)}{skipped > 0 ? "  |  пропущено: " + skipped : ""}
+      <div style={{ fontSize: 12, color: "var(--tx-888)", lineHeight: 1.5, minWidth: 0 }}>
+        {props.sub && <div>{props.sub}</div>}
+        {props.count && <><span style={{ whiteSpace: "nowrap", color: props.ink(props.color) }}>{props.count}</span>  |  </>}{shown} {lvWord(shown, LV_EXES)}{skipped > 0 ? "  |  пропущено: " + skipped : ""}
         {changed && <>  |  <span style={{ color: props.ink(props.color) }}>изменено</span></>}
       </div>
       <button onClick={props.onOpen}
@@ -587,17 +588,20 @@ function LvSkipped(props) {
 // Нижнее окно: общий каркас
 // foot - кнопка, закреплённая внизу: прокручивается только содержимое над ней
 // tall - окно с поиском: высота не меняется, иначе при коротком списке поле поиска съезжало вниз, под клавиатуру
+// room - место под панель отдыха. В основной версии панель видна поверх окна (ищешь замену - видишь, сколько осталось),
+// в бете окно закрывает её вместе с вкладками внизу
 function LvSheet(props) {
+  const beta = APP_VARIANT === "beta", side = beta ? 16 : 20, room = beta ? 0 : props.room || 0;
   return (
     <div role="dialog" aria-modal="true" aria-label={props.label} className="app-anim lv-fade" onClick={props.onClose}
-      style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 640, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: beta ? 640 : 240, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div className="app-anim lv-up" onClick={e => e.stopPropagation()}
         style={{ width: "100%", maxWidth: 560, maxHeight: "88vh", height: props.tall ? "88vh" : undefined, display: "flex", flexDirection: "column", overflow: "hidden", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", boxShadow: "var(--shadow-pop)" }}>
-        <div style={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: props.foot ? "10px 16px 4px" : "10px 16px calc(20px + env(safe-area-inset-bottom))" }}>
+        <div style={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: props.foot ? `10px ${side}px 4px` : `10px ${side}px calc(${20 + room}px + env(safe-area-inset-bottom))` }}>
           <div style={{ width: 40, height: 4, borderRadius: 2, background: "var(--bd-2a2a35)", margin: "0 auto 14px" }} />
           {props.children}
         </div>
-        {props.foot && <div style={{ flexShrink: 0, padding: "8px 16px calc(12px + env(safe-area-inset-bottom))", borderTop: "1px solid var(--bd-2a2a35)" }}>{props.foot}</div>}
+        {props.foot && <div style={{ flexShrink: 0, padding: `8px ${side}px calc(${12 + room}px + env(safe-area-inset-bottom))`, borderTop: "1px solid var(--bd-2a2a35)" }}>{props.foot}</div>}
       </div>
     </div>
   );
@@ -620,7 +624,7 @@ function LvAction(props) {
 function LvClose(props) {
   return (
     <button onClick={props.onClick}
-      style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-1a1a22)", color: "var(--tx-999)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", marginTop: 4 }}>
+      style={{ width: "100%", minHeight: 48, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-1a1a22)", color: "var(--tx-fff)", fontSize: 12, fontWeight: 700, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", marginTop: 4 }}>
       {lvCaps(props.text || "ЗАКРЫТЬ")}
     </button>
   );
@@ -639,8 +643,8 @@ function LvMenu(props) {
   );
   const left = s.n - s.done;
   return (
-    <LvSheet label={s.ex.name} onClose={props.onClose}>
-      <div style={{ padding: "0 4px 14px" }}>
+    <LvSheet label={s.ex.name} room={props.room} onClose={props.onClose}>
+      <div style={{ paddingBottom: 14 }}>
         <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("УПРАЖНЕНИЕ " + props.no + " ИЗ " + props.total)}</div>
         <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3, marginBottom: 6 }}>{s.ex.name}</div>
         <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>
@@ -668,7 +672,7 @@ function LvMenu(props) {
         <LvAction icon="unpin" title="Больше не заменять" sub={"Со следующей тренировки вернётся: " + s.slot.name + ". Сегодня ничего не изменится"} onClick={props.onForget} />
       )}
 
-      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "10px 4px 8px" }}>{lvCaps("ПОРЯДОК")}</div>
+      <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "10px 0 8px" }}>{lvCaps("ПОРЯДОК")}</div>
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
         {moveBtn("up", "ВЫШЕ", can.up, () => props.onMove(-1))}
         {moveBtn("down", "НИЖЕ", can.down, () => props.onMove(1))}
@@ -697,9 +701,9 @@ function LvPicker(props) {
   const s = props.slot;
   const res = lvCandidates(props.all, s, props.slotId, props.busy, q, showAll);
   return (
-    <LvSheet tall label="Замена упражнения" onClose={props.onClose}>
+    <LvSheet tall label="Замена упражнения" room={props.room} onClose={props.onClose}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
-        <div style={{ flex: 1, minWidth: 0, padding: "0 4px" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("ЗАМЕНА")}</div>
           <div style={{ fontSize: 15, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1.3 }}>{s.ex.name}</div>
           {s.done > 0 && <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5, marginTop: 4 }}>Сделанные подходы останутся, новое упражнение встанет следом</div>}
@@ -709,7 +713,7 @@ function LvPicker(props) {
           <LvIcon name="close" size={18} />
         </button>
       </div>
-      {props.editing && <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.45, padding: "0 4px", marginBottom: 12 }}>Только в этой записи: план и другие тренировки не изменятся</div>}
+      {props.editing && <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.45, marginBottom: 12 }}>Только в этой записи: план и другие тренировки не изменятся</div>}
       {!s.added && !props.editing && (
         <div style={{ marginBottom: 12 }}>
           <div role="group" aria-label="На какой срок заменить" style={{ display: "flex", gap: 8, marginBottom: 6 }}>
@@ -717,14 +721,14 @@ function LvPicker(props) {
               const sel = always === m[0];
               return (
                 <button key={m[1]} onClick={() => setAlways(m[0])} aria-pressed={sel}
-                  style={{ flex: 1, minHeight: 44, borderRadius: 11, border: `1px solid ${sel ? props.color + "70" : "var(--bd-2a2a2a)"}`, background: sel ? `${props.color}18` : "var(--bg-0c0c0f)", color: sel ? props.ink(props.color) : "var(--tx-999)", fontSize: 11, letterSpacing: 1, fontWeight: sel ? 800 : 400, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                  style={{ flex: 1, minHeight: 44, borderRadius: 11, border: `1px solid ${sel ? props.color : "var(--bd-2a2a2a)"}`, background: sel ? `${props.color}18` : "var(--bg-0c0c0f)", color: sel ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 11, letterSpacing: 1, fontWeight: sel ? 700 : 400, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
                   {m[0] && <LvIcon name="pin" size={14} />}
                   {lvCaps(m[1])}
                 </button>
               );
             })}
           </div>
-          <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.45, padding: "0 4px" }}>
+          <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.45 }}>
             {always ? "Замена запомнится: в следующих тренировках этого дня будет выбранное упражнение" : s.plan ? "Только эта тренировка. В следующий раз будет запомненная замена" : "Только эта тренировка. В следующий раз упражнение вернётся"}
           </div>
         </div>
@@ -733,8 +737,8 @@ function LvPicker(props) {
         style={{ width: "100%", background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 12, padding: "13px 14px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", outline: "none", marginBottom: 14, boxSizing: "border-box" }} />
       {res.sections.map(sec => (
         <div key={sec.title} style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "0 4px 8px" }}>{lvCaps(sec.title)}</div>
-          {sec.items.length === 0 && <div style={{ fontSize: 13, color: "var(--tx-888)", padding: "8px 4px" }}>Ничего не нашлось</div>}
+          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8 }}>{lvCaps(sec.title)}</div>
+          {sec.items.length === 0 && <div style={{ fontSize: 13, color: "var(--tx-888)", padding: "8px 0" }}>Ничего не нашлось</div>}
           {sec.items.map(it => (
             <button key={it.ex.id} className="lv-row" disabled={it.busy} onClick={() => props.onPick(it.ex, always)}
               style={{ width: "100%", minHeight: 56, display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", marginBottom: 6, borderRadius: 12, border: `1px solid ${it.orig ? props.color + "60" : "var(--bd-1a1a22)"}`, background: it.orig ? `${props.color}12` : "var(--bg-0f0f12)", opacity: it.busy ? 0.45 : 1, cursor: it.busy ? "default" : "pointer", fontFamily: "inherit", textAlign: "left" }}>
@@ -772,8 +776,8 @@ function LvOverview(props) {
     </button>
   );
   return (
-    <LvSheet label="Состав тренировки" onClose={props.onClose} foot={<LvClose onClick={props.onClose} text="ГОТОВО" />}>
-      <div style={{ padding: "0 4px 12px" }}>
+    <LvSheet label="Состав тренировки" room={props.room} onClose={props.onClose} foot={<LvClose onClick={props.onClose} text="ГОТОВО" />}>
+      <div style={{ paddingBottom: 12 }}>
         <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps(lvEditing(data, key) ? "СОСТАВ ЗАПИСИ" : "СОСТАВ НА СЕГОДНЯ")}</div>
         <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>{lvEditing(data, key) ? "Изменится только эта запись." : "Правки действуют только на эту тренировку, кроме замен с выбором \"ВСЕГДА\"."} Нажатие на название - переход к упражнению.</div>
       </div>
@@ -798,7 +802,7 @@ function LvOverview(props) {
           </div>
         );
       })}
-      {skipped.length > 0 && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "14px 4px 8px" }}>{lvCaps(lvEditing(data, key) ? "УБРАНО ИЗ ЗАПИСИ" : "ПРОПУЩЕНО")}</div>}
+      {skipped.length > 0 && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", margin: "14px 0 8px" }}>{lvCaps(lvEditing(data, key) ? "УБРАНО ИЗ ЗАПИСИ" : "ПРОПУЩЕНО")}</div>}
       {skipped.map(e => {
         const s = lvSlot(data, key, base, e.id);
         return (
@@ -904,10 +908,11 @@ function LvLayer(props) {
   const s = st && st.id ? lvSlot(data, key, base, st.id) : null;
   const shownIds = lvIds(data, key, base).filter(id => !lvIsSkipped(data, key, id));
 
+  const room = props.timerOn ? 84 + (props.lift || 0) : 0;
   let sheet = null;
   if (st && st.sheet === "menu" && s) {
     sheet = (
-      <LvMenu slot={s} editing={lvEditing(data, key)} can={lvCanMove(data, key, base, st.id)} no={shownIds.indexOf(st.id) + 1} total={shownIds.length} onClose={close}
+      <LvMenu slot={s} room={room} editing={lvEditing(data, key)} can={lvCanMove(data, key, base, st.id)} no={shownIds.indexOf(st.id) + 1} total={shownIds.length} onClose={close}
         color={props.color} ink={props.ink} planName={s.plan && lvFind(s.plan) ? lvFind(s.plan).name : ""}
         onKeep={() => { act("Замена запомнена: " + s.ex.name, d => lvKeep(d, key, base, st.id)); close(); }}
         onForget={() => { act("Замена больше не запоминается", d => lvForget(d, key, base, st.id)); close(); }}
@@ -923,7 +928,7 @@ function LvLayer(props) {
     );
   } else if (st && st.sheet === "pick" && s) {
     sheet = (
-      <LvPicker slot={s} editing={lvEditing(data, key)} slotId={st.id} all={props.pool()} busy={lvBusy(data, key, base)} color={props.color} ink={props.ink} onClose={close}
+      <LvPicker slot={s} room={room} editing={lvEditing(data, key)} slotId={st.id} all={props.pool()} busy={lvBusy(data, key, base)} color={props.color} ink={props.ink} onClose={close}
         onPick={(rec, always) => {
           const r = lvReplace(data, key, base, st.id, rec, always);
           const keep = always && !s.added;
@@ -936,7 +941,7 @@ function LvLayer(props) {
     );
   } else if (st && st.sheet === "list") {
     sheet = (
-      <LvOverview data={data} sessionKey={key} base={base} color={props.color} ink={props.ink} moved={moved ? moved.id : null} movedAt={moved ? moved.at : 0} onClose={close}
+      <LvOverview room={room} data={data} sessionKey={key} base={base} color={props.color} ink={props.ink} moved={moved ? moved.id : null} movedAt={moved ? moved.at : 0} onClose={close}
         onMove={(id, dir) => { props.setData(prev => lvMove(prev, key, base, id, dir)); setMoved({ id: id, at: Date.now() }); }}
         onUnskip={id => props.setData(prev => lvUnskip(prev, key, id))}
         onJump={id => { close(); lvFlashCard(id, props.color, true); }}

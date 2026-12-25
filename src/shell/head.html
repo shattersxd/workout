@@ -44,7 +44,7 @@
       --tx-f7a844:#f7a844; --tx-a89060:#a89060;
       --tx-ff6b6b:#ff6b6b; --tx-ff5555:#ff5555; --tx-cc7777:#cc7777;
       --tx-6a8aaa:#6a8aaa;
-      --ph:#6f6f80; --tick:#4a4a58;
+      --ph:#7a7a8c; --tick:#4a4a58;
       --scrim:rgba(0,0,0,.85); --scrim-lite:rgba(0,0,0,.7); --shadow-pop:0 8px 32px rgba(0,0,0,.6);
     }
     :root[data-theme="light"]{
@@ -63,7 +63,7 @@
       --tx-f7a844:#9a5800; --tx-a89060:#8a6620;
       --tx-ff6b6b:#c93030; --tx-ff5555:#cf2727; --tx-cc7777:#b03f3f;
       --tx-6a8aaa:#3f6a94;
-      --ph:#9a9aa8; --tick:#b4b4c0;
+      --ph:#6e6e7a; --tick:#b4b4c0;
       --scrim:rgba(20,20,35,.5); --scrim-lite:rgba(20,20,35,.4); --shadow-pop:0 8px 32px rgba(30,30,60,.22);
     }
     /* Статус-бар iPhone при black-translucent всегда с БЕЛЫМ текстом: на светлой странице часы
@@ -125,6 +125,7 @@
     .mainui button{min-height:44px;min-width:44px}
     .mainui button{font-family:inherit}
     .mainui button:active:not(:disabled){transform:scale(.96)}
+    input::placeholder,textarea::placeholder{color:var(--tx-888);opacity:1}
     .wt::placeholder{color:var(--ph);opacity:1}
     .rp::placeholder{color:var(--tx-999);opacity:1;font-size:13px;font-weight:500}
     ::-webkit-scrollbar{display:none;width:0;height:0}

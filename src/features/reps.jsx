@@ -515,7 +515,7 @@ function RpSheet(props) {
           <button type="submit" disabled={!ready} style={{ flex: 1, height: 52, borderRadius: 10, border: "none", background: ready ? props.color : "var(--bg-1a1a22)", color: ready ? "#000" : "var(--tx-888)", fontSize: 12, letterSpacing: 1, fontWeight: 700, cursor: ready ? "pointer" : "default", fontFamily: "inherit" }}>{p.left > 0 ? "ДАЛЬШЕ" : "СОХРАНИТЬ"}</button>
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-          {rxValid(props.reps) && <button type="button" style={wide} onClick={() => props.onPick(null)}>УБРАТЬ ЗАПИСЬ</button>}
+          {rxValid(props.reps) && <button type="button" style={wide} onClick={() => props.onPick(null)}>УБРАТЬ ПОВТОРЫ</button>}
           <button type="button" style={wide} onClick={props.onClose}>ЗАКРЫТЬ</button>
         </div>
       </form>
