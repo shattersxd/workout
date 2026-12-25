@@ -8546,6 +8546,7 @@ test('The app: an own workout - build, edit, copy a preset, delete', () => {
     runEx(r, [0, 1], 10); r.act(a => a.finishWorkout()); assert(r.saved().history[id].length === 1 && r.saved().history[id][0].name === w.name, 'finished with its two exercises');
     r.act(a => a.setSummary(null)); r.act(a => a.startTimer('2 мин')); r.act(a => a.deleteCustomWorkout(id));
     assert(!r.a.data.customWorkouts[id] && r.a.data.schedule.join() === 'push,,,,,,' && r.a.activeDay === 'push' && !r.a.timer && r.saved().history[id].length === 1, 'deleted from the plan, the records stay: ' + r.a.activeDay);
+    if (!beta) { r.act(a => a.setPlanScreen('list')); const list = r.screen(); assert(/ОТКРЫТЬ КОПИЯ/.test(list) && !/ИЗМЕНИТЬ/.test(list.slice(0, list.indexOf('СОЗДАТЬ СВОЮ')).split('МОИ ТРЕНИРОВКИ')[0]), 'a preset is copied, not edited, and the button says so'); }
     r.act(a => a.forkPreset('legs')); assert(r.a.builderExercises.length === r.a.getWorkout('legs').exercises.length && r.a.planScreen === 'builder' && r.a.builderColor === r.a.getWorkout('legs').color && r.a.builderName !== r.a.getWorkout('legs').name, 'a copy of a preset');
     r.act(a => a.setData(d => Object.assign({}, d, { schedule: [null, null, null, null, null, null, null] }))); r.act(a => a.setActiveDay('gone')); assert(r.a.getScheduledDayKeys().join() === 'push,pull,legs', 'an empty plan falls back to three');
   });

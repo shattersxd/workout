@@ -4625,7 +4625,7 @@ export default function App() {
                     </button>
                     <button onClick={() => forkPreset(key)}
                       style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
-                      ИЗМЕНИТЬ
+                      КОПИЯ
                     </button>
                   </div>
                 </div>

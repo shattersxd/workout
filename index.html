@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '44d93c9180bc';
+var APP_BUILD = 'd1c3bba15d53';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -8196,7 +8196,7 @@ function App() {
                     </button>
                     <button onClick={() => forkPreset(key)}
                       style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
-                      ИЗМЕНИТЬ
+                      КОПИЯ
                     </button>
                   </div>
                 </div>
