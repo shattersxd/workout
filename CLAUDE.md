@@ -54,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 542/542
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 545/545
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -62,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **542/542 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **545/545 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -201,7 +201,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 34 секции, 542 теста. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 34 секции, 545 тестов. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 
@@ -223,7 +223,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 | `beta/`, `src/beta/shell.jsx`, новым файлом в `src/beta/` | `docs/claude/beta.md` |
 | `src/beta/coach.jsx`, `src/beta/profile.jsx` | `docs/claude/beta-coach-profile.md` |
 | `src/beta/social.jsx`, `src/beta/compete.jsx` | `docs/claude/beta-social.md` + `docs/social-design.md` |
-| `src/beta/spotify.jsx`, музыкой | `docs/claude/beta-spotify.md` + `docs/music-design.md` |
+| `src/beta/music.jsx` (плейлист к тренировке по ссылке), `src/beta/spotify.jsx` (пульт), музыкой | `docs/claude/beta-spotify.md` + `docs/music-design.md` |
 | `src/features/ux.jsx` (рекорд, итог, календарь - обе версии), `src/beta/sound.jsx` (звук - только бета) | `docs/claude/beta-ux.md` |
 | `src/features/liveedit.jsx`, заменой, пропуском и порядком упражнений в тренировке | `docs/claude/liveedit.md` |
 | `src/beta/nav.jsx`, `src/beta/focus.jsx`: вкладками внизу, шапкой, таймером отдыха, заметками, блинами | `docs/claude/beta-nav-focus.md` |

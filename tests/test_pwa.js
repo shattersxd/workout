@@ -6942,7 +6942,7 @@ test('Reps visuals, main version: numbers in the rest bar, a button in the done 
 // ── SECTION 32: REDESIGNED TEST VERSION (src/beta/look|home|session|log|stats|more.jsx, beta only) ───────────
 section('32 · REDESIGNED SCREENS: TODAY, WORKOUT, JOURNAL, PROGRESS, MORE (test version)');
 
-const NX_FILES = ['look.jsx', 'home.jsx', 'session.jsx', 'log.jsx', 'stats.jsx', 'more.jsx', 'plan.jsx'];
+const NX_FILES = ['look.jsx', 'home.jsx', 'session.jsx', 'log.jsx', 'stats.jsx', 'more.jsx', 'plan.jsx', 'music.jsx'];
 const nxParts = NX_FILES.map(f => { const t = betaRead(f), m = t.indexOf('// ---- Интерфейс ----'); return { f: f, all: t, pure: t.slice(0, m), ui: t.slice(m), mark: m }; });
 const nxUi = nxParts.map(p => p.ui).join('\n');
 const muFile = fs.readFileSync(path.join(ROOT, 'src', 'features', 'muscles.jsx'), 'utf8').replace(/\r\n/g, '\n');
@@ -6953,7 +6953,7 @@ function loadNx() {
   // функции liveedit собраны через loadLv: у них свои данные программы
   const lv = loadLv();
   const lvNames = Object.keys(lv);
-  return new Function('lv', 'const APP_VARIANT = "beta"; const { ' + lvNames.join(', ') + ' } = lv;\n' + fxPure + '\n' + pwSrc + '\n' + rxPure + '\n' + kpSrc + '\n' + muPure + '\n' + pure + '; return { MU_GROUPS, MU_LO, MU_HI, muGroupMap, muLoad, ' + kpNames.join(', ') + ', ' + names.join(', ') + ' };')(lv);
+  return new Function('lv', 'const APP_VARIANT = "beta", BACKUP_BUCKETS = ["notes"]; const { ' + lvNames.join(', ') + ' } = lv;\n' + fxPure + '\n' + pwSrc + '\n' + rxPure + '\n' + kpSrc + '\n' + muPure + '\n' + pure + '; return { MU_GROUPS, MU_LO, MU_HI, muGroupMap, muLoad, ' + kpNames.join(', ') + ', ' + names.join(', ') + ' };')(lv);
 }
 // запись журнала: sets - [[вес, повторы], ...]
 const nxRec = (date, workout, exs, more) => Object.assign({
@@ -8842,6 +8842,57 @@ test('Edges: the sound really reaches the speaker', () => {
   assert(notes.every(n => n.at >= 10 && n.at < 10.5 && n.end > n.at && n.end < 11), 'and are over within a second: ' + notes.map(n => n.at + '-' + n.end).join());
   assert(loadUx({ window: {} }).uxPlay('done') === false, 'no audio in the browser: quiet, not an error');
   info('notes connected and timed');
+});
+
+// ── Плейлист к тренировке (src/beta/music.jsx, только бета) ─────────
+const MS_ID = '37i9dQZF1DX76Wlfdnj7AP', MS_URL = 'https://open.spotify.com/playlist/' + MS_ID;
+
+test('Playlist: only Spotify links are understood, and the address is always put together anew', () => {
+  const { msLink } = loadNx(), app = t => { const l = msLink(t); return l && l.app; };
+  [MS_URL, MS_URL + '?si=0a1b2c&pt=x', '  ' + MS_URL + '/ ', 'open.spotify.com/playlist/' + MS_ID, 'http://open.spotify.com/intl-de/playlist/' + MS_ID, 'https://open.spotify.com/intl-pt-br/playlist/' + MS_ID + '#x', 'https://open.spotify.com/user/some.one/playlist/' + MS_ID, 'https://open.spotify.com/embed/playlist/' + MS_ID,
+    'Послушай: ' + MS_URL + '?si=1 каждый день', 'spotify:playlist:' + MS_ID, 'spotify:user:some.one:playlist:' + MS_ID].forEach(t => {
+    const l = msLink(t); assert(l && l.kind === 'playlist' && l.url === MS_URL && l.app === 'spotify:playlist:' + MS_ID, 'not understood: ' + t + ' -> ' + JSON.stringify(l));
+  });
+  ['album', 'track', 'artist', 'show', 'episode'].forEach(k => assert(app('https://open.spotify.com/' + k + '/' + MS_ID + '?si=1') === 'spotify:' + k + ':' + MS_ID, k));
+  const s = msLink('https://spotify.link/AbC123xYz?x=1'); assert(s.url === 'https://spotify.link/AbC123xYz' && s.app === s.url && s.kind === 'short', 'a short link opens as it is: ' + JSON.stringify(s));
+  ['', null, undefined, 'Мой плейлист', 'https://music.yandex.ru/album/1', 'https://open.spotify.com/', 'https://open.spotify.com/playlist/', MS_URL.slice(0, -1), MS_URL + 'x', 'https://open.spotify.com/collection/tracks', 'https://notopen.spotify.com/playlist/' + MS_ID, 'https://open.spotify.com.evil.test/playlist/' + MS_ID,
+    'https://xspotify.link/AbC123', 'javascript:alert(1)', 'notspotify:playlist:' + MS_ID, {}, 5].forEach(t => assert(msLink(t) === null, 'must be refused: ' + JSON.stringify(t)));
+  // чужой адрес вокруг ссылки в href не попадает
+  ['javascript:alert(1)//open.spotify.com/playlist/' + MS_ID, 'https://evil.test/open.spotify.com/playlist/' + MS_ID].forEach(t => { const l = msLink(t); assert(l.url === MS_URL && l.app === 'spotify:playlist:' + MS_ID, t); });
+  info('links, codes, shared text; everything else is refused');
+});
+
+test('Playlist: own link of the workout beats the common one; removing goes back to the common one', () => {
+  const m = loadNx(), A = MS_URL, B = 'https://open.spotify.com/album/' + MS_ID, d0 = { notes: { bench: 'x' } };
+  assert(m.msOf(d0, 'push') === null && m.msOf(null, 'push') === null && m.msOf({ music: { push: 7, all: 'javascript:alert(1)' } }, 'push') === null, 'nothing or rubbish - no button');
+  const d1 = m.msSet(d0, 'all', B + '?si=1'), d2 = m.msSet(d1, 'push', A);
+  assert(JSON.stringify(d0) === '{"notes":{"bench":"x"}}' && JSON.stringify(d1.music) === JSON.stringify({ all: B }) && d2.notes === d0.notes, 'the data given is not changed: ' + JSON.stringify(d1));
+  assert(m.msOf(d1, 'push').all === true && m.msOf(d1, 'push').link.url === B && m.msOf(d2, 'push').all === false && m.msOf(d2, 'push').link.url === A && m.msOf(d2, 'legs').link.url === B, 'own first, then the common one');
+  const d3 = m.msSet(d2, 'push', null); assert(!('push' in d3.music) && m.msOf(d3, 'push').all === true && m.msAt(d3, 'push') === null, 'removed: the common one is back');
+  assert(m.msSet(d2, 'push', 'не ссылка') === d2 && m.msSet(d2, 'push', '') === d2, 'not a link changes nothing');
+  assert(['playlist', 'album', 'episode', 'short'].map(k => m.msName({ kind: k })).join() === 'Плейлист,Альбом,Выпуск,Плейлист', 'names');
+  info('own > common');
+});
+
+test('The app: the playlist lives in the beta only, in the header, in the row before the first set and in the backup', () => {
+  const at = '2026-12-21T18:00:00', other = 'https://open.spotify.com/album/' + MS_ID;
+  const r = runApp({ beta: true, at: at }); r.act(a => a.setActiveTab('workout'));
+  assertNot(r.screen().includes('Включить музыку'), 'no playlist - no row');
+  r.act(a => a.setData(d => Object.assign({}, d, { music: { push: MS_URL } })));
+  assert(r.screen().includes('Включить музыку Плейлист в Spotify') && r.saved().music.push === MS_URL, 'the row appears and the link is kept');
+  r.act(a => a.setData(d => Object.assign({}, d, { music: { push: 'javascript:alert(1)' } }))); assertNot(r.screen().includes('Включить музыку'), 'a foreign link from a file is not shown');
+  r.act(a => a.setData(d => Object.assign({}, d, { music: { all: other } }))); assert(r.screen().includes('Альбом в Spotify'), 'the common one works for every workout');
+  const e = r.a.getSessionExercises()[0]; r.act(a => a.updateSet(e.id, 0, 'weight', '50')); r.act(a => a.toggleDone(e.id, 0, e.rest, e.name, e.reps));
+  assertNot(r.screen().includes('Включить музыку'), 'after the first set the row gives its place to the exercises, the note in the header stays');
+  assert(r.env.net === 0, 'no requests');
+  // резервная копия: чужая не затирает свою, недостающее добавляется
+  const file = { text: JSON.stringify({ app: 'workout-tracker', version: 1, data: { history: {}, music: { all: MS_URL, legs: MS_URL } } }) };
+  r.act(a => a.importBackup(file)); assert(JSON.stringify(r.saved().music) === JSON.stringify({ all: other, legs: MS_URL }), 'the backup only adds: ' + JSON.stringify(r.saved().music));
+  // основная версия о плейлисте не знает и показывает то же самое
+  const p = runApp({ at: at, store: runStore({ history: {}, music: { push: MS_URL } }, false) }); assertNot(/Spotify|Включить музыку/.test(p.screen()), 'the main version is as it was');
+  ['msLink', 'MsSheet', 'MS_KINDS'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
+  const ui = nxParts.filter(x => x.f === 'music.jsx')[0].ui; assert([...ui.matchAll(/href=\{([^}]*)\}/g)].map(m => m[1]).join() === 'has.link.app,has.link.app,has.link.url' && ui.includes('rel="noopener noreferrer"') && !/fetch\(|XMLHttp/.test(ui), 'only checked addresses reach href');
+  info('row, header, backup, main version untouched');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

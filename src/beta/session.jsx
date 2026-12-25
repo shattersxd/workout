@@ -37,6 +37,7 @@ function NxSession(props) {
   const x = props.x, data = x.data, prog = x.prog, color = x.w.color;
   const [opened, setOpened] = useState(null);     // что раскрыто вручную; null - текущее упражнение
   const [days, setDays] = useState(false);
+  const [music, setMusic] = useState(false);      // окно плейлиста (music.jsx)
   const items = x.fxItems || [];
   const cur = x.fxNow;
   const openId = opened !== null ? opened : cur;
@@ -72,7 +73,10 @@ function NxSession(props) {
             <div style={{ color: "var(--nx-t1)", fontWeight: 700, fontSize: 16 }}>{prog.done} из {prog.total}</div>
             <NxElapsed from={data.started && data.started[key]} />
           </div>
-          <button className="nx-ic" style={{ background: "var(--nx-1)" }} onClick={() => x.setLiveEdit({ sheet: "list" })} aria-label="Состав тренировки"><NxIcon name="list" /></button>
+          <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+            <MsButton data={data} day={x.activeDay} color={color} onClick={() => setMusic(true)} />
+            <button className="nx-ic" style={{ background: "var(--nx-1)" }} onClick={() => x.setLiveEdit({ sheet: "list" })} aria-label="Состав тренировки"><NxIcon name="list" /></button>
+          </div>
         </div>
         <div style={{ marginTop: 8 }}><NxBarbell items={items.map(it => ({ n: it.n, done: fxDone(it) }))} color={color} /></div>
       </div>
@@ -99,6 +103,8 @@ function NxSession(props) {
         </button>
       )}
 
+      {prog.done === 0 && <MsRow data={data} day={x.activeDay} color={color} />}
+
       {items.map((it, i) => (
         <NxExercise key={it.id} x={x} it={it} no={i + 1} open={openId === it.id} now={cur === it.id} first={i === 0}
           onToggle={() => setOpened(openId === it.id ? "" : it.id)} />
@@ -110,6 +116,8 @@ function NxSession(props) {
       <button id="nx-finish" className={"nx-btn " + (all ? "nx-btn-main" : can ? "" : "nx-btn-off")} style={{ marginTop: 8 }} disabled={!can} onClick={x.finish}>
         {can ? "Завершить тренировку" : prog.exDone === 0 ? "Для сохранения нужно " + nxCount(prog.need, "упражнение", "упражнения", "упражнений") : "До сохранения " + nxCount(left, "упражнение", "упражнения", "упражнений")}
       </button>
+
+      {music && <MsSheet key={x.activeDay} data={data} setData={x.setData} day={x.activeDay} color={color} toast={x.toast} onClose={() => setMusic(false)} />}
 
       {days && (
         <NxSheet title="Какая тренировка" onClose={() => setDays(false)}>
