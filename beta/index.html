@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = 'af4dbeeae827';
+var APP_BUILD = '5ec162f4cf66';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -2054,6 +2054,7 @@ function nextPlanned(schedule, today, done) {
 }
 
 const stepBtn = { width: 44, height: 46, padding: 0, background: "none", border: "none", color: "var(--tx-999)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 };
+const cellLine = { width: 1, height: 22, flexShrink: 0, background: "var(--bd-2a2a35)" };   // черта в поле подхода: "-" | вес | "+"
 const LOG_PAGE = 30;       // записей журнала за один раз
 const EX_CHART = 24;       // точек на линии веса: последние тренировки с упражнением
 // Шкала линии веса: от круглого числа под меньшим весом до круглого над большим, не больше пяти делений. Начинается не с
@@ -4335,7 +4336,7 @@ function RpAsk(props) {
   const chips = rxChips(plan), known = rxValid(props.reps), hit = rxHit(props.goal, props.reps);
   const cell = { flex: 1, minWidth: 0, height: 44, padding: 0, borderRadius: 10, border: "1px solid transparent", fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", transition: "background 0.15s" };
   return (
-    <div style={{ padding: "2px 2px 10px" }}>
+    <div style={{ paddingBottom: 8, marginBottom: 8, borderBottom: "1px solid var(--bd-2a2a35)" }}>
       <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, display: "flex", overflow: "hidden", whiteSpace: "nowrap" }}>
         {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name}</span>}
         <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}{hit && (hit.ok
@@ -11332,10 +11333,12 @@ function App() {
           </div>
           <div style={{ display: "flex", position: "relative", borderBottom: "1px solid var(--bd-1a1a22)" }}>
             {/* черта под вкладкой переезжает к нажатой */}
-            {mainTabs.some(m => m[0] === activeTab) && <div aria-hidden="true" style={{ position: "absolute", left: 0, bottom: -1, height: 3, width: 100 / mainTabs.length + "%", background: w.color, transform: `translateX(${mainTabs.findIndex(m => m[0] === activeTab) * 100}%)`, transition: "transform 0.22s ease, background 0.2s", pointerEvents: "none" }} />}
+            <TabLine at={mainTabs.findIndex(m => m[0] === activeTab)} color={w.color} />
+            {/* ширина вкладки - по слову, запас делится поровну: промежутки между словами одинаковые. Жирность у всех одна,
+                иначе слова сдвигались бы при переключении */}
             {mainTabs.map(([id, label]) => (
               <button key={id} onClick={() => goTab(id)} aria-current={activeTab === id ? "page" : undefined}
-                style={{ flex: 1, minHeight: 46, padding: "0 1px", background: "none", border: "none", borderBottom: "3px solid transparent", color: activeTab === id ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 12, letterSpacing: 0.3, cursor: "pointer", marginBottom: -1, transition: "all 0.15s", fontFamily: "inherit", fontWeight: activeTab === id ? 700 : 400, whiteSpace: "nowrap" }}>
+                style={{ flex: "1 1 auto", minHeight: 46, padding: 0, background: "none", border: "none", borderBottom: "3px solid transparent", color: activeTab === id ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 12, letterSpacing: 0.3, cursor: "pointer", marginBottom: -1, transition: "all 0.15s", fontFamily: "inherit", fontWeight: 600, whiteSpace: "nowrap" }}>
                 {label}
               </button>
             ))}
@@ -11576,7 +11579,7 @@ function App() {
                   )}
                   {!skipped && !editMode && exHist.some(h => h.maxW !== exHist[0].maxW) && (
                     <div style={{ padding: "0 14px 10px", fontSize: 12, color: "var(--tx-888)" }}>
-                      Прошлые веса: {exHist.map((h, hi) => <span key={hi} style={hi === exHist.length - 1 ? { color: "var(--tx-ccc)", fontWeight: 600 } : undefined}>{hi ? " - " : ""}{h.maxW}</span>)} {weightUnit(ex.name)}
+                      Прошлые веса: {exHist.map((h, hi) => <span key={hi}>{hi ? " | " : ""}<span style={hi === exHist.length - 1 ? { color: "var(--tx-ccc)", fontWeight: 600 } : undefined}>{h.maxW}</span></span>)} {weightUnit(ex.name)}
                     </div>
                   )}
 
@@ -11616,7 +11619,7 @@ function App() {
 
                   {/* Sets  -  hidden when skipped or in edit mode */}
                   {!skipped && !editMode && (
-                  <div style={{ padding: "0 14px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ margin: "0 14px", padding: "12px 0 14px", borderTop: "1px solid var(--bd-1e1e28)", display: "flex", flexDirection: "column", gap: 8 }}>
                     {Array.from({ length: getExSets(baseEx.id) }, (_, i) => {
                       const sd = getSetData(ex.id, i);
                       const mark = foldKey + "|" + i;
@@ -11633,16 +11636,19 @@ function App() {
                           <div style={{ flex: 1, display: "flex", alignItems: "center", background: sd.done ? `${w.color}12` : "var(--bg-0c0c0f)", borderRadius: 12, minHeight: 48, minWidth: 0, border: `1px solid ${sd.done ? w.color + "50" : "var(--bd-1e1e28)"}`, transition: "border-color 0.2s, background 0.2s" }}>
                             {sd.done && <span style={{ flex: "0 1 44px" }} />}
                             {!sd.done && <button onClick={e => nudge(e, less, false)} aria-label={"Подход " + (i + 1) + ": убавить" + (less ? " до " + less : "")} style={stepBtn}><LineIcon name="minus" size={18} /></button>}
-                            <label style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
+                            {!sd.done && <span aria-hidden="true" style={cellLine} />}
+                            <label style={{ flex: sd.done ? "1 0 auto" : 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
                               <input type="number" inputMode="decimal" className="wt" aria-label={"Вес, подход " + (i + 1)} placeholder={getSuggestedWeight(ex.id, i) || " - "} value={sd.weight}
                                 readOnly={sd.done}
                                 onFocus={() => { if (!sd.done) setWtOpen(mark); }}
                                 onClick={() => { if (sd.done) showToast("Сними отметку, чтобы изменить вес"); }}
                                 onChange={e => updateSet(ex.id, i, "weight", e.target.value)}
                                 style={{ width: 58, height: 46, padding: 0, textAlign: "right", background: "none", border: "none", outline: "none", color: "var(--tx-fff)", fontSize: 18, fontFamily: "inherit", fontWeight: 700 }} />
-                              <span style={{ fontSize: 13, width: isDumbbell(ex.name) ? "auto" : 40, color: isDumbbell(ex.name) ? "var(--tx-a89060)" : "var(--tx-888)", whiteSpace: "nowrap" }}>{weightUnit(ex.name)}</span>
+                              <span style={{ fontSize: 13, width: isDumbbell(ex.name) || sd.done ? "auto" : 40, color: isDumbbell(ex.name) ? "var(--tx-a89060)" : "var(--tx-888)", whiteSpace: "nowrap" }}>{weightUnit(ex.name)}</span>
                             </label>
+                            {!sd.done && <span aria-hidden="true" style={cellLine} />}
                             {!sd.done && <button onClick={e => nudge(e, more, true)} aria-label={"Подход " + (i + 1) + ": прибавить до " + more} style={stepBtn}><LineIcon name="plus" size={18} /></button>}
+                            {sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && <span aria-hidden="true" style={{ ...cellLine, background: `${w.color}50` }} />}
                             {sd.done && typeof rxPlan === "function" && rxPlan(ex.reps) && (
                               <button onClick={() => setRxPick({ exId: ex.id, setIdx: i, name: ex.name, plan: ex.reps })} aria-label={"Подход " + (i + 1) + (sd.reps ? ": повторов " + sd.reps + ". Изменить" : ": записать повторы")}
                                 style={{ ...stepBtn, width: 78, color: sd.reps ? "var(--tx-fff)" : "var(--tx-999)", fontSize: sd.reps ? 18 : 13, fontWeight: sd.reps ? 700 : 500 }}>{sd.reps ? "x " + sd.reps : "повторы"}</button>
@@ -11662,7 +11668,7 @@ function App() {
                     {/* Сдвиг низа карточки, когда подход прибавили или убрали; высоты не занимает */}
                     {setsMove && setsMove.key === foldKey && <div key={"m" + setsMove.n} aria-hidden="true" className="app-anim" style={{ height: 0, marginTop: -8, animation: setsMove.up ? "rowAdd 0.24s ease-out" : "rowCut 0.24s ease-out" }} />}
                     {/* Низ карточки по сетке подходов: слева под полями веса - число подходов, справа две кнопки. Не влезли (320) - строкой ниже */}
-                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, paddingLeft: 26, marginTop: 4 }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, paddingLeft: 26, paddingTop: 12, marginTop: 4, borderTop: "1px solid var(--bd-1e1e28)" }}>
                       <div role="group" aria-label="Число подходов" style={{ display: "flex", alignItems: "center", flex: "0 0 auto", color: "var(--tx-999)" }}>
                         <button onClick={() => stepSets(foldKey, baseEx.id, -1)} disabled={getExSets(baseEx.id) <= 1} aria-label="Убрать подход" style={{ ...stepBtn, height: 44, opacity: getExSets(baseEx.id) <= 1 ? 0.4 : 1 }}><LineIcon name="minus" size={18} /></button>
                         <span key={"n" + getExSets(baseEx.id)} className="app-anim" style={{ flex: 1, minWidth: 64, textAlign: "center", fontSize: 13, whiteSpace: "nowrap", animation: setsMove && setsMove.key === foldKey ? (setsMove.up ? "numUp" : "numDown") + " 0.18s ease-out" : undefined }}>{getExSets(baseEx.id) + " " + plural(getExSets(baseEx.id), "подход", "подхода", "подходов")}</span>
@@ -12880,6 +12886,7 @@ function App() {
       {/* крупные кнопки и подсказка "дальше": FxTimer есть только в тестовой сборке (src/beta/focus.jsx) */}
       {timer && typeof FxTimer === "function" && <FxTimer timer={timer} lift={navLift} color={w.color} ink={ink} next={fxTimerNext} unitOf={weightUnit} onAdd={addTime} onStop={stopTimer} doneClass={typeof uxRestDoneClass === "string" ? uxRestDoneClass : undefined}
         extra={rxAsk && typeof RxAsk === "function" ? <RxAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color} ink={ink} onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} /> : null} />}
+      {/* основная версия: панель стоит вплотную к нижнему краю, фон идёт и под полоску iPhone - иначе в щели видны кнопки карточек */}
       {timer && typeof FxTimer !== "function" && (() => {
         const pct = timer.total > 0 ? (timer.left / timer.total) * 100 : 0;
         const mins = Math.floor(timer.left / 60);
@@ -12889,9 +12896,9 @@ function App() {
         const askNotif = !done && "Notification" in window && Notification.permission !== "denied" && !notifEnabled;
         const btn = { height: 44, padding: "0 11px", borderRadius: 10, border: "1px solid var(--bd-2a2a35)", background: "var(--bg-1a1a22)", color: "var(--tx-ccc)", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 };
         return (
-          <div className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : "app-anim"} style={{ animation: done ? undefined : "upIn 0.25s ease-out", position: "fixed", bottom: "calc(12px + env(safe-area-inset-bottom))", left: 12, right: 12, maxWidth: 520, margin: "0 auto", boxSizing: "border-box", zIndex: 500,
-            background: done ? "var(--bg-0e1a13)" : "var(--bg-111)", border: `1px solid ${done ? "#00d4aa50" : "var(--bd-2a2a35)"}`,
-            borderRadius: 16, padding: 8, boxShadow: "var(--shadow-pop)", transition: "border-color 0.3s" }}>
+          <div className={done && typeof uxRestDoneClass === "string" ? uxRestDoneClass : "app-anim"} style={{ animation: done ? undefined : "upIn 0.25s ease-out", position: "fixed", bottom: 0, left: 0, right: 0, maxWidth: 560, margin: "0 auto", boxSizing: "border-box", zIndex: 500,
+            background: done ? "var(--bg-0e1a13)" : "var(--bg-111)", borderTop: `1px solid ${done ? "#00d4aa50" : "var(--bd-2a2a35)"}`,
+            borderRadius: "16px 16px 0 0", padding: "10px 14px max(10px, env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)", transition: "border-color 0.3s" }}>
             {/* сколько повторов было: ряд сверху, кнопки отдыха остаются на своём месте */}
             {rxAsk && typeof RpAsk === "function" && <RpAsk name={fxAfter && fxAfter.exId === rxAsk.exId ? "" : rxAsk.name} setIdx={rxAsk.setIdx} plan={rxAsk.plan} reps={getSetData(rxAsk.exId, rxAsk.setIdx).reps} goal={getAskGoal(rxAsk)} color={w.color}
               onPick={n => setData(prev => rxSetReps(prev, sessionKey, rxAsk.exId, rxAsk.setIdx, n))} onMore={() => setRxPick(rxAsk)} />}
@@ -12917,7 +12924,7 @@ function App() {
               </div>
             </div>
             {/* Что дальше: PrNext в src/features/prep.jsx. room - что остаётся от панели без кольца, кнопок и зазоров */}
-            <PrNext next={fxTimerNext} last={lastEx} unit={fxTimerNext ? weightUnit(fxTimerNext.name) : ""} done={done} room={Math.min(window.innerWidth - 24, 520) - 270 - (askNotif ? 52 : 0)} />
+            <PrNext next={fxTimerNext} last={lastEx} unit={fxTimerNext ? weightUnit(fxTimerNext.name) : ""} done={done} room={Math.min(window.innerWidth, 560) - 280 - (askNotif ? 52 : 0)} />
             {!done && <button onClick={() => addTime(30)} style={btn}>+30 с</button>}
             {!done && <button onClick={() => addTime(60)} style={btn}>+1 мин</button>}
             {askNotif && <button onClick={requestNotifPermission} aria-label="Включить уведомления" title="Включить уведомления" style={btn}>🔔</button>}
@@ -13079,6 +13086,24 @@ function LineIcon(props) {
       ? <path className="app-anim" d={d} pathLength="1" strokeDasharray="1" style={{ animation: "setTick 0.28s ease-out" }} />
       : <path d={d} />}</svg>
   );
+}
+
+// Черта под открытой вкладкой шапки. Вкладки разной ширины, поэтому место и ширина берутся у самой кнопки
+function TabLine(props) {
+  const line = useRef(null);
+  const [box, setBox] = useState(null);
+  useEffect(function () {
+    const put = function () {
+      const b = line.current && line.current.parentNode.querySelectorAll("button")[props.at];
+      if (b) setBox(function (p) { return p && p.x === b.offsetLeft && p.w === b.offsetWidth ? p : { x: b.offsetLeft, w: b.offsetWidth }; });
+    };
+    put();
+    if (typeof ResizeObserver !== "function" || !line.current) return;
+    const ro = new ResizeObserver(put);
+    line.current.parentNode.querySelectorAll("button").forEach(function (b) { ro.observe(b); });
+    return function () { ro.disconnect(); };
+  }, [props.at]);
+  return <div ref={line} aria-hidden="true" style={{ position: "absolute", left: 0, bottom: -1, height: 3, width: box ? box.w : 0, background: props.color, opacity: box && props.at >= 0 ? 1 : 0, transform: `translateX(${box ? box.x : 0}px)`, transition: box ? "transform 0.22s ease, width 0.22s ease, background 0.2s" : "none", pointerEvents: "none" }} />;
 }
 
 function MenuButton(props) {

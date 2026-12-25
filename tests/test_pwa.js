@@ -7752,7 +7752,7 @@ test('Rest bar (main version): names the next set or the next exercise', () => {
   assert(fx.prNextText(n, 'squat', 'кг').join('|') === 'Дальше|Жим штанги лёжа' && fx.prNextText(n, '', 'кг')[1] === 'Жим штанги лёжа', 'another exercise, or the app was reopened: its name');
   assert(fx.prNextText(null, 'bench', 'кг').join('|') === 'Всё сделано|', 'nothing left');
   assert(fx.prNextText(Object.assign({ goal: '6' }, n), 'bench', 'кг').join('|') === 'Подход 3|72.5 кг|цель 6' && fx.prNextText(Object.assign({ goal: '6' }, n), 'squat', 'кг').length === 2, 'the goal of the next set, if known');
-  assert(src.includes('<PrNext next={fxTimerNext} last={lastEx}') && src.includes('- 270 - (askNotif ? 52 : 0)') && prUi.includes('if (props.room < 64) return'), 'on a narrow screen the bar keeps only the ring and the buttons');
+  assert(src.includes('<PrNext next={fxTimerNext} last={lastEx}') && src.includes('Math.min(window.innerWidth, 560) - 280 - (askNotif ? 52 : 0)') && prUi.includes('if (props.room < 64) return'), 'on a narrow screen the bar keeps only the ring and the buttons');
   const texts = [...prUi.replace(/\/\/.*$/gm, '').matchAll(/"([^"\n]*[А-Яа-яЁё][^"\n]*)"/g)].map(m => m[1]).concat([...prUi.matchAll(/>([^<>{}\n]*[А-Яа-яЁё][^<>{}\n]*)</g)].map(m => m[1]));
   assert(texts.length >= 4 && !texts.some(t => /(?<![А-Яа-яЁё])(вы|вам|ваш|ты|тебе|твой|впиши|запиши|нажми)/i.test(t)), 'shared texts are neutral: ' + texts.join(' | '));
   assertNot(/#[0-9a-fA-F]{3,8}\b/.test(prUi), 'theme tokens only');
@@ -8842,6 +8842,30 @@ test('Edges: the sound really reaches the speaker', () => {
   assert(notes.every(n => n.at >= 10 && n.at < 10.5 && n.end > n.at && n.end < 11), 'and are over within a second: ' + notes.map(n => n.at + '-' + n.end).join());
   assert(loadUx({ window: {} }).uxPlay('done') === false, 'no audio in the browser: quiet, not an error');
   info('notes connected and timed');
+});
+
+// ── Разделители, панель отдыха и вкладки основной версии ─────────
+test('Main version: the rest bar stands on the bottom edge, its background goes under the home indicator', () => {
+  const at = src.indexOf('{timer && typeof FxTimer !== "function" && (() => {'), bar = src.slice(at, src.indexOf('<PrNext', at));
+  assert(at > 0 && bar.includes('position: "fixed", bottom: 0, left: 0, right: 0, maxWidth: 560'), 'no gap under the bar: the buttons of the cards showed through it');
+  assert(bar.includes('padding: "10px 14px max(10px, env(safe-area-inset-bottom))"') && bar.includes('borderRadius: "16px 16px 0 0"'), 'the buttons stay above the home indicator');
+  info('bottom: 0, inset inside');
+});
+
+test('Main version: dividers in the exercise card and the rest bar, past weights do not read as a range', () => {
+  assert((src.match(/style=\{cellLine\}/g) || []).length === 2 && src.includes('style={{ ...cellLine, background: `${w.color}50` }}'), 'minus | weight | plus, and weight | reps in a done set');
+  assert((src.match(/borderTop: "1px solid var\(--bd-1e1e28\)"/g) || []).length >= 2 && /paddingLeft: 26, paddingTop: 12, marginTop: 4, borderTop:/.test(src), 'lines above the sets and above the bottom row');
+  assert(/function RpAsk\([\s\S]{0,900}borderBottom: "1px solid var\(--bd-2a2a35\)"/.test(rpUi), 'a line between the reps and the timer');
+  const S = runSeed(), r = runApp({ at: '2026-12-21T18:00:00', store: runStore({ history: { push: [S.rec('2026-12-14', 100, 5), S.rec('2026-12-07', 80, 5)] } }, false) });
+  assert(/Прошлые веса: 80 \| 100 кг/.test(r.screen()), '"80 - 100" looked like from 80 to 100: ' + (r.screen().match(/Прошлые веса: .{0,30}/) || ['no line'])[0]);
+  info('80 | 100');
+});
+
+test('Main version: tabs are as wide as their words, so the gaps are equal; the line measures the tab', () => {
+  const at = src.indexOf('{mainTabs.map(([id, label]) => ('), row = src.slice(at, at + 700), line = src.slice(src.indexOf('function TabLine('), src.indexOf('function MenuButton('));
+  assert(row.includes('flex: "1 1 auto", minHeight: 46, padding: 0') && row.includes('fontWeight: 600') && !/fontWeight: activeTab/.test(row), 'one weight for all: a bold word would push the others');
+  assert(src.includes('<TabLine at={mainTabs.findIndex(m => m[0] === activeTab)} color={w.color} />') && line.includes('b.offsetLeft') && line.includes('b.offsetWidth') && line.includes('ro.disconnect()') && line.includes('typeof ResizeObserver !== "function"'), 'the place and the width come from the button itself');
+  info('equal gaps');
 });
 
 // ── Плейлист к тренировке (src/beta/music.jsx, только бета) ─────────

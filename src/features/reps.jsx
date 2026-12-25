@@ -432,7 +432,7 @@ function RpAsk(props) {
   const chips = rxChips(plan), known = rxValid(props.reps), hit = rxHit(props.goal, props.reps);
   const cell = { flex: 1, minWidth: 0, height: 44, padding: 0, borderRadius: 10, border: "1px solid transparent", fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", transition: "background 0.15s" };
   return (
-    <div style={{ padding: "2px 2px 10px" }}>
+    <div style={{ paddingBottom: 8, marginBottom: 8, borderBottom: "1px solid var(--bd-2a2a35)" }}>
       <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, display: "flex", overflow: "hidden", whiteSpace: "nowrap" }}>
         {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name}</span>}
         <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}{hit && (hit.ok
