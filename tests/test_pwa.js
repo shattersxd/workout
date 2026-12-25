@@ -7116,7 +7116,7 @@ test('Muscle load: one count for both versions, every exercise of the program ha
   const week = nx.muLoad({ push: [nxRec('2026-12-21', 'push', { bench: { sets: [[70], [70]] } }), nxRec('2026-12-14', 'push', { bench: { sets: [[70]] } })], legs: [nxRec('2026-12-25', 'legs', {})] }, '2026-12-28', { bench: 'Грудь' });
   assert(week.all === 2 && week.rows[0].n === 2 && week.rows.length === 8, 'exactly seven days, the eighth is out: ' + JSON.stringify(week));
   assert(nx.muLoad({}, '2026-12-28', {}).all === 0 && nx.muLoad(null, '2026-12-28', {}).rows.every(r => r.n === 0), 'an empty week');
-  assert(src.includes('<MuLoad load={muLoad(data.history, todayKey(), muGroupMap(getAllExercises()))}') && betaRead('stats.jsx').includes('muLoad(data.history, today, muGroupMap(x.pool()))'), 'both screens use the same count');
+  assert(src.includes('<MuLoad load={muLoad(data.history, todayKey(), groupMap())}') && betaRead('stats.jsx').includes('muLoad(data.history, today, muGroupMap(x.pool()))'), 'both screens use the same count');
   assert(muFile.includes('За последние 7 дней подходов нет') && muFile.includes('здесь это не посчитано'), 'an empty week and the limits of the count are said in words');
   info('program exercises: ' + pool.length + ' in the pool');
 });
@@ -7558,7 +7558,7 @@ test('Day change: today stays pinned until the app switches it, a workout over m
 });
 
 test('Day change in App: yesterday is saved first, the journal in memory gets autosaved records', () => {
-  assert(src.indexOf('if (!dayPin) dayPin = dayHold(d, null, Date.now());') > 0 && src.indexOf('if (!dayPin)') < src.indexOf('return dayData(d, todayKey());'), 'pinned before the first use');
+  assert(src.indexOf('if (!dayPin) dayPin = dayHold(d, null, Date.now());') > 0 && src.indexOf('if (!dayPin)') < src.indexOf('return dayData(kpMissed(d, dayRaw(), todayKey()), todayKey());'), 'pinned before the first use');
   const fx = src.slice(src.indexOf('function autoSave'), src.indexOf('function parseRestSeconds'));
   assert(fx.includes('var today = sessionKey.slice(0, 10);'), 'an autosaved record carries the day of its own session: no copy of yesterday');
   assert(fx.split('keep(d);').length === 3 && fx.includes('setData(function(prev) { return Object.assign({}, prev, { history: d.history }); })'), 'autosaved records reach data, or the next action would erase them');
@@ -9361,6 +9361,38 @@ test('The date is that of the phone: a typed weight does not hold the day, chang
   same(base({ swaps: { [F]: { a: 'b' }, [T]: { a: 'c' } } }), 'today has its own'); same(base({ sessions: { [F]: { a: { 0: { weight: '5', done: true } } } } }), 'it was started');
   same(base({ history: { custom_1: [{ date: '2026-12-25' }] } }), 'it was done yesterday'); same(base({ schedule: [null, null, null, null, 'custom_1', 'custom_1', null] }), 'it was in the plan of yesterday'); same(base({ schedule: plan.map(() => null) }), 'a day of rest');
   info('1:53 -> Saturday');
+});
+
+test('Own workout: the line under the days names its muscles, with replacements', () => {
+  const S = runSeed(), P = id => ({ id: id, name: { bench: 'Жим штанги лёжа', squat: 'Приседания со штангой', barbell_curl: 'Сгибания на бицепс со штангой' }[id], sets: id === 'bench' ? 2 : 4, reps: '8-12', rest: '2 мин', steps: [], danger: '', warn: false });
+  const own = { label: 'СВОЙ', name: 'МОЯ', sub: 'Жим штанги лёжа | Приседания', color: '#b6e84a', isCustom: true, exercises: [P('bench'), P('squat')] };
+  const r = runApp({ at: '2026-12-21T18:00:00', store: runStore(Object.assign({}, S.data, { customWorkouts: { custom_1: own } })) }); r.act(a => a.openDay('custom_1'));
+  assert(r.screen().includes('Квадрицепс | Грудь') && !r.screen().includes('Жим штанги лёжа | Приседания'), 'muscles, the bigger first');
+  r.act(a => a.setData(d => Object.assign({}, d, { swaps: Object.assign({}, d.swaps, { [a.sessionKey]: { squat: 'barbell_curl' } }) })));
+  assert(r.screen().includes('Бицепс | Грудь'), 'after a replacement'); r.act(a => a.openDay('push')); assert(r.screen().includes('Грудь | Плечи | Трицепс'), 'a ready one keeps its own');
+  info('Квадрицепс | Грудь -> Бицепс | Грудь');
+});
+
+test('A crash in the middle of a workout: the sets get into the journal when the app is opened another day', () => {
+  const S = runSeed(), start = () => runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }), at = (r, t) => runApp({ at: t || '2026-12-22T10:00:00', store: Object.assign({}, r.store) });
+  const day = r => (r.saved().history.push || []).filter(e => e.date === '2026-12-21');
+  // сворачивания не было: хранилище забрано как есть
+  let r = start(); runEx(r, [0], 60); const n = r.a.getDayProgress().done, total = r.a.getDayProgress().total; assert(day(r).length === 0, 'nothing in the journal before');
+  let q = at(r), e = day(q)[0]; assert(day(q).length === 1 && e.src === 'auto' && e.done === n && e.total === total && e.detail[0].sets[0].w === '60' && e.detail.length === r.a.getSessionExercises().length, 'saved: ' + JSON.stringify(e || null).slice(0, 120));
+  assert(day(at(q)).length === 1 && at(r, '2026-12-25T10:00:00').saved().history.push.some(x => x.date === '2026-12-21'), 'once, and after several days too');
+  // автозапись была, но неполная - дополняется на месте; то же, что записало бы сворачивание
+  r = start(); runEx(r, [0], 60); r.hide(); r.show(); const ts = day(r)[0].ts; runEx(r, [1], 40); q = at(r); e = day(q)[0]; assert(day(q).length === 1 && e.ts === ts && e.done === r.a.getDayProgress().done, 'completed in place');
+  r.hide(); assert(JSON.stringify(day(r)[0].detail) === JSON.stringify(e.detail) && day(r)[0].total === e.total, 'the same as an ordinary save');
+  // удалённая не возвращается, завершённая не двоится, в тот же день тренировка просто открыта
+  r = start(); runEx(r, [0], 60); r.hide(); r.show(); r.act(a => a.deleteHistoryEntry('push', day(r)[0].ts)); assert(day(at(r)).length === 0, 'deleted stays deleted');
+  r = start(); runEx(r, [0, 1, 2], 60); r.act(a => a.finishWorkout()); assert(day(at(r)).length === 1 && day(at(r))[0].src === 'manual', 'finished: one record');
+  r.act(a => a.setSummary(null)); runEx(r, [0], 65); assert(day(at(r)).map(x => x.src).sort().join() === 'auto,manual', 'the second workout of the day too');
+  r = start(); runEx(r, [0], 60); q = at(r, '2026-12-21T19:00:00'); assert(day(q).length === 0 && q.a.getDayProgress().done === n, 'the same day: it goes on');
+  // в тот же день, но открыта правка старой записи: после падения откроется она, а начатая тренировка уже в журнале
+  r = start(); r.act(a => a.resumeSession(S.data.history.pull[0])); r.act(a => a.openDay('push')); runEx(r, [0], 60); r.hide(); r.show(); runEx(r, [1], 40); const m = r.a.getDayProgress().done;
+  assert(day(r)[0].done < m && r.saved().resuming, 'the last sets are not saved yet'); q = at(r, '2026-12-21T19:00:00');
+  assert(day(q).length === 1 && day(q)[0].done === m && q.saved().resuming, 'an edit is open: saved at once, the edit stays: ' + day(q).map(x => x.done));
+  info(n + ' sets saved the next morning');
 });
 
 test('Second audit: a workout left for another day or for an old record still gets into the journal', () => {

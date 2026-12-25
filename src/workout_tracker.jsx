@@ -1370,6 +1370,7 @@ function dayLast(now) {
     return l && /^\d{4}-\d\d-\d\d$/.test(l.day) && l.workout && now >= l.at && now - l.at < DAY_HOLD_MS ? l : null;
   } catch (e) { return null; }
 }
+function dayRaw() { try { return JSON.parse(localStorage.getItem(LAST_KEY) || "null"); } catch (e) { return null; } }   // без срока: kpMissed
 function dayPick(cal, last, now) { return last && last.day < cal && !(last.full && now - last.at >= DAY_FULL_MS) ? last.day : cal; }
 // День открытой тренировки: прошлый - только если она начата (есть отмеченный подход) или правится запись, и это было
 // недавно. Вписанный вес день не держит. workout не задан - запуск приложения: откроется та, что шла
@@ -1831,7 +1832,7 @@ export default function App() {
   const [data, setData] = useState(() => {   // первым: здесь закрепляется день, его спрашивает todayKey()
     const d = loadData();
     if (!dayPin) dayPin = dayHold(d, null, Date.now());
-    return dayData(d, todayKey());           // kp* - сохранность записей, src/features/keep.jsx
+    return dayData(kpMissed(d, dayRaw(), todayKey()), todayKey());   // kp* - сохранность записей, src/features/keep.jsx
   });
   const dayShown = useRef("");               // какая дата сейчас на экране
   dayShown.current = calendarDay();
@@ -1862,6 +1863,7 @@ export default function App() {
     tabBack.current = null;
   }, [activeTab]);
   const saveNow = useRef(null);                    // автосохранение открытой тренировки: нужно и при уходе на другой день
+  const groupsOf = useRef(null);                   // упражнение -> группа мышц: groupMap
   const recCache = useRef({});                     // веса из журнала для прогрессии: collectExerciseData
   const [warmPick, setWarmPick] = useState(null);            // разминка другого дня: { from - день тренировки, day }
   const foldTimers = useRef({});
@@ -2457,8 +2459,11 @@ export default function App() {
   }
 
   // Разминка своей тренировки: собирается из упражнений (src/features/warmup.jsx). Веса подходов - те же, что в карточке
+  function groupMap() { return groupsOf.current || (groupsOf.current = muGroupMap(getAllExercises())); }   // пул за сеанс не меняется
+  // Мышцы своей тренировки под лентой дней: по сегодняшнему составу, с заменами и добавленным
+  function ownLine() { return muLine(groupMap(), getSessionExercises().filter(e => !isSkipped(e.id)).map(e => ({ ex: getExercise(e.id), n: getExSets(e.id) }))); }
   function ownWarmup(name, list) {
-    const groups = muGroupMap(getAllExercises());
+    const groups = groupMap();
     return wmBuild(name, list.map(e => ({ ...e, group: muGroupOf(groups, e) })),
       ex => ruText(prWarmLine(prWarm(getSuggestedWeight(ex.id, 0), ex.name, wtOf(data, ex.id, ex.name)), weightUnit(ex.name))));
   }
@@ -3586,7 +3591,7 @@ export default function App() {
             {!doneToday && <div key={activeDay} className="app-anim" style={{ animation: "menuFade 0.2s ease-out" }}>
             {/* Вместо режима правки - обзор "СОСТАВ" (src/features/liveedit.jsx); прежний режим остаётся для сборки без модуля */}
             {typeof LvBar === "function" ? (
-              <LvBar data={data} sessionKey={sessionKey} base={dayBase(activeDay)} color={w.color} ink={ink} sub={w.sub} count={prog.done + "/" + prog.total + " подходов"} onOpen={() => setLiveEdit({ sheet: "list" })} />
+              <LvBar data={data} sessionKey={sessionKey} base={dayBase(activeDay)} color={w.color} ink={ink} sub={PROGRAM[activeDay] ? w.sub : ownLine()} count={prog.done + "/" + prog.total + " подходов"} onOpen={() => setLiveEdit({ sheet: "list" })} />
             ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
               <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1 }}>
@@ -4432,7 +4437,7 @@ export default function App() {
                         </>
                       )}
 
-                      <MuLoad load={muLoad(data.history, todayKey(), muGroupMap(getAllExercises()))} color={w.color} />
+                      <MuLoad load={muLoad(data.history, todayKey(), groupMap())} color={w.color} />
 
                       {groups.length > 0 && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 14 }}>ПРИРОСТ ВЕСА ЗА ВСЁ ВРЕМЯ</div>}
                       {groups.map(g => (

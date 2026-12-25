@@ -24,6 +24,19 @@ function muGroupMap(pool) {
 }
 function muGroupOf(map, d) { return map[d.id] || map["n:" + lvKeyOf(d.name)] || null; }
 
+// Мышцы своей тренировки строкой, как у готовых ("Грудь  |  Плечи"): по тому, что стоит в ней сейчас. list - [{ ex, n }],
+// n - подходы; первыми те, на которые подходов больше
+function muLine(map, list) {
+  const by = {}, order = [];
+  list.forEach(function (s) {
+    const g = muGroupOf(map, s.ex);
+    if (!g) return;
+    if (!by[g]) { by[g] = 0; order.push(g); }
+    by[g] += s.n;
+  });
+  return order.map(function (g, i) { return { g: g, i: i }; }).sort(function (a, b) { return by[b.g] - by[a.g] || a.i - b.i; }).slice(0, 4).map(function (x) { return x.g; }).join("  |  ");
+}
+
 // Сделанные подходы по группам за последние 7 дней (пока сегодня тренировки не было - по вчерашний день, иначе с утра
 // пропадала бы такая же тренировка прошлой недели): [{ name, n }]; other - подходы без группы (свои упражнения), all - всего
 function muLoad(history, today, map) {

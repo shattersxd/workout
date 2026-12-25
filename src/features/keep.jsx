@@ -140,6 +140,29 @@ function kpDrop(data, today) {
   return kpCancel(Object.assign({}, data, { resuming: Object.assign({}, r, { orig: null, snap: r.snap ? Object.assign({}, r.snap, { plan: plan }) : null }) }));
 }
 
+// Приложение упало посреди тренировки и открыто уже на другой день: сворачивания не было, автосохранения тоже, и сделанное
+// осталось только в сессии. То же в тот же день, если вместо неё откроется начатая правка другой записи.
+// last - последнее действие ({ day, workout, at }, sila_last): досохраняется только эта тренировка. Удалённую не возвращаем, запись, где сделано не меньше, не трогаем
+function kpMissed(data, last, today) {
+  if (!last || !last.day || !last.workout || last.day > today || (last.day === today && !data.resuming)) return data;
+  const day = last.workout, key = last.day + "_" + day, own = PROGRAM[day] || lvGet(data, "customWorkouts", day, null);
+  if (!own || !kpHasDone(lvGet(data, "sessions", key, null)) || (data.resuming && data.resuming.key === key)) return data;
+  if ((data.trash || []).some(function (e) { return e && e.date === last.day && e.workout === day; })) return data;
+  const list = lvGet(data, "history", day, []), at = kpIndex(list, last.day), base = own.exercises || [];
+  const sess = lvGet(data, "sessions", key, {});
+  if (at < 0 && list.some(function (e) { return e && e.date === last.day && kpSessIn(sess, e); })) return data;      // уже в журнале; иначе это вторая за день
+  let done = 0, total = 0;
+  const detail = lvList(data, key, base).map(function (e) { return lvSlot(data, key, base, e.id); }).filter(function (s) { return !s.skipped; }).map(function (s) {
+    const own = sess[s.ex.id] || {}, sets = [];
+    for (let i = 0; i < s.n; i++) { const d = own[i] || { weight: "", done: false }; sets.push(rxDetail(d)); total++; if (d.done) done++; }
+    return { id: s.ex.id, name: s.ex.name, reps: s.ex.reps, sets: sets, added: s.added };
+  });
+  if (!done || (at >= 0 && (list[at].done || 0) >= done)) return data;
+  const entry = { date: last.day, workout: day, name: own.name || day, done: done, total: total, ts: at >= 0 ? list[at].ts : last.at, detail: detail, src: "auto", dbMode: data.dbMode || "single" };
+  const next = at >= 0 ? list.map(function (e, i) { return i === at ? entry : e; }) : [entry].concat(list).sort(function (a, b) { return b.ts - a.ts; }).slice(0, HISTORY_LIMIT);
+  return lvPut(data, "history", day, next);
+}
+
 // Сегодняшнюю по плану тренировку подправили накануне (замена, добавленное, вписанный вес), но не начали: правки
 // переезжают на сегодня. Если она стояла и во вчерашнем плане или вчера сделана, правки были для вчера
 function kpCarry(data, today) {

@@ -220,7 +220,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = 'f90a54809de6';
+var APP_BUILD = '5c72d98f69ca';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -1699,6 +1699,7 @@ function dayLast(now) {
     return l && /^\d{4}-\d\d-\d\d$/.test(l.day) && l.workout && now >= l.at && now - l.at < DAY_HOLD_MS ? l : null;
   } catch (e) { return null; }
 }
+function dayRaw() { try { return JSON.parse(localStorage.getItem(LAST_KEY) || "null"); } catch (e) { return null; } }   // без срока: kpMissed
 function dayPick(cal, last, now) { return last && last.day < cal && !(last.full && now - last.at >= DAY_FULL_MS) ? last.day : cal; }
 // День открытой тренировки: прошлый - только если она начата (есть отмеченный подход) или правится запись, и это было
 // недавно. Вписанный вес день не держит. workout не задан - запуск приложения: откроется та, что шла
@@ -2425,6 +2426,29 @@ function kpDrop(data, today) {
   if (r.own) return Object.assign({}, data, { resuming: null });
   const plan = lvGet(data, "planSwaps", r.workout, null);
   return kpCancel(Object.assign({}, data, { resuming: Object.assign({}, r, { orig: null, snap: r.snap ? Object.assign({}, r.snap, { plan: plan }) : null }) }));
+}
+
+// Приложение упало посреди тренировки и открыто уже на другой день: сворачивания не было, автосохранения тоже, и сделанное
+// осталось только в сессии. То же в тот же день, если вместо неё откроется начатая правка другой записи.
+// last - последнее действие ({ day, workout, at }, sila_last): досохраняется только эта тренировка. Удалённую не возвращаем, запись, где сделано не меньше, не трогаем
+function kpMissed(data, last, today) {
+  if (!last || !last.day || !last.workout || last.day > today || (last.day === today && !data.resuming)) return data;
+  const day = last.workout, key = last.day + "_" + day, own = PROGRAM[day] || lvGet(data, "customWorkouts", day, null);
+  if (!own || !kpHasDone(lvGet(data, "sessions", key, null)) || (data.resuming && data.resuming.key === key)) return data;
+  if ((data.trash || []).some(function (e) { return e && e.date === last.day && e.workout === day; })) return data;
+  const list = lvGet(data, "history", day, []), at = kpIndex(list, last.day), base = own.exercises || [];
+  const sess = lvGet(data, "sessions", key, {});
+  if (at < 0 && list.some(function (e) { return e && e.date === last.day && kpSessIn(sess, e); })) return data;      // уже в журнале; иначе это вторая за день
+  let done = 0, total = 0;
+  const detail = lvList(data, key, base).map(function (e) { return lvSlot(data, key, base, e.id); }).filter(function (s) { return !s.skipped; }).map(function (s) {
+    const own = sess[s.ex.id] || {}, sets = [];
+    for (let i = 0; i < s.n; i++) { const d = own[i] || { weight: "", done: false }; sets.push(rxDetail(d)); total++; if (d.done) done++; }
+    return { id: s.ex.id, name: s.ex.name, reps: s.ex.reps, sets: sets, added: s.added };
+  });
+  if (!done || (at >= 0 && (list[at].done || 0) >= done)) return data;
+  const entry = { date: last.day, workout: day, name: own.name || day, done: done, total: total, ts: at >= 0 ? list[at].ts : last.at, detail: detail, src: "auto", dbMode: data.dbMode || "single" };
+  const next = at >= 0 ? list.map(function (e, i) { return i === at ? entry : e; }) : [entry].concat(list).sort(function (a, b) { return b.ts - a.ts; }).slice(0, HISTORY_LIMIT);
+  return lvPut(data, "history", day, next);
 }
 
 // Сегодняшнюю по плану тренировку подправили накануне (замена, добавленное, вписанный вес), но не начали: правки
@@ -3949,6 +3973,19 @@ function muGroupMap(pool) {
   return m;
 }
 function muGroupOf(map, d) { return map[d.id] || map["n:" + lvKeyOf(d.name)] || null; }
+
+// Мышцы своей тренировки строкой, как у готовых ("Грудь  |  Плечи"): по тому, что стоит в ней сейчас. list - [{ ex, n }],
+// n - подходы; первыми те, на которые подходов больше
+function muLine(map, list) {
+  const by = {}, order = [];
+  list.forEach(function (s) {
+    const g = muGroupOf(map, s.ex);
+    if (!g) return;
+    if (!by[g]) { by[g] = 0; order.push(g); }
+    by[g] += s.n;
+  });
+  return order.map(function (g, i) { return { g: g, i: i }; }).sort(function (a, b) { return by[b.g] - by[a.g] || a.i - b.i; }).slice(0, 4).map(function (x) { return x.g; }).join("  |  ");
+}
 
 // Сделанные подходы по группам за последние 7 дней (пока сегодня тренировки не было - по вчерашний день, иначе с утра
 // пропадала бы такая же тренировка прошлой недели): [{ name, n }]; other - подходы без группы (свои упражнения), all - всего
@@ -5838,7 +5875,7 @@ function App() {
   const [data, setData] = useState(() => {   // первым: здесь закрепляется день, его спрашивает todayKey()
     const d = loadData();
     if (!dayPin) dayPin = dayHold(d, null, Date.now());
-    return dayData(d, todayKey());           // kp* - сохранность записей, src/features/keep.jsx
+    return dayData(kpMissed(d, dayRaw(), todayKey()), todayKey());   // kp* - сохранность записей, src/features/keep.jsx
   });
   const dayShown = useRef("");               // какая дата сейчас на экране
   dayShown.current = calendarDay();
@@ -5869,6 +5906,7 @@ function App() {
     tabBack.current = null;
   }, [activeTab]);
   const saveNow = useRef(null);                    // автосохранение открытой тренировки: нужно и при уходе на другой день
+  const groupsOf = useRef(null);                   // упражнение -> группа мышц: groupMap
   const recCache = useRef({});                     // веса из журнала для прогрессии: collectExerciseData
   const [warmPick, setWarmPick] = useState(null);            // разминка другого дня: { from - день тренировки, day }
   const foldTimers = useRef({});
@@ -6464,8 +6502,11 @@ function App() {
   }
 
   // Разминка своей тренировки: собирается из упражнений (src/features/warmup.jsx). Веса подходов - те же, что в карточке
+  function groupMap() { return groupsOf.current || (groupsOf.current = muGroupMap(getAllExercises())); }   // пул за сеанс не меняется
+  // Мышцы своей тренировки под лентой дней: по сегодняшнему составу, с заменами и добавленным
+  function ownLine() { return muLine(groupMap(), getSessionExercises().filter(e => !isSkipped(e.id)).map(e => ({ ex: getExercise(e.id), n: getExSets(e.id) }))); }
   function ownWarmup(name, list) {
-    const groups = muGroupMap(getAllExercises());
+    const groups = groupMap();
     return wmBuild(name, list.map(e => ({ ...e, group: muGroupOf(groups, e) })),
       ex => ruText(prWarmLine(prWarm(getSuggestedWeight(ex.id, 0), ex.name, wtOf(data, ex.id, ex.name)), weightUnit(ex.name))));
   }
@@ -7593,7 +7634,7 @@ function App() {
             {!doneToday && <div key={activeDay} className="app-anim" style={{ animation: "menuFade 0.2s ease-out" }}>
             {/* Вместо режима правки - обзор "СОСТАВ" (src/features/liveedit.jsx); прежний режим остаётся для сборки без модуля */}
             {typeof LvBar === "function" ? (
-              <LvBar data={data} sessionKey={sessionKey} base={dayBase(activeDay)} color={w.color} ink={ink} sub={w.sub} count={prog.done + "/" + prog.total + " подходов"} onOpen={() => setLiveEdit({ sheet: "list" })} />
+              <LvBar data={data} sessionKey={sessionKey} base={dayBase(activeDay)} color={w.color} ink={ink} sub={PROGRAM[activeDay] ? w.sub : ownLine()} count={prog.done + "/" + prog.total + " подходов"} onOpen={() => setLiveEdit({ sheet: "list" })} />
             ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
               <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1 }}>
@@ -8439,7 +8480,7 @@ function App() {
                         </>
                       )}
 
-                      <MuLoad load={muLoad(data.history, todayKey(), muGroupMap(getAllExercises()))} color={w.color} />
+                      <MuLoad load={muLoad(data.history, todayKey(), groupMap())} color={w.color} />
 
                       {groups.length > 0 && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 14 }}>ПРИРОСТ ВЕСА ЗА ВСЁ ВРЕМЯ</div>}
                       {groups.map(g => (
