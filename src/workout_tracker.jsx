@@ -1359,16 +1359,25 @@ function calendarDay() {
 }
 // Последнее действие в тренировке: { day, workout, at }. Свежее (до 4 часов) - тренировка ещё идёт: день остаётся
 // прежним и после полуночи, а перезапуск открывает её, а не тренировку по расписанию. Завершение ключ стирает.
+// full - отмечены все подходы: тренировка кончилась, даже если "Завершить" не нажали. Четверть часа остаётся на повторы
+// последнего подхода и кнопку, потом день может смениться: иначе правки завтрашней тренировки ложились на вчера и пропадали
 const LAST_KEY = APP_VARIANT === "beta" ? "sila_last_beta" : "sila_last";
-const DAY_HOLD_MS = 4 * 3600000;
+const DAY_HOLD_MS = 4 * 3600000, DAY_FULL_MS = 15 * 60000;
 function dayLast(now) {
   try {
     const l = JSON.parse(localStorage.getItem(LAST_KEY) || "null");
     return l && /^\d{4}-\d\d-\d\d$/.test(l.day) && l.workout && now >= l.at && now - l.at < DAY_HOLD_MS ? l : null;
   } catch (e) { return null; }
 }
-function dayPick(cal, last) { return last && last.day < cal ? last.day : cal; }
+function dayPick(cal, last, now) { return last && last.day < cal && !(last.full && now - last.at >= DAY_FULL_MS) ? last.day : cal; }
 function dayTouch(workout) { try { localStorage.setItem(LAST_KEY, JSON.stringify({ day: todayKey(), workout: workout, at: Date.now() })); } catch (e) {} }
+function dayFull(workout, full) {
+  try {
+    const l = JSON.parse(localStorage.getItem(LAST_KEY) || "null");
+    if (!l || l.day !== todayKey() || l.workout !== workout || !!l.full === full) return;
+    localStorage.setItem(LAST_KEY, JSON.stringify({ day: l.day, workout: l.workout, at: l.at, full: full }));
+  } catch (e) {}
+}
 function dayDone() { try { localStorage.removeItem(LAST_KEY); } catch (e) {} }
 // Тренировка по расписанию; в день отдыха - ближайшая следующая
 function scheduledDay(sched) {
@@ -1512,12 +1521,18 @@ function plural(n, one, few, many) {
 // "1 упражнение", "2 упражнения", "5 упражнений"
 function exCount(n) { return n + " " + plural(n, "упражнение", "упражнения", "упражнений"); }
 
-// Сколько упражнений нужно выполнить, чтобы сохранить тренировку: три, а если в ней всего одно или два - все.
+// Сколько упражнений нужно, чтобы это было не "мало": три, а если в тренировке всего одно или два - все. В основной версии это
+// только повод предупредить (dayFew), в тестовой без них тренировка не сохраняется.
 // n - число упражнений в самой тренировке; пропуск на сегодня его не уменьшает, иначе хватило бы одного из восьми
 function exNeed(n) { return Math.max(1, Math.min(3, n || 0)); }
 function exNeedText(need) {
   return need >= 3 ? "Выполни хотя бы 3 упражнения" : need === 2 ? "Выполни оба упражнения" : "Выполни упражнение полностью";
 }
+// Можно ли сохранить тренировку (prog - getDayProgress). Основной версии хватает одного отмеченного подхода
+function dayEnough(prog) { return APP_VARIANT === "beta" ? prog.exDone >= prog.need : prog.done > 0; }
+function dayWhyNot(prog) { return APP_VARIANT === "beta" ? exNeedText(prog.need) : "Отметь хотя бы один подход"; }
+// Закрыто мало: сохранить можно, но сначала спросим. Остальное пропущено намеренно и сделано всё - не мало
+function dayFew(prog) { return prog.exDone < prog.need && prog.done < prog.total; }
 
 // Упражнение на время ("30-60 сек"): повторов у него нет, вес не обязателен
 function repsTimed(reps) { return /сек|мин/i.test(String(reps || "")); }
@@ -1802,13 +1817,13 @@ const moreBtn = { width: "100%", minHeight: 48, marginBottom: 12, borderRadius: 
 const cardBtn = { flex: 1, minWidth: 0, height: 44, padding: 0, background: "var(--bg-1a1a22)", border: "1px solid transparent", borderRadius: 12, color: "var(--tx-ccc)", fontSize: 13, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
 
 export default function App() {
-  if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()));   // раньше всего, что спрашивает todayKey()
+  if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()), Date.now());   // раньше всего, что спрашивает todayKey()
   const [data, setData] = useState(() => kpDrop(loadData(), todayKey()));   // kp* - сохранность записей, src/features/keep.jsx
   const [activeDay, setActiveDay] = useState(() => {
     const fix = kpLive(data, todayKey());   // открыта правка записи - показываем её, иначе она осталась бы незамеченной
     if (fix && (PROGRAM[fix.workout] || (data.customWorkouts || {})[fix.workout])) return fix.workout;
     const last = dayLast(Date.now());   // тренировка идёт - после перезапуска открыта она же
-    if (last && (PROGRAM[last.workout] || (data.customWorkouts || {})[last.workout])) return last.workout;
+    if (last && last.day === todayKey() && (PROGRAM[last.workout] || (data.customWorkouts || {})[last.workout])) return last.workout;
     return scheduledDay(data.schedule);
   });
   const [, setDayTick] = useState(0);
@@ -1831,14 +1846,9 @@ export default function App() {
     tabBack.current = null;
   }, [activeTab]);
   const saveNow = useRef(null);                    // автосохранение открытой тренировки: нужно и при уходе на другой день
+  const rollNow = useRef(null);                    // смена дня: openDay
   const recCache = useRef({});                     // веса из журнала для прогрессии: collectExerciseData
   const [warmPick, setWarmPick] = useState(null);            // разминка другого дня: { from - день тренировки, day }
-  const dayRow = useRef(null), dayRowTab = useRef(null);
-  useEffect(() => {                                // выбранная тренировка видна целиком, даже если кнопок больше, чем помещается
-    const el = dayRow.current, on = el && el.querySelector("[aria-pressed=true]");
-    if (on && el.scrollWidth > el.clientWidth) el.scrollTo({ left: on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2, behavior: dayRowTab.current === activeTab ? "smooth" : "auto" });
-    dayRowTab.current = activeTab;
-  }, [activeDay, warmPick, activeTab]);
   const foldTimers = useRef({});
   const foldWait = useRef(null);                   // карточку пора свернуть, но в ней вписывают повторы: ключ карточки
   const foldDone = useRef({});                     // выполнено ли упражнение на последнем рендере: таймер ниже видит свежее
@@ -2052,15 +2062,21 @@ export default function App() {
     if (typeof Notification !== "undefined" && Notification.permission === "granted") setNotifEnabled(true);
   }, []);
 
-  // Auto-save when app is hidden or page unloads (if enough exercises are done: exNeed)
+  // Отмечены все подходы - тренировка кончилась, день больше не держим (dayPick). У правки старой записи свой счёт
+  useEffect(function() {
+    const p = getDayProgress();
+    dayFull(activeDay, p.total > 0 && p.done === p.total && !kpRes(data, sessionKey));
+  }, [data, activeDay]);
+
+  // Auto-save when app is hidden or page unloads (if there is something to save: dayEnough)
   useEffect(function() {
     function autoSave() {
       var prog = getDayProgress();
       var today = sessionKey.slice(0, 10);
-      // До порога новой записи нет, но прежняя автозапись этой тренировки обновляется всегда: иначе снятая отметка
+      // Сохранять ещё нечего - новой записи нет, но прежняя автозапись этой тренировки обновляется всегда: иначе снятая отметка
       // осталась бы в журнале. Сняли все отметки - записи больше нет
-      var mine = prog.exDone < prog.need ? kpAuto(data, sessionKey) : null;
-      if (prog.exDone < prog.need && !mine) return;
+      var mine = kpAuto(data, sessionKey);
+      if (!dayEnough(prog) && !mine) return;
       if (mine && !prog.done) {
         var e0 = loadData();
         e0.history[activeDay] = (e0.history[activeDay] || []).filter(function(e) { return e.ts !== mine.ts; });
@@ -2094,6 +2110,7 @@ export default function App() {
       }
       if (!d.history[activeDay]) d.history[activeDay] = [];
       var idx = kpIndex(d.history[activeDay], today);   // только своё же автосохранение; завершённая вручную запись остаётся
+      if (idx >= 0 && !mine && dayFew(prog)) return;            // чужую (из копии) пара подходов не заменяет
       if (idx >= 0) { d.history[activeDay][idx] = entry; }
       else { d.history[activeDay] = [entry].concat(d.history[activeDay]).slice(0, HISTORY_LIMIT); }
       keep(d);
@@ -2105,7 +2122,7 @@ export default function App() {
     // Смена дня: вчерашнее досохраняем, день и тренировку берём новые. Пока тренировка идёт, день не меняется
     function roll() {
       if (document.visibilityState === "hidden") return;
-      var next = dayPick(calendarDay(), dayLast(Date.now()));
+      var next = dayPick(calendarDay(), dayLast(Date.now()), Date.now());
       if (next === dayPin) return;
       autoSave();
       stopTimer();   // отдых кончился вместе с днём: вопрос "Сколько повторов?" записал бы ответ в новую тренировку
@@ -2116,6 +2133,7 @@ export default function App() {
       setActiveDay(scheduledDay(d.schedule)); setExpandedEx(null); setSavePrompt(false); setLiveEdit(null); setAddExModal(false); setRxPick(null); setRxFix(null);
       setDayTick(function(n) { return n + 1; });
     }
+    rollNow.current = roll;
     function onHide() { if (document.visibilityState === "hidden") autoSave(); else roll(); }
     var dayTimer = setInterval(roll, 30000);
     document.addEventListener("visibilitychange", onHide);
@@ -2385,6 +2403,11 @@ export default function App() {
   // уходит в журнал: при скрытии приложения сохраняется только открытая
   function openDay(key) {
     if (key !== activeDay) { stopTimer(); if (saveNow.current) saveNow.current(); }
+    if (key !== activeDay) {
+      // За полночь сделано всё и открыта другая тренировка: это уже новый день, её правки не должны лечь на вчера
+      const last = dayLast(Date.now());
+      if (last && last.full && last.day < calendarDay() && rollNow.current) { dayDone(); rollNow.current(); }
+    }
     setActiveDay(key); setExpandedEx(null);
   }
 
@@ -2420,8 +2443,10 @@ export default function App() {
     if (WARMUP[day]) return WARMUP[day];
     const own = getWorkout(day);
     if (!own) return null;
-    // у открытой тренировки - то, что стоит сегодня: с заменами, добавленным и без пропущенного
-    return ownWarmup(own.name, day === activeDay ? getSessionExercises().filter(e => !isSkipped(e.id)).map(e => getExercise(e.id)) : own.exercises || []);
+    // то, что стоит сегодня: с заменами (и запомненными), добавленным и без пропущенного. Одинаково для открытой тренировки и для другой
+    const key = `${todayKey()}_${day}`, base = dayBase(day);
+    const list = typeof lvList === "function" && typeof lvSlot === "function" ? lvList(data, key, base).map(e => lvSlot(data, key, base, e.id)).filter(s => !s.skipped).map(s => s.ex) : base;
+    return ownWarmup(own.name, list);
   }
 
   const quiet = { flex: 1, minHeight: 48, padding: "0 8px", background: "none", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, color: "var(--tx-ccc)", fontSize: 12, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" };
@@ -2714,9 +2739,10 @@ export default function App() {
   }
   function getDayProgress() {
     const exList = getSessionExercises();
-    let done = 0, total = 0, exDone = 0;
+    let done = 0, total = 0, exDone = 0, exTotal = 0;
     exList.forEach(ex => {
       if (isSkipped(ex.id)) return;
+      exTotal++;
       const resolved = getExercise(ex.id); // already resolves swap to replacement exercise
       const numSets = getExSets(ex.id);
       let allSetsDone = true;
@@ -2726,7 +2752,7 @@ export default function App() {
       }
       if (allSetsDone && numSets > 0) exDone++;
     });
-    return { done, total, pct: total ? Math.round(done / total * 100) : 0, exDone, need: exNeed(dayBase(activeDay).length) };
+    return { done, total, pct: total ? Math.round(done / total * 100) : 0, exDone, exTotal, need: exNeed(dayBase(activeDay).length) };
   }
   function deleteHistoryEntry(workout, ts) {
     setData(prev => {
@@ -2817,10 +2843,16 @@ export default function App() {
     showToast("Правка отменена  -  запись не изменилась");
   }
 
+  // Кнопка внизу тренировки: закрыто мало - сначала окно с вопросом. Правку старой записи не переспрашиваем
+  function askFinish() {
+    if (!kpRes(data, sessionKey) && dayEnough(prog) && dayFew(prog)) setSavePrompt(true);
+    else finishWorkout();
+  }
+
   function finishWorkout() {
     const prog = getDayProgress();
-    if (prog.exDone < prog.need) {
-      showToast(exNeedText(prog.need));
+    if (!dayEnough(prog)) {
+      showToast(dayWhyNot(prog));
       return;
     }
     const today = todayKey();
@@ -2853,7 +2885,8 @@ export default function App() {
         }
       } else {
         if (!history[activeDay]) history[activeDay] = [];
-        const existingIdx = kpIndex(history[activeDay], today);   // -1 - новая запись рядом с уже завершённой сегодня
+        // -1 - новая запись рядом с уже завершённой сегодня. Чужую автозапись (из копии) пара подходов тоже не заменяет
+        const existingIdx = dayFew(prog) && !kpAuto(prev, sessionKey) ? -1 : kpIndex(history[activeDay], today);
         if (existingIdx >= 0) history[activeDay][existingIdx] = entry;
         else history[activeDay] = [entry, ...history[activeDay]].slice(0, HISTORY_LIMIT);
       }
@@ -3410,7 +3443,7 @@ export default function App() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, height: 44, marginBottom: 4 }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.2, color: "var(--tx-fff)" }}>Workout Routine</div>
-              <div style={{ fontSize: 13, color: "var(--tx-888)", marginTop: 2 }}>{new Date().toLocaleDateString("ru", { weekday: "long", day: "numeric", month: "long" })}</div>
+              <div style={{ fontSize: 13, color: "var(--tx-888)", marginTop: 2 }}>{new Date(todayKey() + "T12:00:00").toLocaleDateString("ru", { weekday: "long", day: "numeric", month: "long" })}</div>
             </div>
             <MenuButton onClick={() => setMenuOpen(true)} />
           </div>
@@ -3458,9 +3491,7 @@ export default function App() {
         {/* ===== WORKOUT ===== */}
         {activeTab === "workout" && (nx ? <NxSession x={nx} /> :
           <>
-            {/* лента идёт до краёв экрана: обрезанная по полю кнопка выглядела поломкой */}
-            <div ref={dayRow} style={{ position: "relative", overflowX: "auto", margin: "0 -20px", paddingBottom: 4 }}>
-              <div style={{ display: "flex", gap: 8, padding: "16px 20px 10px", minWidth: "max-content" }}>
+            <DayPager at={getScheduledDayKeys().indexOf(activeDay)} color={w.color} pad="16px 20px 10px">
                 {getScheduledDayKeys().map(key => {
                   const day = getWorkout(key);
                   if (!day) return null;
@@ -3469,20 +3500,18 @@ export default function App() {
                   const when = weekdaysOf(data.schedule, key, todayKey());
                   return (
                     <button key={key} aria-pressed={isActive} onClick={() => openDay(key)}
-                      style={{ minWidth: 92, padding: "9px 12px", borderRadius: 10, border: "1px solid", borderColor: isActive ? day.color : "var(--bd-1a1a22)", background: isActive ? `${day.color}18` : "var(--bg-0f0f12)", cursor: "pointer", transition: "all 0.2s", fontFamily: "inherit", position: "relative" }}>
+                      style={{ minWidth: 0, padding: "9px 8px", borderRadius: 10, border: "1px solid", borderColor: isActive ? day.color : "var(--bd-1a1a22)", background: isActive ? `${day.color}18` : "var(--bg-0f0f12)", cursor: "pointer", transition: "all 0.2s", fontFamily: "inherit", position: "relative" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 11, color: isActive || when.today ? ink(day.color) : "var(--tx-888)", fontWeight: when.today ? 700 : 400, marginBottom: 3 }}>
                         {weekDone((data.history || {})[key], data.schedule, key, todayKey())
                           ? <span role="img" aria-label="Сделано на этой неделе" style={{ color: ink(day.color), flexShrink: 0 }}><LineIcon name="check" size={13} /></span>
                           : <span style={{ width: 7, height: 7, borderRadius: "50%", background: day.color, flexShrink: 0 }} />}
-                        {when.text || "ВНЕ ПЛАНА"}
+                        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{when.text || "ВНЕ ПЛАНА"}</span>
                       </div>
-                      <div style={{ fontSize: 13, color: isActive ? "var(--tx-fff)" : "var(--tx-888)", fontWeight: 700 }}>{day.name}</div>
+                      <div style={{ fontSize: 13, color: isActive ? "var(--tx-fff)" : "var(--tx-888)", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{day.name}</div>
                     </button>
                   );
                 })}
-
-              </div>
-            </div>
+            </DayPager>
 
             {doneToday && <DoneCard entry={doneToday} color={w.color} ink={ink} dur={typeof uxDur === "function" && doneToday.dur ? uxDur(doneToday.dur) : ""}
               next={(p => p && getWorkout(p.key) ? { name: getWorkout(p.key).name, when: p.when } : null)(nextPlanned(data.schedule, todayKey(), k => weekDone((data.history || {})[k], data.schedule, k, todayKey())))}
@@ -3814,14 +3843,14 @@ export default function App() {
             )}
 
             <div style={{ marginTop: 8 }}>
-              {prog.exDone < prog.need && (
+              {(!dayEnough(prog) || (dayFew(prog) && !kpRes(data, sessionKey))) && (
                 <div style={{ textAlign: "center", fontSize: 12, color: "var(--tx-888)", marginBottom: 10 }}>
-                  {prog.exDone > 0 ? `${prog.exDone} / ${prog.need} упражнений выполнено` : exNeedText(prog.need)}
+                  {dayEnough(prog) ? `Закрыто упражнений: ${prog.exDone} из ${prog.exTotal}` : dayWhyNot(prog)}
                 </div>
               )}
-              <button onClick={finishWorkout}
-                disabled={prog.exDone < prog.need}
-                style={{ width: "100%", padding: 16, background: prog.exDone >= prog.need ? w.color : "none", border: `1px solid ${prog.exDone >= prog.need ? "transparent" : "var(--bd-222)"}`, borderRadius: 10, color: prog.exDone >= prog.need ? "#000" : "var(--tx-888)", fontSize: 13, fontWeight: 700, letterSpacing: 1, cursor: prog.exDone >= prog.need ? "pointer" : "default", fontFamily: "inherit", transition: "all 0.3s" }}>
+              <button onClick={askFinish}
+                disabled={!dayEnough(prog)}
+                style={{ width: "100%", padding: 16, background: dayEnough(prog) && !dayFew(prog) ? w.color : "none", border: `1px solid ${!dayEnough(prog) ? "var(--bd-222)" : dayFew(prog) ? w.color : "transparent"}`, borderRadius: 10, color: !dayEnough(prog) ? "var(--tx-888)" : dayFew(prog) ? ink(w.color) : "#000", fontSize: 13, fontWeight: 700, letterSpacing: 1, cursor: dayEnough(prog) ? "pointer" : "default", fontFamily: "inherit", transition: "all 0.3s" }}>
                 {kpRes(data, sessionKey) ? "СОХРАНИТЬ ПРАВКУ" : "ЗАВЕРШИТЬ ТРЕНИРОВКУ"}
               </button>
             </div>
@@ -3869,19 +3898,17 @@ export default function App() {
           }); };
           return (
             <div style={{ paddingTop: 16 }}>
-              <div ref={dayRow} style={{ position: "relative", overflowX: "auto", margin: "0 -20px 14px", paddingBottom: 4 }}>
-                <div style={{ display: "flex", gap: 8, padding: "0 20px", minWidth: "max-content" }}>
+              <DayPager at={warmDays.indexOf(warmDay)} color={w.color} pad="0 20px 10px">
                   {warmDays.map(day => {
                     const dayProg = getWorkout(day);
                     return (
                       <button key={day} aria-pressed={warmDay === day} onClick={() => pickWarm(day)}
-                        style={{ minWidth: 72, minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${warmDay === day ? dayProg.color : "var(--bd-1a1a22)"}`, background: warmDay === day ? `${dayProg.color}18` : "var(--bg-0c0c0f)", color: warmDay === day ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 11, letterSpacing: 1, fontWeight: warmDay === day ? 700 : 400, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" }}>
+                        style={{ minWidth: 0, minHeight: 44, padding: "0 8px", borderRadius: 10, border: `1px solid ${warmDay === day ? dayProg.color : "var(--bd-1a1a22)"}`, background: warmDay === day ? `${dayProg.color}18` : "var(--bg-0c0c0f)", color: warmDay === day ? "var(--tx-fff)" : "var(--tx-999)", fontSize: 11, letterSpacing: 1, fontWeight: warmDay === day ? 700 : 400, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {dayProg.name}
                       </button>
                     );
                   })}
-                </div>
-              </div>
+              </DayPager>
 
               {/* Header */}
               <div style={{ background: `${w.color}12`, border: `1px solid ${w.color}30`, borderRadius: 12, padding: "16px 16px", marginBottom: 16 }}>
@@ -4927,7 +4954,9 @@ export default function App() {
             style={{ animation: "upIn 0.25s ease-out", width: "100%", maxWidth: 480, background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 16, padding: "24px 20px", margin: "0 16px" }}>
             <div style={{ fontSize: 16, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 6 }}>{kpRes(data, sessionKey) ? "Сохранить правку?" : "Завершить тренировку?"}</div>
             <div style={{ fontSize: 13, color: "var(--tx-888)", marginBottom: 24, lineHeight: 1.5 }}>
-              {kpRes(data, sessionKey) ? "Все подходы отмечены. Запись в журнале обновится." : "Все подходы сделаны. Тренировка попадёт в журнал."}
+              {kpRes(data, sessionKey) ? "Все подходы отмечены. Запись в журнале обновится." : prog.done < prog.total
+                ? `Сделано мало: упражнений закрыто ${prog.exDone} из ${prog.exTotal}, подходов ${prog.done} из ${prog.total}. Тренировка попадёт в журнал, дополнить её можно там.`
+                : "Все подходы сделаны. Тренировка попадёт в журнал."}
             </div>
             <div style={{ display: "flex", gap: 10 }}>
               <button onClick={() => setSavePrompt(false)}
@@ -5092,6 +5121,37 @@ export default function App() {
         input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
         input[type=number] { -moz-appearance: textfield; }
       `}</style>
+    </div>
+  );
+}
+
+// Лента тренировок: ровно три кнопки на страницу, дальше листается пальцем, точки показывают страницу. Обрезанная краем
+// экрана кнопка выглядела поломкой. at - номер выбранной: её страница открывается сама
+function DayPager(props) {
+  const box = useRef(null), first = useRef(true);
+  const items = [].concat(props.children).filter(Boolean), home = Math.max(0, Math.floor(props.at / 3));
+  const [page, setPage] = useState(home);
+  const pages = [];
+  items.forEach(function (it, i) { if (i % 3 === 0) pages.push([]); pages[pages.length - 1].push(it); });
+  useEffect(function () {
+    const el = box.current, calm = first.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    first.current = false;
+    if (el) el.scrollTo({ left: home * el.clientWidth, behavior: calm ? "auto" : "smooth" });
+  }, [props.at, items.length]);
+  const cols = "repeat(" + Math.min(3, Math.max(1, items.length)) + ", minmax(0, 1fr))";
+  return (
+    <div style={{ margin: "0 -20px", paddingBottom: 4 }}>
+      <div ref={box} onScroll={e => { const el = e.currentTarget; if (el.clientWidth) setPage(Math.max(0, Math.min(pages.length - 1, Math.round(el.scrollLeft / el.clientWidth)))); }}
+        style={{ display: "flex", overflowX: pages.length > 1 ? "auto" : "hidden", scrollSnapType: "x mandatory", scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }}>
+        {pages.map((list, i) => (
+          <div key={i} style={{ flex: "0 0 100%", boxSizing: "border-box", display: "grid", gridTemplateColumns: cols, gap: 8, padding: props.pad, scrollSnapAlign: "start", scrollSnapStop: "always" }}>{list}</div>
+        ))}
+      </div>
+      {pages.length > 1 && (
+        <div role="img" aria-label={"Страница " + (page + 1) + " из " + pages.length} style={{ display: "flex", justifyContent: "center", gap: 6, paddingBottom: 10 }}>
+          {pages.map((list, i) => <span key={i} className="app-anim" style={{ width: i === page ? 18 : 6, height: 6, borderRadius: 3, background: i === page ? props.color : "var(--tx-888)", transition: "width 0.2s ease-out" }} />)}
+        </div>
+      )}
     </div>
   );
 }

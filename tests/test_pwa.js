@@ -757,15 +757,15 @@ test('resumeSession restores the workout, including a session already cleared on
 });
 
 test('finishWorkout: deduplicates by date (no double entries)', () => {
-  assert(src.includes('const existingIdx = kpIndex(history[activeDay], today);'), 'finishWorkout replaces only its own autosave of today');
+  assert(src.includes('const existingIdx = dayFew(prog) && !kpAuto(prev, sessionKey) ? -1 : kpIndex(history[activeDay], today);'), 'finishWorkout replaces only its own autosave of today');
   assert(src.includes('history[activeDay][existingIdx] = entry'), 'finishWorkout updates existing entry');
   assert(src.includes('delete sessions[sessionKey]'), 'finishWorkout clears session after save');
   assert(src.includes('"Тренировка обновлена!"'), 'finishWorkout shows update toast');
 });
 
-test('finishWorkout: blocks save until enough exercises are done', () => {
+test('finishWorkout: an empty workout is not saved', () => {
   const fin = src.slice(src.indexOf('function finishWorkout'), src.indexOf('function finishWorkout') + 400);
-  assert(fin.includes('if (prog.exDone < prog.need) {') && fin.includes('showToast(exNeedText(prog.need));'), 'finishWorkout guards minimum exercises');
+  assert(fin.includes('if (!dayEnough(prog)) {') && fin.includes('showToast(dayWhyNot(prog));'), 'finishWorkout guards the empty workout');
 });
 
 test('toggleDone: requires weight before marking done', () => {
@@ -793,7 +793,7 @@ test('Timer effect re-runs when endsAt changes (restart actually ticks)', () => 
 test('autoSave: triggers on visibilitychange and beforeunload', () => {
   assert(src.includes('visibilitychange') && src.includes('autoSave'), 'autoSave registered on visibilitychange');
   assert(src.includes('beforeunload'), 'autoSave registered on beforeunload');
-  assert(src.includes('if (prog.exDone < prog.need && !mine) return'), 'autoSave guards minimum exercises');
+  assert(src.includes('if (!dayEnough(prog) && !mine) return;'), 'autoSave guards the empty workout');
   assert(src.includes('window.removeEventListener("beforeunload"'), 'autoSave cleaned up on unmount');
 });
 
@@ -1568,22 +1568,14 @@ test('getDayProgress: exDone counts only fully-completed exercises', () => {
 });
 
 // ── autoSave guard logic ──────────────────────────────────────────────────────
-test('autoSave: skips save when exDone < 3', () => {
-  let saved = false;
-  function mockSaveData() { saved = true; }
-
-  function autoSave(exDone) {
-    if (exDone < 3) return false;
-    mockSaveData();
-    return true;
-  }
-
-  assert(autoSave(0)  === false, 'exDone=0: should not save');
-  assert(autoSave(2)  === false, 'exDone=2: should not save');
-  assert(!saved, 'mockSaveData should not have been called');
-  assert(autoSave(3)  === true,  'exDone=3: should save');
-  assert(saved, 'mockSaveData should have been called');
-  info('autoSave guard: correct threshold at exDone=3');
+test('dayEnough, dayFew: one set is enough to save, little done is a reason to ask; the beta still needs three', () => {
+  const code = src.slice(src.indexOf('function dayEnough('), src.indexOf('// Упражнение на время ("30-60 сек")'));
+  const load = v => new Function('APP_VARIANT', 'exNeedText', code + '; return { dayEnough, dayWhyNot, dayFew };')(v, () => 'three');
+  const p = (exDone, done, total) => ({ exDone: exDone, need: 3, done: done, total: total }), m = load('main'), b = load('beta');
+  assert(!m.dayEnough(p(0, 0, 30)) && m.dayEnough(p(0, 1, 30)) && m.dayEnough(p(2, 8, 30)), 'main: from the first set');
+  assert(!b.dayEnough(p(0, 1, 30)) && !b.dayEnough(p(2, 8, 30)) && b.dayEnough(p(3, 12, 30)), 'beta: as it was');
+  assert(m.dayFew(p(2, 8, 30)) && !m.dayFew(p(3, 12, 30)) && !m.dayFew(p(2, 8, 8)), 'the rest skipped on purpose is not few');
+  assert(m.dayWhyNot(p(0, 0, 30)) === 'Отметь хотя бы один подход' && b.dayWhyNot(p(0, 0, 30)) === 'three', 'the reason');
 });
 
 // ── toggleDone weight guard ───────────────────────────────────────────────────
@@ -2379,7 +2371,7 @@ test('Resume can switch target and rolls back the previous edit', () => {
 test('Save prompt does not fire immediately after resuming', () => {
   const fn = src.slice(src.indexOf('function resumeSession'), src.indexOf('function cancelResume'));
   assertNot(fn.includes('setSavePrompt(true)'), 'opening a full entry is not a completed set');
-  assert((src.match(/setSavePrompt\(true\)/g) || []).length === 1, 'the window is opened from one place: toggleDone');
+  assert((src.match(/setSavePrompt\(true\)/g) || []).length === 2 && src.includes('if (!kpRes(data, sessionKey) && dayEnough(prog) && dayFew(prog)) setSavePrompt(true);'), 'the window is opened by the last set and by the finish button when little is done');
   info('Prompt only fires on newly completed exercises');
 });
 
@@ -7090,7 +7082,7 @@ test('Workout: warm-up sets, last time, result line, removing a set', () => {
   assert(nx.nxCanDrop([{ done: false }, { done: false }], 2) && !nx.nxCanDrop(s, 2) && !nx.nxCanDrop([{ done: false }], 1), 'a done set and the only set cannot be removed');
   const fin = src.slice(src.indexOf('function finishWorkout'), src.indexOf('function finishWorkout') + 1500);
   const ses = fs.readFileSync(path.join(__dirname, '..', 'src', 'beta', 'session.jsx'), 'utf8');
-  assert(fin.includes('prog.exDone < prog.need') && ses.includes('const can = prog.exDone >= prog.need;') && ses.includes('const left = prog.need - prog.exDone;') && !/NX_NEED/.test(ses), 'the button takes the rule from the same place as finishWorkout');
+  assert(fin.includes('!dayEnough(prog)') && src.includes('return APP_VARIANT === "beta" ? prog.exDone >= prog.need : prog.done > 0;') && ses.includes('const can = prog.exDone >= prog.need;') && ses.includes('const left = prog.need - prog.exDone;') && !/NX_NEED/.test(ses), 'the button takes the rule from the same place as finishWorkout');
   assert(ses.includes('const how = wtOf(data, ex.id, ex.name);') && ses.includes('prWarm(work, ex.name, how)'), 'warm-up sets come from the shared module');
   info(nx.nxDoneLine(s, 2, 'кг'));
 });
@@ -7219,7 +7211,7 @@ test('Records: a second workout of the same day stands beside the first; only an
   assert(nx.kpIndex([{ date: '2026-12-22', src: 'auto' }, null, { date: KP_T, src: 'manual' }, { date: KP_T, src: 'auto' }], KP_T) === 3, 'today\'s autosave is');
   assert(nx.kpIndex(undefined, KP_T) === -1, 'no journal yet');
   // так это подключено: и в автосохранении, и в завершении
-  assert(src.includes('var idx = kpIndex(d.history[activeDay], today);') && src.includes('const existingIdx = kpIndex(history[activeDay], today);'), 'both the autosave and the finish use it');
+  assert(src.includes('var idx = kpIndex(d.history[activeDay], today);') && /const existingIdx = [^;]*kpIndex\(history\[activeDay\], today\);/.test(src), 'both the autosave and the finish use it');
   info('manual entries stay');
 });
 
@@ -7425,11 +7417,11 @@ test('Redesign visuals: 44pt targets, 16px fields, dialogs, reduced motion, neut
 const runPure = src.slice(src.indexOf('function exNeed('), src.indexOf('// Объём (сумма весов) для сводок'));
 const loadRun = () => new Function(runPure + '; return { exNeed, exNeedText, repsTimed, repsText, weekToDate };')();
 
-test('Short workouts: one or two exercises can be finished, three are still required from the rest', () => {
+test('Few exercises: three are not few, in a workout of one or two all of them', () => {
   const m = loadRun();
   assert([0, 1, 2, 3, 8].map(m.exNeed).join() === '1,1,2,3,3', 'needed: ' + [0, 1, 2, 3, 8].map(m.exNeed).join());
   assert(m.exNeedText(3) === 'Выполни хотя бы 3 упражнения' && m.exNeedText(2) === 'Выполни оба упражнения' && m.exNeedText(1) === 'Выполни упражнение полностью', 'the hint matches the number');
-  assert(src.includes('exDone, need: exNeed(dayBase(activeDay).length) };'), 'counted from the workout itself, so skipping exercises does not lower the bar');
+  assert(src.includes('exDone, exTotal, need: exNeed(dayBase(activeDay).length) };'), 'counted from the workout itself, so skipping exercises does not lower the bar');
   assertNot(/exDone (<|>=) 3/.test(src), 'no hard-coded three is left');
   info('1 -> 1, 2 -> 2, 3+ -> 3');
 });
@@ -7566,7 +7558,7 @@ test('Day change: today stays pinned until the app switches it, a workout over m
 });
 
 test('Day change in App: yesterday is saved first, the journal in memory gets autosaved records', () => {
-  assert(src.includes('if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()));') && src.indexOf('if (!dayPin)') < src.indexOf('useState(() => kpDrop(loadData()'), 'pinned before the first use');
+  assert(src.includes('if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()), Date.now());') && src.indexOf('if (!dayPin)') < src.indexOf('useState(() => kpDrop(loadData()'), 'pinned before the first use');
   const fx = src.slice(src.indexOf('function autoSave'), src.indexOf('function parseRestSeconds'));
   assert(fx.includes('var today = sessionKey.slice(0, 10);'), 'an autosaved record carries the day of its own session: no copy of yesterday');
   assert(fx.split('keep(d);').length === 3 && fx.includes('setData(function(prev) { return Object.assign({}, prev, { history: d.history }); })'), 'autosaved records reach data, or the next action would erase them');
@@ -7749,7 +7741,7 @@ test('Big journal: drawn in parts, the weights are collected once, labels say wh
   assert(src.includes('key={entry.workout + "|" + (entry.ts || i)}'), 'a deleted entry does not hand its open state to the neighbour');
   assert(/if \(memo\.list && memo\.h === data\.history && memo\.s === data\.sessions && memo\.m === data\.dbMode && memo\.r === data\.resuming\) return memo\.list;/.test(src), 'one pass while the data is the same');
   assert(src.includes('["сейчас", ruText(last)]') && src.includes('["рекорд", ruText(maxAll)]') && src.includes('|  сейчас {ruText(last)}') && !src.includes('макс {last}'), 'the last weight is not called the maximum');
-  assert((src.match(/ref=\{dayRow\}/g) || []).length === 2, 'the chosen workout is scrolled into view in both rows');
+  assert((src.match(/<DayPager at=\{/g) || []).length === 2 && src.includes('left: home * el.clientWidth'), 'the page of the chosen workout is opened in both rows');
   info('30 entries at a time');
 });
 
@@ -8281,7 +8273,7 @@ section('34 · THE REAL APP, RUN WITHOUT A BROWSER');
 
 const RUN_API = ['data', 'liveEdit', 'activeDay', 'activeTab', 'timer', 'toast', 'savePrompt', 'summary', 'planScreen', 'rxAsk', 'foldEx', 'justSet', 'setsMove', 'sessionKey', 'saveBad', 'achQueue', 'builderName', 'builderExercises', 'builderColor', 'notifEnabled', 'keepAwake', 'addExModal', 'prog', 'doneToday',
   'setData', 'setActiveDay', 'setActiveTab', 'setPlanScreen', 'setBuilderName', 'setJournalMode', 'setJournalEx', 'setOpenEntry', 'setSummary', 'setMenuOpen', 'setLiveEdit', 'setRxPick', 'setExpandedEx', 'setAddExModal', 'setTrashOpen',
-  'openDay', 'toggleDone', 'updateSet', 'setExSets', 'stepSets', 'getExSets', 'getSetData', 'getExercise', 'getSessionExercises', 'getDayProgress', 'finishWorkout', 'resumeSession', 'cancelResume', 'deleteHistoryEntry', 'restoreHistoryEntry', 'purgeTrash',
+  'openDay', 'toggleDone', 'updateSet', 'setExSets', 'stepSets', 'getExSets', 'getSetData', 'getExercise', 'getSessionExercises', 'getDayProgress', 'askFinish', 'setSavePrompt', 'finishWorkout', 'resumeSession', 'cancelResume', 'deleteHistoryEntry', 'restoreHistoryEntry', 'purgeTrash',
   'startTimer', 'stopTimer', 'addTime', 'parseRestSeconds', 'toggleSkip', 'isSkipped', 'swapExercise', 'addExerciseToSession', 'removeAddedExercise', 'weightUnit', 'getSuggestedWeight', 'getLastWeight', 'getPastExSets', 'getProgressionHint', 'applyProgression', 'getEase', 'getStall', 'getAim', 'getExHistory',
   'collectExerciseData', 'getExerciseProgression', 'getTrackedExercises', 'getWeeklyStats', 'getOverallProgress', 'groupTrackedByWorkout', 'exNameById', 'getAllHistoryDetailed', 'getScheduledDayKeys', 'allDayKeys', 'getPlanName', 'getPlanColor', 'getWorkout', 'startBuilder', 'forkPreset', 'saveBuilder', 'toggleBuilderExercise', 'updateBuilderExSets', 'moveBuilderEx', 'saveCustomWorkout', 'deleteCustomWorkout',
   'exportBackup', 'importBackup', 'holdFold', 'goTab', 'dismissAch', 'getExProgress', 'getAllExercises', 'getWarmup', 'ownWarmup', 'wmZone', 'wmBuild', 'wmItem', 'wmKey', 'wmCount', 'WM_ZONES', 'WARMUP', 'requestNotifPermission', 'builderBack', 'builderLeave', 'setWarmPick', 'warmPick'];
@@ -8388,7 +8380,8 @@ test('The app: a workout from the first set to the journal, in both versions', (
     r.act(a => a.finishWorkout());
     assert(!r.saved().history.push && r.a.prog.need === 3, n + 'an empty workout is not saved');
     runEx(r, [0, 1], 60);
-    r.act(a => a.finishWorkout()); assert(!r.saved().history.push, n + 'two exercises are not enough');
+    if (beta) { r.act(a => a.finishWorkout()); assert(!r.saved().history.push, n + 'two exercises are not enough'); }
+    else { r.act(a => a.askFinish()); assert(r.a.savePrompt === true && !r.saved().history.push && /Сделано мало: упражнений закрыто 2 из /.test(r.screen()), n + 'little is done: asked first'); r.act(a => a.setSavePrompt(false)); }
     assert(r.a.getDayProgress().exDone === 2 && !r.a.savePrompt, n + 'no offer to save yet');
     r.go(5); runEx(r, [2], 20); r.go(0.01);
     assert(r.a.savePrompt === false && r.a.prog.exDone === 3, n + 'three exercises are enough to finish, but nothing interrupts the workout');
@@ -8413,7 +8406,7 @@ test('The app: minimised in the middle - one autosaved record, replaced by the f
   RUN_BOTH.forEach(beta => {
     const r = runApp({ beta: beta, at: '2026-12-21T18:00:00' });
     runEx(r, [0, 1], 60); r.hide(); r.show();
-    assert(!r.saved().history.push, 'two exercises are not autosaved');
+    assert(beta ? !r.saved().history.push : r.saved().history.push.length === 1 && r.saved().history.push[0].src === 'auto', 'two exercises are autosaved, in the beta not yet');
     runEx(r, [2], 60); r.go(1); r.hide(); r.show();
     let h = r.saved().history.push;
     assert(h.length === 1 && h[0].src === 'auto' && h[0].dbMode === 'single' && h[0].name === r.a.getWorkout('push').name && h[0].detail[2].sets[0].w === '60' && r.a.data.history.push.length === 1, 'autosaved, in memory too');
@@ -8509,7 +8502,8 @@ const runStore = (d, beta) => ({ [beta ? 'ppl_tracker_beta' : 'ppl_tracker_v4']:
 test('The app: an old record is completed in place; cancelling changes nothing', () => {
   RUN_BOTH.forEach(beta => {
     const S = runSeed(), r = runApp({ beta: beta, at: '2026-12-21T18:00:00', store: runStore(S.data, beta) });
-    runEx(r, [0], 70);                                                     // сегодняшняя тренировка уже начата
+    // сегодняшняя тренировка уже начата; в основной вес только вписан: отмеченное само ушло бы в журнал (тест "Few sets")
+    if (beta) runEx(r, [0], 70); else r.act(a => a.updateSet(r.a.getSessionExercises()[0].id, 0, 'weight', '70'));
     const old = r.a.data.history.push[1], today = JSON.stringify(r.a.data.sessions[r.a.sessionKey]);
     r.act(a => a.resumeSession(old));
     assert(r.a.data.resuming.ts === old.ts && r.a.getSessionExercises().length === 3 && r.a.getSetData(S.ex[0].id, 0).weight === '60' && r.a.prog.done === 6, 'the screen shows the record');
@@ -8530,7 +8524,7 @@ test('The app: an old record is completed in place; cancelling changes nothing',
     r.act(a => a.setSummary(null)); r.act(a => a.resumeSession(r.a.data.history.push[1])); r.act(a => a.deleteHistoryEntry('push', old.ts)); r.act(a => a.finishWorkout());
     t = r.saved().history.push; assert(t.length === 2 && t[0].date === '2026-12-21' && t[0].dbMode === 'single' && t[0].detail[0].sets.length === 3, 'deleted while being edited: what is on the screen is saved as today');
     r.act(a => a.setSummary(null)); r.act(a => a.resumeSession({ ts: 1, date: '2025-01-01', workout: 'push' })); assert(!r.a.data.resuming && r.a.toast, 'nothing to complete in an empty record');
-    r.act(a => a.resumeSession(r.a.data.history.push[1])); if (beta) assert(JSON.stringify(r.env.scrolls.pop()) === '[0,0]', 'to the top'); r.act(a => a.updateSet(S.ex[0].id, 0, 'reps', 3)); r.act(a => a.cancelResume()); assert(JSON.parse(r.store[beta ? 'sila_last_beta' : 'sila_last']).workout === 'push' && JSON.stringify(r.a.data.sessions[r.a.sessionKey]) === today, 'after the edit the workout of today is open again');
+    r.act(a => a.resumeSession(r.a.data.history.push[1])); if (beta) assert(JSON.stringify(r.env.scrolls.pop()) === '[0,0]', 'to the top'); r.act(a => a.updateSet(S.ex[0].id, 0, 'reps', 3)); r.act(a => a.cancelResume()); assert((!beta || JSON.parse(r.store.sila_last_beta).workout === 'push') && JSON.stringify(r.a.data.sessions[r.a.sessionKey]) === today, 'after the edit the workout of today is open again');
   });
   info('60, 60 -> 60, 60, 65; the date stays');
 });
@@ -9273,6 +9267,76 @@ test('Found by the audit: the time of the workout and the unit of an old record'
   u.act(a => a.resumeSession(U.data.history.push[1])); assert(u.a.weightUnit(db.name) === 'кг/шт', 'the record keeps its unit while it is corrected'); u.act(a => a.cancelResume()); assert(u.a.weightUnit(db.name) === 'кг общ', 'and back');
 });
 
+test('Few sets: the finish button asks and lets it be saved, an edit is not asked about, a foreign record stays', () => {
+  const at = '2026-12-21T18:00:00', S = runSeed(), first = r => r.a.getSessionExercises()[0];
+  const r = runApp({ at: at });
+  assert(r.screen().includes('Отметь хотя бы один подход'), 'the reason is on the screen');
+  r.act(a => a.askFinish()); assert(!r.a.savePrompt && r.a.toast && !r.saved().history.push, 'nothing is marked - nothing to finish');
+  auSet(r, first(r), 0, 50); assert(/Закрыто упражнений: 0 из \d/.test(r.screen()), 'the warning is above the button');
+  r.act(a => a.askFinish()); assert(r.a.savePrompt === true && !r.saved().history.push, 'asked first');
+  r.act(a => a.finishWorkout()); const h = r.saved().history.push;
+  assert(h.length === 1 && h[0].src === 'manual' && h[0].done === 1 && !r.saved().sessions[r.a.sessionKey] && !r.a.savePrompt, 'saved with one set');
+  assert(r.a.doneToday && r.a.doneToday.ts === h[0].ts, 'today is done');
+  // остальное пропущено, сделано всё, что осталось: это не "мало"
+  const k = runApp({ at: at }), rest = k.a.getSessionExercises().slice(1).map(e => e.id);
+  k.act(a => a.setData(d => Object.assign({}, d, { skipped: { [k.a.sessionKey]: rest } }))); auEx(k, first(k), 50);
+  k.act(a => a.setSavePrompt(false)); assertNot(k.screen().includes('Закрыто упражнений:'), 'no warning');
+  k.act(a => a.askFinish()); assert(!k.a.savePrompt && k.saved().history.push[0].src === 'manual', 'saved at once');
+  // правка старой записи: сегодняшняя пара подходов уже в журнале, отмена возвращает и запись, и тренировку
+  const q = runApp({ at: at, store: runStore(S.data) }); auSet(q, first(q), 0, 50);
+  const old = q.a.data.history.push[1], sess = JSON.stringify(q.a.data.sessions[q.a.sessionKey]);
+  q.act(a => a.resumeSession(old)); q.hide(); q.show(); q.act(a => a.cancelResume());
+  let p = q.saved().history.push;
+  assert(p.length === 3 && p[0].src === 'auto' && p[0].done === 1 && JSON.stringify(p.slice(1)) === JSON.stringify(S.data.history.push) && JSON.stringify(q.a.data.sessions[q.a.sessionKey]) === sess && JSON.parse(q.store.sila_last).workout === 'push', 'cancelled: all as it was');
+  q.act(a => a.resumeSession(old)); for (let i = 1; i < 3; i++) { const e = q.a.getSessionExercises()[i]; for (let s = 0; s < q.a.getExSets(e.id); s++) if (q.a.getSetData(e.id, s).done) q.act(a => a.toggleDone(e.id, s, e.rest, e.name, e.reps)); }
+  q.act(a => a.askFinish()); p = q.saved().history.push;
+  assert(!q.a.savePrompt && p.length === 3 && p.find(e => e.ts === old.ts).done < old.done, 'an edit is saved without the question');
+  // автозапись из копии: пара подходов её не заменяет, а при завершении встаёт рядом
+  const F = runSeed(); F.data.history.push.unshift(F.rec('2026-12-21', 64, 5, { src: 'auto' })); const was = JSON.stringify(F.data.history.push[0]);
+  const f = runApp({ at: at, store: runStore(F.data) }); auSet(f, first(f), 0, 30); f.act(a => a.finishWorkout());
+  p = f.saved().history.push; assert(p.length === F.data.history.push.length + 1 && p.some(e => JSON.stringify(e) === was) && p[0].src === 'manual' && p[0].done === 1, 'beside it');
+  info('0 -> no, 1 set -> ask -> saved');
+});
+
+test('Day row: three buttons on a page, the rest on the next one, the page of the chosen day is open', () => {
+  const Babel = require(path.join(ROOT, 'vendor', 'babel.min.js'));
+  const code = Babel.transform(src.slice(src.indexOf('function DayPager('), src.indexOf('// Тренировка сегодня уже сделана: итог строкой')), { presets: ['react'] }).code;
+  const draw = (n, at) => {
+    const h = (type, props, ...kids) => ({ type, props: Object.assign({}, props, { children: kids.length > 1 ? kids : kids[0] }) });
+    const f = new Function('React', 'useRef', 'useState', 'useEffect', code + '; return DayPager;')({ createElement: h }, v => ({ current: v }), v => [v, () => {}], () => {});
+    const [row, dots] = f({ at: at, color: '#fff', pad: 0, children: Array.from({ length: n }, (_, i) => 'd' + i) }).props.children;
+    return { pages: row.props.children.map(p => p.props.children.join()), cols: row.props.children[0].props.style.gridTemplateColumns, wide: row.props.style.overflowX, dots: dots && dots.props.children.map(d => d.props.style.width).join(), label: dots && dots.props['aria-label'] };
+  };
+  const a = draw(4, 3), b = draw(3, 0), c = draw(7, 6), d = draw(2, -1);
+  assert(a.pages.join('|') === 'd0,d1,d2|d3' && a.cols === 'repeat(3, minmax(0, 1fr))' && a.dots === '6,18' && a.label === 'Страница 2 из 2' && a.wide === 'auto', JSON.stringify(a));
+  assert(b.pages.length === 1 && !b.dots && b.wide === 'hidden', 'three fit: nothing to turn');
+  assert(c.pages.join('|') === 'd0,d1,d2|d3,d4,d5|d6' && c.dots === '6,6,18' && d.cols === 'repeat(2, minmax(0, 1fr))' && !d.dots, JSON.stringify([c, d]));
+  info('4 days: 3 + 1');
+});
+
+test('Midnight: a fully marked workout does not hold the day, changes of the next one stay', () => {
+  const S = runSeed(), own = { label: 'СВОЙ', name: 'ЛАПЫ', sub: '', color: '#b6e84a', isCustom: true, exercises: JSON.parse(JSON.stringify(S.ex.slice(0, 3))) };
+  const start = () => runApp({ at: '2026-12-25T23:30:00', store: runStore(Object.assign({}, S.data, { customWorkouts: { custom_1: own }, schedule: ['push', null, 'pull', null, 'legs', 'custom_1', null] })) });
+  const all = r => { runEx(r, r.a.getSessionExercises().map((e, i) => i), 60); r.go(0.1); r.act(a => a.setSavePrompt(false)); };
+  const swap = r => r.act(a => a.setData(d => Object.assign({}, d, { swaps: Object.assign({}, d.swaps, { [a.sessionKey]: { [S.ex[0].id]: 'squat' } }) })));
+  const legs = r => (r.saved().history.legs || []).filter(e => e.date === '2026-12-25');
+  // всё отмечено, "Завершить" не нажата: через два часа уже суббота, замена доживает до утра
+  let r = start(); assert(r.a.activeDay === 'legs', r.a.activeDay); all(r); r.hide(); r.sleep(120); r.show(); r.go(1);
+  assert(r.a.sessionKey === '2026-12-26_custom_1' && /суббота, 26 декабря/.test(r.screen()) && /СЕГОДНЯ ЛАПЫ/.test(r.screen()), 'the new day: ' + r.a.sessionKey);
+  assert(legs(r).length === 1 && legs(r)[0].done === legs(r)[0].total, 'Friday is in the journal');
+  swap(r); r.hide(); r.sleep(7 * 60); r.show(); r.go(1); assert(r.a.getExercise(S.ex[0].id).id === 'squat', 'the change is still there');
+  r = start(); all(r); r.hide(); r.sleep(120); r.reopen(); assert(r.a.sessionKey === '2026-12-26_custom_1', 'the same after a restart: ' + r.a.sessionKey);
+  // сразу после полуночи: четверть часа на повторы и кнопку, но другая тренировка открывается уже новым днём
+  r = start(); r.go(25); all(r); r.go(8); assert(r.a.sessionKey === '2026-12-25_legs', 'time to press the button: ' + r.a.sessionKey);
+  r.act(a => a.openDay('custom_1')); assert(r.a.sessionKey === '2026-12-26_custom_1' && legs(r).length === 1, 'another workout is opened on the new day'); swap(r); r.go(60);
+  assert(r.a.getExercise(S.ex[0].id).id === 'squat' && r.a.sessionKey === '2026-12-26_custom_1', 'and stays');
+  // не всё отмечено: тренировка идёт за полночь, дата сверху - её же
+  r = start(); runEx(r, [0, 1, 2], 60); r.go(60); assert(r.a.sessionKey === '2026-12-25_legs' && /пятница, 25 декабря/.test(r.screen()) && /СЕГОДНЯ НОГИ/.test(r.screen()), 'the date is the day of the workout');
+  // отметку сняли - снова идёт
+  r = start(); all(r); const e = r.a.getSessionExercises()[0]; r.act(a => a.toggleDone(r.a.getExercise(e.id).id, 0, e.rest, e.name, e.reps)); r.go(60); assert(r.a.sessionKey === '2026-12-25_legs', 'a mark is taken off - it goes on');
+  info('23:30 -> 01:30: Saturday');
+});
+
 test('Second audit: a workout left for another day or for an old record still gets into the journal', () => {
   const S = runSeed();
   [a => a.openDay('legs'), a => a.resumeSession(S.data.history.pull[0])].forEach((leave, i) => {
@@ -9283,7 +9347,7 @@ test('Second audit: a workout left for another day or for an old record still ge
     assert(mine.length === 1 && mine[0].done === n && mine[0].src === 'auto', 'case ' + i + ': ' + JSON.stringify(mine.map(e => e.done)));
   });
   const q = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }); auSet(q, q.a.getSessionExercises()[0], 0, 50); q.act(a => a.openDay('legs'));
-  assert(q.saved().history.push.length === 2, 'one set is not a record yet');
+  assert(q.saved().history.push.length === 3 && q.saved().history.push[0].src === 'auto' && q.saved().history.push[0].done === 1, 'one set is in the journal too, unfinished');
   const own = runApp({ at: '2026-12-21T18:00:00' }); own.a.getSessionExercises().slice(0, 3).forEach(e => auEx(own, e, 50)); own.hide(); own.show(); own.go(1);
   own.act(a => a.resumeSession(own.a.data.history.push[0])); own.act(a => a.finishWorkout());
   assert(own.saved().history.push.length === 1 && own.saved().history.push[0].src === 'manual', 'today\'s own record is continued, not doubled');
@@ -9517,6 +9581,9 @@ test('Own warmup in the app: built, known weights, today\'s changes, marks by na
   r.act(a => a.toggleSkip(id)); const t = r.a.getWarmup('custom_1');
   assert(JSON.stringify(t.blocks).indexOf(S.ex[0].name + ':') < 0 && r.a.getWarmup('custom_1').label === 'МОЙ ВЕРХ', 'a skipped exercise is not warmed up for');
   assert(r.store.ppl_tracker_v4.indexOf('Мобильность') < 0, 'nothing is stored');
+  const P = JSON.parse(JSON.stringify(S.data)); P.planSwaps = { custom_1: { [id]: 'squat' } };
+  const q = runApp({ at: '2026-12-22T18:00:00', store: runStore(P) }), far = JSON.stringify(q.a.getWarmup('custom_1')); q.act(a => a.openDay('custom_1'));
+  assert(far.includes('Приседания со штангой:') && far === JSON.stringify(q.a.getWarmup('custom_1')), 'a remembered swap counts, also when another workout is open');
   r.act(a => a.startBuilder('custom_1')); assert(/РАЗМИНКА.*Соберётся сама: \d+ пункт/.test(r.screen()), 'the builder tells about it');
 });
 
