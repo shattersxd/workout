@@ -1395,10 +1395,12 @@ function parseBackup(text) {
   let o;
   try { o = JSON.parse(text); } catch (e) { return { error: "Это не файл копии: не удалось прочитать" }; }
   // принимаем и обёртку { app, data }, и "голый" data
-  const d = o && o.app === BACKUP_APP && o.data ? o.data : o;
+  let d = o && o.app === BACKUP_APP && o.data ? o.data : o;
   if (!d || typeof d !== "object" || !d.history || typeof d.history !== "object" || Array.isArray(d.history)) {
     return { error: "Это не файл копии Workout Routine" };
   }
+  // Копию сохранили посреди правки старой записи: в сессиях лежит она, а не сегодняшняя тренировка. Правка закрывается
+  if (d.resuming && typeof d.resuming === "object") { try { d = kpDrop(d, ""); } catch (e) {} }
   const hist = {};
   Object.keys(d.history).forEach(function (day) {
     if (!Array.isArray(d.history[day])) return;
@@ -1424,20 +1426,23 @@ function mergeBackup(cur, inc) {
   const out = JSON.parse(JSON.stringify(cur));
   const hadHistory = Object.keys(cur.history || {}).some(function (k) { return (cur.history[k] || []).length > 0; });
   let added = 0;
+  // Копия снята посреди тренировки, а здесь она уже завершена: её неполная запись и подходы - не вторая тренировка
+  const manual = function (h, day, date) { return ((h || {})[day] || []).some(function (e) { return e.date === date && e.src !== "auto" && (e.detail || []).length > 0; }); };
+  const ended = function (day, date) { return manual(cur.history, day, date) && !manual(inc.history, day, date); };
   if (!out.history) out.history = {};
   Object.keys(inc.history).forEach(function (day) {
     const have = out.history[day] || [];
     const seen = {};
     have.forEach(function (e) { seen[e.ts] = true; });
     inc.history[day].forEach(function (e) {
-      if (!seen[e.ts]) { seen[e.ts] = true; have.push(e); added++; }
+      if (!seen[e.ts] && !(e.src === "auto" && ended(day, e.date))) { seen[e.ts] = true; have.push(e); added++; }
     });
     have.sort(function (a, b) { return b.ts - a.ts; });
     if (have.length) out.history[day] = have.slice(0, HISTORY_LIMIT);
   });
   BACKUP_BUCKETS.forEach(function (b) {
     if (!out[b]) out[b] = {};
-    Object.keys(inc[b]).forEach(function (k) { if (out[b][k] === undefined) out[b][k] = inc[b][k]; });
+    Object.keys(inc[b]).forEach(function (k) { if (out[b][k] === undefined && !(k.charAt(10) === "_" && ended(k.slice(11), k.slice(0, 10)))) out[b][k] = inc[b][k]; });
   });
   // Настройки берём из файла только на пустом устройстве: иначе перетрём свежие
   if (!hadHistory) {
@@ -1823,6 +1828,7 @@ export default function App() {
     tabWas.current = activeTab;
     tabBack.current = null;
   }, [activeTab]);
+  const saveNow = useRef(null);                    // автосохранение открытой тренировки: нужно и при уходе на другой день
   const recCache = useRef({});                     // веса из журнала для прогрессии: collectExerciseData
   const [warmPick, setWarmPick] = useState(null);            // разминка другого дня: { from - день тренировки, day }
   const dayRow = useRef(null), dayRowTab = useRef(null);
@@ -2090,6 +2096,7 @@ export default function App() {
       else { d.history[activeDay] = [entry].concat(d.history[activeDay]).slice(0, HISTORY_LIMIT); }
       keep(d);
     }
+    saveNow.current = autoSave;
     // Запись нужна и в data: лежи она только в хранилище, первое же действие после возврата (хоть переход
     // на другой день) стёрло бы её вместе со старым журналом
     function keep(d) { saveData(d); setData(function(prev) { return Object.assign({}, prev, { history: d.history }); }); }
@@ -2099,6 +2106,7 @@ export default function App() {
       var next = dayPick(calendarDay(), dayLast(Date.now()));
       if (next === dayPin) return;
       autoSave();
+      stopTimer();   // отдых кончился вместе с днём: вопрос "Сколько повторов?" записал бы ответ в новую тренировку
       dayPin = next;
       var d = kpDrop(loadData(), next);
       setData(d);
@@ -2161,7 +2169,7 @@ export default function App() {
         var newLeft = Math.max(0, Math.round((newEndsAt - Date.now()) / 1000));
         endsAtRef.current = newEndsAt;
         scheduleRestNotify(newEndsAt);
-        return Object.assign({}, t, { endsAt: newEndsAt, left: newLeft });
+        return Object.assign({}, t, { total: Math.max(t.total, newLeft), endsAt: newEndsAt, left: newLeft });   // кольцо не полнее целого
       });
     } catch(e) {}
   }
@@ -2371,9 +2379,10 @@ export default function App() {
     });
   }
 
-  // Открыть другую тренировку: отдых и вопрос о повторах остались в прежней, ответ лёг бы не туда
+  // Открыть другую тренировку: отдых и вопрос о повторах остались в прежней, ответ лёг бы не туда. Прежняя сначала
+  // уходит в журнал: при скрытии приложения сохраняется только открытая
   function openDay(key) {
-    if (key !== activeDay) stopTimer();
+    if (key !== activeDay) { stopTimer(); if (saveNow.current) saveNow.current(); }
     setActiveDay(key); setExpandedEx(null);
   }
 
@@ -2448,7 +2457,7 @@ export default function App() {
       name: typeof nxName === "function" ? builderName.trim() : builderName.trim().toUpperCase(),
       sub: builderExercises.slice(0,3).map(e => e.name).join(" | "),
       color: builderColor,
-      exercises: builderExercises.map(customRow),
+      exercises: builderExercises.map(e => customRow(e.sets === "" ? { ...e, sets: (getAllExercises().find(x => x.id === e.id) || {}).sets || 3 } : e)),   // поле очистили и сразу сохранили
       isCustom: true,
     });
     setPlanScreen("list");
@@ -2708,9 +2717,9 @@ export default function App() {
       const trash = JSON.parse(JSON.stringify(prev.trash || []));
       const arr = history[workout] || [];
       const gone = arr.find(e => e.ts === ts);
-      // У автозаписи осталась тренировка того дня: без удаления она снова дала бы прошлые веса и прогрессию
+      // У записи могла остаться тренировка того дня (автосохранение): без удаления она снова дала бы прошлые веса и прогрессию
       const sessions = { ...prev.sessions };
-      if (gone && gone.src === "auto" && (gone.detail || []).length && gone.date !== todayKey()) delete sessions[`${gone.date}_${workout}`];
+      if (gone && (gone.detail || []).length && gone.date !== todayKey()) delete sessions[`${gone.date}_${workout}`];
       if (gone) trash.unshift({ ...gone, _deletedAt: Date.now() });
       if (history[workout]) {
         history[workout] = arr.filter(e => e.ts !== ts);
@@ -2731,6 +2740,10 @@ export default function App() {
       const history = JSON.parse(JSON.stringify(prev.history || {}));
       const wk = entry.workout;
       if (!history[wk]) history[wk] = [];
+      // Автосохранение успело записать ту же тренировку заново: из двух остаётся та, где отмечено больше
+      const twin = entry.src === "auto" ? kpIndex(history[wk], entry.date) : -1;
+      if (twin >= 0 && (history[wk][twin].done || 0) >= (entry.done || 0)) return { ...prev, trash };
+      if (twin >= 0) history[wk].splice(twin, 1);
       if (!history[wk].some(e => e.ts === entry.ts)) {
         delete entry._deletedAt;
         // Не обрезаем сразу после вставки - иначе старая запись вылетит обратно
@@ -2755,7 +2768,10 @@ export default function App() {
       return;
     }
     // Отдых и вопрос о повторах относятся к начатой тренировке: в чужой записи ответ лёг бы не туда
-    if (!(entry.workout === activeDay && entry.date === todayKey() && entry.src === "auto")) stopTimer();
+    if (!(entry.workout === activeDay && entry.date === todayKey() && entry.src === "auto")) {
+      stopTimer();
+      if (saveNow.current && !kpRes(data, sessionKey)) saveNow.current();   // начатая сегодня уходит в журнал, как в openDay
+    }
     setActiveDay(entry.workout);
     setActiveTab("workout");
     // На время правки тренировка состоит ровно из того, что было в записи: замены, лишние подходы и упражнения, которых
@@ -2822,10 +2838,12 @@ export default function App() {
       }
       const sessions = JSON.parse(JSON.stringify(prev.sessions || {}));
       delete sessions[sessionKey];
+      if (res && !res.own) delete sessions[`${res.date}_${res.workout}`];   // подходы теперь в записи, прежние дали бы снятые веса
       return kpClose(prev, { ...prev, history, sessions, resuming: null }, sessionKey);
     });
     setSavePrompt(false);
-    if (res) { const left = { ...data.sessions }; delete left[sessionKey]; afterEdit(kpClose(data, { ...data, sessions: left }, sessionKey), res); } else dayDone();
+    const left = { ...data.sessions }; delete left[sessionKey];   // начата ещё одна - после выгрузки откроется она
+    afterEdit(kpClose(data, { ...data, sessions: left }, sessionKey), res);
     setAgainKey(null);   // повтор за день тоже закончен: снова "На сегодня готово", а не пустые подходы
     // итог тренировки вместо тоста (src/features/ux.jsx)
     stopTimer();   // тренировка сохранена - отдых больше не нужен
@@ -3088,7 +3106,7 @@ export default function App() {
     const modes = {};     // дата -> единица веса гантелей в записи
     const allDone = {};   // дата -> выполнены ли все подходы упражнения (только по журналу)
     ((data.history || {})[activeDay] || []).forEach(entry => {
-      if (entry.date === today || (res && entry.ts === res.ts)) return;
+      if (entry.date === today || (res && (entry.ts === res.ts || entry.date >= res.date))) return;   // у старой записи прошлое - то, что было до неё
       const d = (entry.detail || []).find(x => x.id === exId);
       if (!d) return;
       const ws = (d.sets || []).filter(s => s.done && s.w).map(s => String(s.w));
@@ -3102,7 +3120,7 @@ export default function App() {
       // ключ сессии: YYYY-MM-DD_день, день сам может содержать "_"
       if (k === sessionKey || k.charAt(10) !== "_" || k.slice(11) !== activeDay) return;
       const date = k.slice(0, 10);
-      if (byDate[date] || (res && date === res.date)) return;
+      if (byDate[date] || (res && date >= res.date)) return;
       const ex = data.sessions[k] && data.sessions[k][exId];
       const ws = Object.values(ex || {}).filter(s => s && s.done && s.weight).map(s => String(s.weight));   // вписанный, но не сделанный вес - не прошлый
       if (ws.length) byDate[date] = ws;
@@ -3111,7 +3129,7 @@ export default function App() {
     // в этом дне упражнения ещё не было, а в другом было (замена, своя тренировка, фулбади): src/features/past.jsx
     if (!past.length) {
       const other = pwOther(data.history, exId, today, res ? res.ts : null);
-      const ws = other ? other.sets.map(s => s.w).filter(Boolean) : [];
+      const ws = other && (!res || other.date < res.date) ? other.sets.map(s => s.w).filter(Boolean) : [];
       if (ws.length) return [pastUnit({ date: other.date, ws: ws, all: false, from: other.workout, mode: other.mode })];
     }
     return past;

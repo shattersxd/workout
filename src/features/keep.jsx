@@ -33,9 +33,11 @@ function kpIndex(list, today) {
 }
 
 // Что автосохранение во время правки не меняет: завершённая вручную запись остаётся завершённой (иначе брошенная
-// правка подписала бы её "Не закончена"), единица гантелей - та, с которой запись сделана
+// правка подписала бы её "Не закончена"), единица гантелей - та, с которой запись сделана, и сколько шла тренировка
 function kpMark(old, entry) {
-  return { src: old.src || "manual", dbMode: old.dbMode || entry.dbMode };
+  const out = { src: old.src || "manual", dbMode: old.dbMode || entry.dbMode };
+  if (old.dur) out.dur = old.dur;
+  return out;
 }
 
 // Упражнения записи списком для экрана тренировки
@@ -106,9 +108,11 @@ function kpDrop(data, today) {
 function kpBegan(data, r) { return r.own || r.began === undefined ? data : lvPut(data, "started", r.key, r.began); }
 
 // Сегодняшняя неоконченная тренировка: день, где есть сделанные подходы; null - такой нет. Правка старой записи кончилась -
-// экран возвращается к ней, а не к пустому дню
+// экран возвращается к ней, а не к пустому дню. Начатая и удалённая своя тренировка не в счёт
 function kpGoing(data, today) {
-  const keys = Object.keys(data.sessions || {}).filter(function (k) { return k.slice(0, 10) === today && kpHasDone(data.sessions[k]); });
+  const keys = Object.keys(data.sessions || {}).filter(function (k) {
+    return k.slice(0, 10) === today && kpHasDone(data.sessions[k]) && !!(PROGRAM[k.slice(11)] || lvGet(data, "customWorkouts", k.slice(11), null));
+  });
   return keys.length ? keys[keys.length - 1].slice(11) : null;
 }
 
@@ -122,17 +126,30 @@ function kpMode(data, key) {
 // (загружена из копии, вернули из корзины) неполная тренировка заменить не должна
 function kpAuto(data, key) {
   const list = lvGet(data, "history", key.slice(11), []), at = kpIndex(list, key.slice(0, 10)), sess = lvGet(data, "sessions", key, null);
-  if (at < 0 || !sess || kpRes(data, key)) return null;
+  const res = kpRes(data, key);
+  if (at < 0 || !sess || (res && !res.own)) return null;      // own - продолжается она же
   const same = (list[at].detail || []).every(function (d) { return (d.sets || []).every(function (s, i) { return !s.done || !!(sess[d.id] && sess[d.id][i]); }); });
   return same ? list[at] : null;
 }
 
 // План дня изменили в конструкторе посреди тренировки (was -> now): сделанное не пропадает. Начатое упражнение, которого в
-// плане больше нет, остаётся на сегодня добавленным, а подходов не меньше, чем уже отмечено
+// плане больше нет, остаётся на сегодня добавленным, а подходов не меньше, чем уже отмечено. Одно упражнение - один раз:
+// добавленное на сегодня или стоявшее заменой, а теперь вписанное в план, вторую карточку не даёт
 function kpReplan(data, key, was, now) {
+  const day = key.slice(11), inPlan = function (id) { return now.some(function (x) { return x.id === id; }); };
+  const plan = Object.assign({}, lvGet(data, "planSwaps", day, {}));
+  const dup = Object.keys(plan).filter(function (slot) { return plan[slot] !== slot && inPlan(plan[slot]); });
+  dup.forEach(function (slot) { delete plan[slot]; });
+  if (dup.length) data = lvPut(data, "planSwaps", day, Object.keys(plan).length ? plan : null);
+  if (kpRes(data, key)) return data;
+  const swaps = Object.assign({}, lvGet(data, "swaps", key, {})), twice = Object.keys(swaps).filter(function (slot) { return swaps[slot] !== slot && inPlan(swaps[slot]); });
+  twice.forEach(function (slot) { delete swaps[slot]; });
+  if (twice.length) data = lvPut(data, "swaps", key, Object.keys(swaps).length ? swaps : null);
+  const had = lvGet(data, "addedEx", key, []), added = had.filter(function (x) { return !inPlan(x.id); });
+  if (added.length !== had.length) data = lvPut(data, "addedEx", key, added.length ? added : null);
   const sess = lvGet(data, "sessions", key, null);
-  if (!kpHasDone(sess) || kpRes(data, key)) return data;
-  const sets = Object.assign({}, lvGet(data, "customSets", key, {})), added = lvGet(data, "addedEx", key, []).slice(), skip = lvGet(data, "skipped", key, []);
+  if (!kpHasDone(sess)) return data;
+  const sets = Object.assign({}, lvGet(data, "customSets", key, {})), skip = lvGet(data, "skipped", key, []);
   (was || []).forEach(function (e) {
     const id = lvSwapOf(data, key, e.id, e) || e.id;      // в слоте могла стоять замена
     let n = 0;
