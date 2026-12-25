@@ -6132,6 +6132,10 @@ test('The same exercise under different words is one row, and search finds it by
   assert(diff('Разгибания трицепса с канатом', 'Разгибания трицепса на блоке') && diff('Румынская тяга (RDL)', 'Румынская тяга с гантелями') && diff('Жим гантелей лёжа', 'Жим штанги лёжа') && diff('Зашагивания на скамью (Step-Up)', 'Зашагивания на скамью с гантелями'), 'another grip, tool or unit is another exercise');
   // в готовых программах нет двух одинаковых упражнений
   [lv.PROGRAM, prod.PROGRAM].forEach(p => Object.keys(p).forEach(k => { const ks = p[k].exercises.map(e => lv.lvKeyOf(e.name)); assert(new Set(ks).size === ks.length, 'no exercise twice in ' + k); }));
+  // карточек "A или B" нет: вес под такой не относится ни к одному упражнению. Вторая половина - первая замена
+  names.forEach(n => assert(!/ или /.test(n), 'one exercise per name: ' + n));
+  [['fullbody_b', 'fb_pullups_b', 'Подтягивания', 'fb_pullups_alt1'], ['fullbody_b', 'fb_plank', 'Планка', 'fb_plank_alt1'], ['fullbody_c', 'fb_deadlift_c', 'Становая тяга', 'fb_dead_alt3']].forEach(x =>
+    assert(prod.PROGRAM[x[0]].exercises.find(e => e.id === x[1]).name === x[2] && prod.ALTERNATIVES[x[1]].some(e => e.id === x[3]), 'the id stays, the other half is a replacement: ' + x[1]));
   const find = q => lv.lvUnique(all).filter(e => lv.lvMatch(e, q)).map(e => e.name);
   assert(find('гоблет').length === 1 && find('goblet').join() === find('гоблет').join() && find('становая сумо').length === 1, 'found by the hidden name: ' + find('гоблет').join());
   assert(find('жим лежа').includes('Жим штанги лёжа') && find('ЛЁЖА жим').length === find('жим лежа').length && find('икры').length > 2 && !find('ъъъ').length && find(' ').length === lv.lvUnique(all).length, 'words in any order, е = ё, muscle groups; an empty query shows everything');
