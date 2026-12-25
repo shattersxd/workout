@@ -44,7 +44,7 @@ function nxPickRows(pool, q, group) {
   (pool || []).forEach(function (e) { const g = e._group || "Другое"; if (groups.indexOf(g) < 0) groups.push(g); });
   const words = lvNorm(q).split(/\s+/).filter(Boolean);
   const rows = (pool || []).filter(function (e) {
-    if (words.length) { const hay = lvNorm(e.name) + " " + lvNorm(e._group); return words.every(function (w) { return hay.indexOf(w) >= 0; }); }
+    if (words.length) return lvMatch(e, q);
     return !group || (e._group || "Другое") === group;
   });
   return { groups: groups, rows: rows };

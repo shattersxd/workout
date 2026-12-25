@@ -5798,7 +5798,7 @@ const lvUi = lvFile.slice(lvMark);
 // Чистая часть модуля исполняется как есть на данных бета-страницы (программы, замены, 25 новых упражнений, сплит, фулбади)
 function loadLv() {
   const d = loadExercises(3);
-  const names = 'LV_PARTS, LV_UNDO_MS, lvGet, lvPut, lvSnapshot, lvRestore, lvFind, lvOrdered, lvList, lvIsSkipped, lvSlot, lvBusy, lvAddedRec, lvCompact, lvIds, lvCanMove, lvMove, lvToEnd, lvReplace, lvSkip, lvUnskip, lvSwapOf, lvDayOf, lvPlan, lvKeep, lvForget, lvChanged, lvReset, lvNorm, lvWord, lvCandidates, LV_SETS, LV_EXES, lvKeyOf, lvUnique, lvIsBusy, lvClone';
+  const names = 'LV_PARTS, LV_UNDO_MS, lvGet, lvPut, lvSnapshot, lvRestore, lvFind, lvOrdered, lvList, lvIsSkipped, lvSlot, lvBusy, lvAddedRec, lvCompact, lvIds, lvCanMove, lvMove, lvToEnd, lvReplace, lvSkip, lvUnskip, lvSwapOf, lvDayOf, lvPlan, lvKeep, lvForget, lvChanged, lvReset, lvNorm, lvWord, lvCandidates, LV_SETS, LV_EXES, lvKeyOf, lvUnique, lvIsBusy, lvClone, lvMatch, LV_SAME, lvNameKey';
   const api = new Function('PROGRAM', 'ALTERNATIVES', lvPure + '; return { ' + names + ' };')(d.PROGRAM, d.ALTERNATIVES);
   api.PROGRAM = d.PROGRAM; api.ALTERNATIVES = d.ALTERNATIVES;
   return api;
@@ -6108,6 +6108,36 @@ test('One exercise - one row: copies under other ids are not listed twice and co
   assert(/const all = typeof lvUnique === "function" \? lvUnique\(getAllExercises\(\)\)/.test(src) && /const allEx = typeof lvUnique === "function" \? lvUnique\(getAllExercises\(\)\)/.test(src), 'add window and plan builder use lvUnique');
   assert(/lvIsBusy\(busyMap, ex\)/.test(src) && /lvKeyOf\(e\.name\) === lvKeyOf\(ex\.name\)/.test(src), 'add window marks copies as taken, the builder marks a picked copy');
   info('Pool rows: ' + all.length + ' -> ' + uniq.length + ' (beta data)');
+});
+
+// Те же движения под другими словами ("Гак-присед (Hack Squat)" и "Гак-присед в тренажёре") стояли рядом в окне замены
+test('The same exercise under different words is one row, and search finds it by any of its names', () => {
+  const lv = loadLv(), all = runGetAll(betaEx, true), names = new Set(all.map(e => e.name));
+  const prod = loadExercises(0);
+  Object.keys(prod.PROGRAM).forEach(k => prod.PROGRAM[k].exercises.forEach(e => names.add(e.name)));
+  Object.keys(prod.ALTERNATIVES).forEach(k => prod.ALTERNATIVES[k].forEach(e => names.add(e.name)));
+  // гифки названия (у копий под разными id они могут стоять не у всех)
+  const media = new Function(fs.readFileSync(path.join(FEATURES_SRC_DIR, 'media.jsx'), 'utf8').split('function ExerciseMedia(')[0] + '; return EXERCISE_MEDIA;')();
+  const gifs = n => new Set(all.filter(e => e.name === n && media[e.id]).map(e => String(media[e.id])));
+  const seen = new Set();
+  lv.LV_SAME.forEach(g => {
+    assert(new Set(g.map(n => lv.lvKeyOf(n))).size === 1, 'one key: ' + g.join(' = '));
+    assert(new Set(g.map(n => /гантел/i.test(n))).size === 1, 'same weight unit, or past weights would mix: ' + g.join(' = '));
+    g.forEach(n => { assert(names.has(n) || /Face Pull\)$/.test(n), 'the name is in the pool: ' + n); assert(!seen.has(n), 'listed once: ' + n); seen.add(n); });
+    const shown = new Set([].concat.apply([], g.map(n => Array.from(gifs(n)))));
+    assert(shown.size <= 1, 'one movement - one gif: ' + g.join(' = ') + ': ' + Array.from(shown).join());
+  });
+  assert(lv.LV_SAME.every(g => lv.lvUnique(all).filter(e => g.indexOf(e.name) >= 0).length <= 1), 'every group is one row in the lists');
+  const diff = (a, b) => lv.lvKeyOf(a) !== lv.lvKeyOf(b);
+  assert(diff('Разгибания трицепса с канатом', 'Разгибания трицепса на блоке') && diff('Румынская тяга (RDL)', 'Румынская тяга с гантелями') && diff('Жим гантелей лёжа', 'Жим штанги лёжа') && diff('Зашагивания на скамью (Step-Up)', 'Зашагивания на скамью с гантелями'), 'another grip, tool or unit is another exercise');
+  // в готовых программах нет двух одинаковых упражнений
+  [lv.PROGRAM, prod.PROGRAM].forEach(p => Object.keys(p).forEach(k => { const ks = p[k].exercises.map(e => lv.lvKeyOf(e.name)); assert(new Set(ks).size === ks.length, 'no exercise twice in ' + k); }));
+  const find = q => lv.lvUnique(all).filter(e => lv.lvMatch(e, q)).map(e => e.name);
+  assert(find('гоблет').length === 1 && find('goblet').join() === find('гоблет').join() && find('становая сумо').length === 1, 'found by the hidden name: ' + find('гоблет').join());
+  assert(find('жим лежа').includes('Жим штанги лёжа') && find('ЛЁЖА жим').length === find('жим лежа').length && find('икры').length > 2 && !find('ъъъ').length && find(' ').length === lv.lvUnique(all).length, 'words in any order, е = ё, muscle groups; an empty query shows everything');
+  assert(/lvMatch\(e, builderSearch\)\)/.test(src) && /\|\| lvMatch\(e, q\)\)/.test(src), 'both main windows search the same way');
+  assert((src.match(/filtered\.length === 0 && <div[^>]*>Ничего не нашлось</g) || []).length === 2, 'an empty search says so in both windows');
+  info(lv.LV_SAME.length + ' groups of names, rows: ' + lv.lvUnique(all).length);
 });
 
 test('Remembered replacement: "always" keeps the swap for the next workouts of the same day, today\'s edit always wins', () => {

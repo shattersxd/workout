@@ -4443,7 +4443,7 @@ export default function App() {
         // Builder screen
         if (planScreen === "builder" || isEditing) {
           const filtered = builderSearch.trim()
-            ? allEx.filter(e => e.name.toLowerCase().includes(builderSearch.toLowerCase()) || (e._group || "").toLowerCase().includes(builderSearch.toLowerCase()))
+            ? allEx.filter(e => typeof lvMatch !== "function" || lvMatch(e, builderSearch))
             : allEx;
           const groups = {};
           filtered.forEach(e => { const g = e._group || "OTHER"; if (!groups[g]) groups[g] = []; groups[g].push(e); });
@@ -4511,6 +4511,7 @@ export default function App() {
                   placeholder="Поиск..."
                   style={{ width: "100%", background: "var(--bg-0f0f12)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "12px 14px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", outline: "none", marginBottom: 14, boxSizing: "border-box" }} />
 
+                {filtered.length === 0 && <div style={{ fontSize: 13, color: "var(--tx-888)", padding: "8px 4px 20px" }}>Ничего не нашлось</div>}
                 {Object.entries(groups).map(([group, exList]) => (
                   <div key={group} style={{ marginBottom: 20 }}>
                     <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8, paddingBottom: 6, borderBottom: "1px solid var(--bd-1a1a22)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -4676,7 +4677,7 @@ export default function App() {
         const inSession = busyMap ? Object.keys(busyMap) : getSessionExercises().map(e => e.id);
         const q = addExSearch.trim().toLowerCase();
         const filtered = q
-          ? all.filter(e => e.name.toLowerCase().includes(q) || (e._group || "").toLowerCase().includes(q))
+          ? all.filter(e => typeof lvMatch !== "function" || lvMatch(e, q))
           : all;
         const groups = {};
         filtered.forEach(e => { const g = e._group || "Другое"; if (!groups[g]) groups[g] = []; groups[g].push(e); });
@@ -4693,6 +4694,7 @@ export default function App() {
               <input value={addExSearch} onChange={e => setAddExSearch(e.target.value)}
                 placeholder="Поиск по названию или группе..."
                 style={{ width: "100%", background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 10, padding: "12px 14px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", outline: "none", marginBottom: 16, boxSizing: "border-box" }} />
+              {filtered.length === 0 && <div style={{ fontSize: 13, color: "var(--tx-888)", padding: "8px 4px 20px" }}>Ничего не нашлось</div>}
               {Object.entries(groups).map(([group, list]) => (
                 <div key={group} style={{ marginBottom: 18 }}>
                   <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8, paddingBottom: 6, borderBottom: "1px solid var(--bd-1a1a22)", display: "flex", justifyContent: "space-between" }}>

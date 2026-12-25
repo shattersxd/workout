@@ -142,9 +142,50 @@ function lvSplitName(name) {
   const clean = function (t) { return t.replace(/[^a-zа-я0-9]+/g, " ").trim(); };
   return { base: clean(s.replace(/[(][^()]*[)]/g, " ")), note: m ? clean(m[1]) : "" };
 }
-// пояснения в скобках у каждого названия пула (строится один раз, как lvPool)
-let lvNotes = null;
+// Одно и то же движение, названное разными словами: по написанию его не узнать. Первое название - основное.
+// Сюда попадает только то, у чего совпадают и гифка (EXERCISE_MEDIA), и единица веса (тест); разный инструмент или
+// хват - разные упражнения (канат и прямая рукоять, штанга и гантели).
+const LV_SAME = [
+  ["Гак-присед (Hack Squat)", "Гак-присед в тренажёре"],
+  ["Приседания с гантелей (Goblet)", "Гоблет присед с гантелей"],
+  ["Приседания фронтальные", "Приседания фронтальные со штангой"],
+  ["Тяга горизонтального блока", "Горизонтальная тяга в блоке"],
+  ["Становая тяга сумо", "Становая сумо"],
+  ["Тяга с трэп-грифом", "Тяга трэп-грифа"],
+  ["Румынская тяга (RDL)", "Румынская тяга как основная"],
+  ["Разводка в тренажёре (Pec Deck)", "Сведения в тренажёре (Pec Deck)"],
+  ["Разводка гантелей (акцент на растяжку)", "Разводка гантелей лёжа"],
+  ["Кроссовер на средней груди", "Кроссовер средний (Cable Fly)"],
+  ["Кроссовер на верхней груди", "Кроссовер снизу вверх"],
+  ["Махи на нижнем блоке", "Махи в блоке"],
+  ["Тяга к лицу (Face Pull)", "Face Pull для задних дельт", "Тяга к лицу для осанки (Face Pull)"],
+  ["Разводка гантелей в наклоне", "Обратные махи гантелями"],
+  ["Разведение резинки перед собой", "Разводка резинки перед собой"],
+  ["Отведение ноги назад в блоке", "Отведение ноги в блоке"],
+  ["Пуловер на блоке стоя", "Прямые руки в блоке (Straight Arm)"],
+  ["Тяга верхнего блока", "Тяга верхнего блока к груди", "Тяга верхнего блока широким хватом"],
+  ["Тяга блока нейтральным хватом", "Тяга нейтральным хватом к груди"],
+  ["Французский жим лёжа (EZ)", "Французский жим лёжа (Skull Crusher)"],
+  ["Сгибания со штангой (EZ)", "Сгибания EZ-грифом"],
+  ["Отжимания с весом на спине", "Отжимания с весом"],
+  ["Отжимания на брусьях (трицепс)", "Отжимания на брусьях узко"],
+  ["Жим трицепса в блоке (прямая рукоять)", "Разгибания трицепса на блоке"],
+];
+// пояснения в скобках у каждого названия пула и ключи одинаковых (строятся один раз, как lvPool)
+let lvNotes = null, lvSameKey = null, lvSameText = null;
 function lvKeyOf(name) {
+  if (!lvSameKey) {
+    lvSameKey = {}; lvSameText = {};
+    LV_SAME.forEach(function (names) {
+      const main = lvNameKey(names[0]);
+      names.forEach(function (n) { lvSameKey[lvNameKey(n)] = main; });
+      lvSameText[main] = lvNorm(names.join(" "));
+    });
+  }
+  const k = lvNameKey(name);
+  return lvSameKey[k] || k;
+}
+function lvNameKey(name) {
   if (!lvNotes) {
     lvNotes = {};
     const add = function (e) { const p = lvSplitName(e.name); (lvNotes[p.base] = lvNotes[p.base] || {})[p.note] = true; };
@@ -168,6 +209,15 @@ function lvUnique(list) {
     seen[k] = true;
     return true;
   });
+}
+
+// Подходит ли упражнение под строку поиска: слова в любом порядке, ё = е, ищется и по группе мышц, и по другим
+// названиям того же упражнения ("гоблет" находит "Приседания с гантелей (Goblet)")
+function lvMatch(e, q) {
+  const words = lvNorm(q).split(/\s+/).filter(Boolean);
+  const key = lvKeyOf(e.name);   // заодно строит lvSameText
+  const hay = lvNorm(e.name) + " " + (lvSameText[key] || "") + " " + lvNorm(e._group);
+  return words.every(function (w) { return hay.indexOf(w) >= 0; });
 }
 
 // Какие id уже заняты в тренировке (слоты и стоящие в них замены): второй раз то же упражнение не берём,
@@ -389,12 +439,8 @@ function lvCandidates(all, s, slotId, busy, q, showAll) {
   const fresh = function (e) { return !used[lvKeyOf(e.name)]; };
   const take = function (list) { const out = lvUnique(list.filter(fresh)); out.forEach(function (e) { used[lvKeyOf(e.name)] = true; }); return out; };
   used[lvKeyOf(s.ex.name)] = true;
-  const words = lvNorm(q).split(/\s+/).filter(Boolean);
-  if (words.length) {
-    const found = take(all.filter(function (e) {
-      const hay = lvNorm(e.name) + " " + lvNorm(e._group);
-      return words.every(function (w) { return hay.indexOf(w) >= 0; });
-    }));
+  if (String(q || "").trim()) {
+    const found = take(all.filter(function (e) { return lvMatch(e, q); }));
     return { sections: [{ title: "НАЙДЕНО: " + found.length, items: items(found) }], rest: 0 };
   }
   const sections = [];

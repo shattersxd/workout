@@ -171,7 +171,7 @@ function ChipRow(props) {
         const on = props.multi ? (val || []).indexOf(o[0]) >= 0 : val === o[0];
         return (
           <button key={String(o[0])} onClick={() => props.onChange(o[0])}
-            style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid " + (on ? "#f7a844" : "#2a2a2a"), background: on ? "#f7a84418" : "var(--bg-0c0c0f)", color: on ? "#f7a844" : "var(--tx-999)", fontSize: 11, fontWeight: on ? 700 : 400, cursor: "pointer", fontFamily: "inherit" }}>
+            style={{ minWidth: 44, minHeight: 44, padding: "0 14px", borderRadius: 10, border: "1px solid " + (on ? "#f7a844" : "#2a2a2a"), background: on ? "#f7a84418" : "var(--bg-0c0c0f)", color: on ? "#f7a844" : "var(--tx-999)", fontSize: 11, fontWeight: on ? 700 : 400, cursor: "pointer", fontFamily: "inherit" }}>
             {o[1]}
           </button>
         );
