@@ -473,7 +473,7 @@ function LvIcon(props) {
 function LvMenuButton(props) {
   return (
     <button onClick={props.onClick} aria-label={"Изменить упражнение: " + props.name}
-      style={{ width: 44, height: 44, borderRadius: 11, border: `1px solid ${props.active ? props.color + "60" : "var(--bd-2a2a2a)"}`, background: props.active ? `${props.color}15` : "var(--bg-0c0c0f)", color: props.active ? props.ink(props.color) : "var(--tx-888)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, padding: 0 }}>
+      style={{ width: 44, height: 44, borderRadius: 11, border: `1px solid ${props.active ? props.color + "60" : "transparent"}`, background: props.active ? `${props.color}15` : "none", color: props.active ? props.ink(props.color) : "var(--tx-888)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, padding: 0 }}>
       <LvIcon name="dots" />
     </button>
   );
@@ -487,9 +487,9 @@ function LvBar(props) {
   const changed = lvChanged(props.data, props.sessionKey);
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
-      <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1, lineHeight: 1.5, minWidth: 0 }}>
+      <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.5, minWidth: 0 }}>
         {shown} {lvWord(shown, LV_EXES)}{skipped > 0 ? "  |  пропущено: " + skipped : ""}
-        {changed && <span style={{ color: props.ink(props.color) }}>  |  изменено</span>}
+        {changed && <>  |  <span style={{ color: props.ink(props.color) }}>изменено</span></>}
       </div>
       <button onClick={props.onOpen}
         style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${changed ? props.color + "60" : "var(--bd-2a2a2a)"}`, background: changed ? `${props.color}12` : "var(--bg-0c0c0f)", color: changed ? props.ink(props.color) : "var(--tx-888)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>

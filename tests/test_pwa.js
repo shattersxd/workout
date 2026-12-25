@@ -6350,7 +6350,7 @@ function loadFx(env) {
     getItem: k => { if (env.lsThrows) throw new Error('blocked'); return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
     setItem: (k, v) => { if (env.lsThrows) throw new Error('blocked'); store[k] = String(v); },
   };
-  const names = 'FX_NOTE_MAX, FX_BARS, FX_PLATES, FX_BAR_KEY, fxWeight, fxNum, fxDone, fxCurrent, fxNext, fxSummary, fxNoteClean, fxNoteSet, fxIsBarbell, fxBarDefault, fxBarGet, fxBarSet, fxPlates, prNextText, prWarm, prWarmLine, wtOf';
+  const names = 'FX_NOTE_MAX, FX_BARS, FX_PLATES, FX_BAR_KEY, fxWeight, fxNum, fxDone, fxCurrent, fxNext, fxSummary, fxNoteClean, fxNoteSet, fxIsBarbell, fxBarDefault, fxBarGet, fxBarSet, fxPlates, prSame, prNextText, prWarm, prWarmLine, wtOf';
   const api = new Function('localStorage', 'APP_VARIANT', fxPure + '; return { ' + names + ' };')(ls, env.variant || 'beta');
   api.store = store;
   return api;
@@ -6510,7 +6510,7 @@ test('Navigation and focus seams: guarded by typeof, the production page is unch
   ['function NvBar', 'function FxTimer', 'function FxPlates', 'const NV_H'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   assert(betaFiles.includes('nav.jsx') && betaFiles.includes('focus.jsx'), 'both are beta modules');
   // без модулей: вкладки в шапке, шапка прилипает, ничего не поднято, клавиатура прежняя
-  assert(/<div style=\{\{ display: "flex", position: "relative", borderBottom: "1px solid var\(--bd-1a1a22\)" \}\}>[\s\S]{0,700}\{mainTabs\.map\(\(\[id, label\]\) => \(/.test(src) && src.indexOf('{!nx && (') < src.indexOf('{mainTabs.map(([id, label]) => ('), 'the tab row stays in the header, and the whole header is absent only in the redesigned beta');
+  assert(/<div style=\{\{ display: "flex", position: "relative" \}\}>[\s\S]{0,700}\{mainTabs\.map\(\(\[id, label\]\) => \(/.test(src) && src.indexOf('{!nx && (') < src.indexOf('{mainTabs.map(([id, label]) => ('), 'the tab row stays in the header, and the whole header is absent only in the redesigned beta');
   assert(src.includes('const navLift = typeof NV_H === "number" ? NV_H : 0;') && src.includes('paddingBottom: (timer ? (nx ? 180 : 120) : 100) + navLift') && src.includes('bottom: `calc(${(timer ? 94 + rxLift : 50) + navLift}px + env(safe-area-inset-bottom))`') && src.includes('timerOn={!!timer} lift={navLift + rxLift}'), 'page padding, toast and undo bar rise by the bar height, by zero without it');
   assert(betaRead('session.jsx').includes('inputMode="decimal"') && !/inputMode=\{APP_VARIANT/.test(src), 'the decimal keypad for weights is a beta trial; the main version keeps its field');
   assert(src.includes('{typeof NvBar === "function" && <NvBar tabs={mainTabs} active={nxParent(activeTab)} onPick={nxGo} prog={prog} color={w.color} ink={ink} />}'), 'the bar gets the same tabs as the header had');
@@ -7749,7 +7749,8 @@ test('Rest bar (main version): names the next set or the next exercise', () => {
   const n = { id: 'a', exId: 'bench', name: 'Жим штанги лёжа', set: 3, of: 4, weight: '72.5' };
   assert(fx.prNextText(n, 'bench', 'кг').join('|') === 'Подход 3|72.5 кг', 'the same exercise: set and weight');
   assert(fx.prNextText(Object.assign({}, n, { weight: '' }), 'bench', 'кг').join('|') === 'Подход 3|', 'no weight known - nothing invented');
-  assert(fx.prNextText(n, 'squat', 'кг').join('|') === 'Дальше|Жим штанги лёжа' && fx.prNextText(n, '', 'кг')[1] === 'Жим штанги лёжа', 'another exercise, or the app was reopened: its name');
+  assert(fx.prNextText(n, 'squat', 'кг').join('|') === 'Дальше|Жим штанги лёжа' && fx.prNextText(Object.assign({}, n, { set: 1 }), '', 'кг').join('|') === 'Дальше|Жим штанги лёжа', 'another exercise: its name');
+  assert(fx.prNextText(n, '', 'кг').join('|') === 'Подход 3|72.5 кг' && fx.prNextText(n, null, 'кг')[0] === 'Подход 3', 'the app was reopened during the rest: a started exercise is the same one');
   assert(fx.prNextText(null, 'bench', 'кг').join('|') === 'Всё сделано|', 'nothing left');
   assert(fx.prNextText(Object.assign({ goal: '6' }, n), 'bench', 'кг').join('|') === 'Подход 3|72.5 кг|цель 6' && fx.prNextText(Object.assign({ goal: '6' }, n), 'squat', 'кг').length === 2, 'the goal of the next set, if known');
   assert(src.includes('<PrNext next={fxTimerNext} last={lastEx}') && src.includes('Math.min(window.innerWidth, 560) - 280 - (askNotif ? 52 : 0)') && prUi.includes('if (props.room < 64) return'), 'on a narrow screen the bar keeps only the ring and the buttons');
@@ -8859,6 +8860,23 @@ test('Main version: dividers in the exercise card and the rest bar, past weights
   const S = runSeed(), r = runApp({ at: '2026-12-21T18:00:00', store: runStore({ history: { push: [S.rec('2026-12-14', 100, 5), S.rec('2026-12-07', 80, 5)] } }, false) });
   assert(/Прошлые веса: 80 \| 100 кг/.test(r.screen()), '"80 - 100" looked like from 80 to 100: ' + (r.screen().match(/Прошлые веса: .{0,30}/) || ['no line'])[0]);
   info('80 | 100');
+});
+
+test('Main version: no false alarms, no stretched words, no text arrows; the builder opens from its top', () => {
+  const card = src.slice(src.indexOf('<div key={baseEx.id} id={"exc-" + baseEx.id}'), src.indexOf('{/* Header row */}'));
+  assertNot(/borderLeft|ex\.warn/.test(card), 'the red edge stood at nearly every exercise and looked like an error');
+  assertNot(/borderBottom: [^}]*--bd-111|borderTop: [^}]*--bd-111/.test(src), 'a divider of this colour cannot be seen');
+  assert(src.includes('<div key="builder" style={{ position: "fixed"'), 'without its own key the builder kept the scroll of the plan list');
+  assert(src.includes('position: "sticky", bottom: 0, padding: `10px 0 calc(${12 + (timer ? 66 + rxLift : 0)}px + env(safe-area-inset-bottom))`'), 'no strip of the list between the button and the rest bar');
+  const S = runSeed(), hist = { push: [S.rec('2026-12-21', 90, 5), S.rec('2026-12-14', 80, 5)] };
+  const r = runApp({ at: '2026-12-23T18:00:00', store: runStore({ history: hist }, false) });
+  r.act(a => a.setActiveTab('achievements')); const ach = r.screen();
+  assert(ach.includes('Получено') && !/ПОЛУЧЕНО \|/.test(ach), 'the date of an achievement is ordinary text');
+  assertNot(src.includes('{"->"}'), 'an arrow made of two characters');
+  // обычные слова (не заголовки прописными) - без разрядки в 1px: ими выглядели "9 упражнений" и "Декабрь 2026"
+  const loose = [src].concat(['ux.jsx', 'liveedit.jsx'].map(f => fs.readFileSync(path.join(__dirname, '../src/features', f), 'utf8'))).join('\n').match(/letterSpacing: 1[ ,][^\n>]*>(\{(cal\.title|t\.label|item\[2\]|t\[0\])\}|[А-ЯЁ][а-яё]+)/g) || [];
+  assert(loose.length === 0, 'stretched: ' + loose.map(x => x.slice(-30)).join('; '));
+  info('card, dividers, builder, achievements, spacing');
 });
 
 test('Main version: tabs are as wide as their words, so the gaps are equal; the line measures the tab', () => {

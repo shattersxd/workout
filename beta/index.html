@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '5ec162f4cf66';
+var APP_BUILD = '42191f6bfbc8';
 var UPDATE_DATA_KEY = 'ppl_tracker_beta';
 var UPDATE_TIMER_KEY = 'sila_timer_beta';
 var UPDATE_EVERY_MS = 60000;
@@ -2810,7 +2810,7 @@ function LvIcon(props) {
 function LvMenuButton(props) {
   return (
     <button onClick={props.onClick} aria-label={"Изменить упражнение: " + props.name}
-      style={{ width: 44, height: 44, borderRadius: 11, border: `1px solid ${props.active ? props.color + "60" : "var(--bd-2a2a2a)"}`, background: props.active ? `${props.color}15` : "var(--bg-0c0c0f)", color: props.active ? props.ink(props.color) : "var(--tx-888)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, padding: 0 }}>
+      style={{ width: 44, height: 44, borderRadius: 11, border: `1px solid ${props.active ? props.color + "60" : "transparent"}`, background: props.active ? `${props.color}15` : "none", color: props.active ? props.ink(props.color) : "var(--tx-888)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, padding: 0 }}>
       <LvIcon name="dots" />
     </button>
   );
@@ -2824,9 +2824,9 @@ function LvBar(props) {
   const changed = lvChanged(props.data, props.sessionKey);
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
-      <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1, lineHeight: 1.5, minWidth: 0 }}>
+      <div style={{ fontSize: 11, color: "var(--tx-888)", lineHeight: 1.5, minWidth: 0 }}>
         {shown} {lvWord(shown, LV_EXES)}{skipped > 0 ? "  |  пропущено: " + skipped : ""}
-        {changed && <span style={{ color: props.ink(props.color) }}>  |  изменено</span>}
+        {changed && <>  |  <span style={{ color: props.ink(props.color) }}>изменено</span></>}
       </div>
       <button onClick={props.onOpen}
         style={{ minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${changed ? props.color + "60" : "var(--bd-2a2a2a)"}`, background: changed ? `${props.color}12` : "var(--bg-0c0c0f)", color: changed ? props.ink(props.color) : "var(--tx-888)", fontSize: 11, letterSpacing: 1, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
@@ -3799,10 +3799,12 @@ function fxNext(items, last) {
   }
   return null;
 }
-// Строки для панели отдыха: подход, вес и цель (rxAim, reps.jsx), если она известна. last - упражнение последнего подхода: оно же и дальше - номер и вес, другое - его название
+// Строки для панели отдыха: подход, вес и цель (rxAim, reps.jsx), если она известна. last - упражнение последнего подхода: оно же и дальше - номер и вес, другое - его название.
+// После перезапуска last неизвестен: начатое упражнение (подход не первый) - то самое, после которого идёт отдых
+function prSame(next, last) { return next.exId === last || (!last && next.set > 1); }
 function prNextText(next, last, unit) {
   if (!next) return ["Всё сделано", ""];
-  if (next.exId !== last) return ["Дальше", next.name];
+  if (!prSame(next, last)) return ["Дальше", next.name];
   return ["Подход " + next.set, next.weight ? next.weight + " " + unit : ""].concat(next.goal ? ["цель " + next.goal] : []);
 }
 
@@ -3878,7 +3880,7 @@ function FxNote(props) {
 
 // Что дальше на панели отдыха (основная версия; в бете своя карточка - FxTimer). room - ширина места между кольцом и кнопками
 function PrNext(props) {
-  const t = prNextText(props.next, props.last, props.unit), other = props.next && props.next.exId !== props.last;
+  const t = prNextText(props.next, props.last, props.unit), other = props.next && !prSame(props.next, props.last);
   const cut = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   if (props.done) {
     return (
@@ -4899,10 +4901,10 @@ function UxSummary(props) {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
           {tiles.map((t, i) => (
             <div key={t.label} className="app-anim ux-pop" style={{ "--d": (0.12 + i * 0.07) + "s", background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", borderRadius: 14, padding: "14px 14px 12px" }}>
-              <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8 }}>{t.label}</div>
+              <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-888)", marginBottom: 8 }}>{t.label}</div>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
                 <span style={{ fontSize: 26, fontWeight: 800, color: t.value === "-" ? "var(--tx-888)" : "var(--tx-fff)", lineHeight: 1 }}>{t.value}</span>
-                {t.unit && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: ink(col) }}>{t.unit}</span>}
+                {t.unit && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.3, color: ink(col) }}>{t.unit}</span>}
               </div>
             </div>
           ))}
@@ -4914,7 +4916,7 @@ function UxSummary(props) {
           <div className="app-anim ux-pop" style={{ "--d": "0.5s", background: "var(--bg-1a1206)", border: "1px solid #f7a84450", borderRadius: 14, padding: "14px 14px 6px", marginBottom: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
               <span style={{ fontSize: 18 }}>🏆</span>
-              <span style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--tx-f7a844)" }}>Рекорды: {s.records.length}</span>
+              <span style={{ fontSize: 11, letterSpacing: 0.3, fontWeight: 700, color: "var(--tx-f7a844)" }}>Рекорды: {s.records.length}</span>
             </div>
             {shown.map(r => (
               <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--bd-3a2a10)" }}>
@@ -4931,7 +4933,7 @@ function UxSummary(props) {
 
         {grown.length > 0 && (
           <div className="app-anim ux-pop" style={{ "--d": "0.58s", background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", borderRadius: 14, padding: "14px 14px 6px", marginBottom: 12 }}>
-            <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--tx-7fc79a)", marginBottom: 10 }}>Вырос расчётный максимум: {s.grown.length}</div>
+            <div style={{ fontSize: 11, letterSpacing: 0.3, fontWeight: 700, color: "var(--tx-7fc79a)", marginBottom: 10 }}>Вырос расчётный максимум: {s.grown.length}</div>
             {grown.map(r => (
               <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--bd-1d3a28)" }}>
                 <div style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.35 }}>
@@ -4994,7 +4996,7 @@ function UxDaySheet(props) {
       style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 650, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div className="app-anim ux-up" onClick={e => e.stopPropagation()}
         style={{ width: "100%", maxWidth: 520, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", padding: "22px 20px calc(24px + env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)" }}>
-        <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{cell.items.length > 1 ? "Тренировок: " + cell.items.length : "Тренировка"}</div>
+        <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-888)", marginBottom: 6 }}>{cell.items.length > 1 ? "Тренировок: " + cell.items.length : "Тренировка"}</div>
         <div style={{ fontSize: 18, fontWeight: 800, color: "var(--tx-fff)", marginBottom: 16 }}>{title}</div>
         {cell.items.map((e, i) => {
           const c = props.colorOf(e.workout);
@@ -5052,11 +5054,11 @@ function UxCalendar(props) {
         <button onClick={() => canPrev && setYm(uxCalShift(ym, -1))} disabled={!canPrev} aria-label="Предыдущий месяц"
           style={Object.assign({}, nav, { color: canPrev ? "var(--tx-ccc)" : "var(--tx-888)", cursor: canPrev ? "pointer" : "default", opacity: canPrev ? 1 : 0.5 })}><UxChevron dir="left" /></button>
         <div style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", letterSpacing: 1 }}>{cal.title}</div>
+          <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", letterSpacing: 0.3 }}>{cal.title}</div>
           {canNext && (
             <button onClick={() => setYm(cur)}
               style={{ minHeight: 44, margin: "-10px 0 -12px", padding: "0 10px", background: "none", border: "none", display: "flex", alignItems: "center", cursor: "pointer", fontFamily: "inherit" }}>
-              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 1, fontWeight: 700 }}>Сегодня</span>
+              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 0.3, fontWeight: 700 }}>Сегодня</span>
             </button>
           )}
         </div>
@@ -5066,7 +5068,7 @@ function UxCalendar(props) {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 4 }}>
         {UX_WEEKDAYS.map((d, i) => (
-          <div key={d} style={{ textAlign: "center", fontSize: 11, letterSpacing: 1, padding: "4px 0", color: i > 4 ? "var(--tx-a89060)" : "var(--tx-888)" }}>{d}</div>
+          <div key={d} style={{ textAlign: "center", fontSize: 11, letterSpacing: 0.3, padding: "4px 0", color: i > 4 ? "var(--tx-a89060)" : "var(--tx-888)" }}>{d}</div>
         ))}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 16 }}>
@@ -5097,9 +5099,9 @@ function UxCalendar(props) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(" + tiles.length + ", 1fr)", gap: 8, marginBottom: 14 }}>
         {tiles.map(t => (
           <div key={t[0]} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "12px 10px", textAlign: "center" }}>
-            <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{t[0]}</div>
-            <div style={{ fontSize: 20, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{t[1]}</div>
-            <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-a89060)", marginTop: 4, height: 13 }}>{t[2]}</div>
+            <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-888)", marginBottom: 6 }}>{t[0]}</div>
+            <div style={{ fontSize: 20, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{t[1]}{APP_VARIANT !== "beta" && t[2] && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--tx-888)", marginLeft: 4 }}>{t[2]}</span>}</div>
+            {APP_VARIANT === "beta" && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-a89060)", marginTop: 4, height: 13 }}>{t[2]}</div>}
           </div>
         ))}
       </div>
@@ -11331,7 +11333,7 @@ function App() {
             </div>
             <MenuButton onClick={() => setMenuOpen(true)} />
           </div>
-          <div style={{ display: "flex", position: "relative", borderBottom: "1px solid var(--bd-1a1a22)" }}>
+          <div style={{ display: "flex", position: "relative" }}>
             {/* черта под вкладкой переезжает к нажатой */}
             <TabLine at={mainTabs.findIndex(m => m[0] === activeTab)} color={w.color} />
             {/* ширина вкладки - по слову, запас делится поровну: промежутки между словами одинаковые. Жирность у всех одна,
@@ -11516,7 +11518,7 @@ function App() {
               if (skipped && !editMode) return null;
 
               return (
-                <div key={baseEx.id} id={"exc-" + baseEx.id} style={{ background: skipped ? "var(--bg-0a0a0c)" : "var(--bg-0f0f12)", border: `1px solid ${skipped ? "var(--bd-161620)" : allDone ? w.color + "60" : "var(--bd-1a1a22)"}`, borderLeft: !skipped && ex.warn ? `3px solid #ff4d4d50` : `1px solid ${skipped ? "var(--bd-161620)" : allDone ? w.color + "60" : "var(--bd-1a1a22)"}`, borderRadius: 12, marginBottom: 12, overflow: "hidden", opacity: skipped ? 0.45 : 1, transition: "border-color 0.3s" }}>
+                <div key={baseEx.id} id={"exc-" + baseEx.id} style={{ background: skipped ? "var(--bg-0a0a0c)" : "var(--bg-0f0f12)", border: `1px solid ${skipped ? "var(--bd-161620)" : allDone ? w.color + "60" : "var(--bd-1a1a22)"}`, borderRadius: 12, marginBottom: 12, overflow: "hidden", opacity: skipped ? 0.45 : 1, transition: "border-color 0.3s" }}>
 
                   {/* Header row */}
                   <div style={{ padding: "12px 8px 12px 14px", display: "flex", alignItems: "center", gap: 12 }}>
@@ -11702,7 +11704,7 @@ function App() {
                         </div>
 
                         {ex.steps.map((step, si) => (
-                          <div key={si} style={{ display: "flex", gap: 10, padding: "6px 0", borderBottom: si < ex.steps.length - 1 ? "1px solid var(--bd-111)" : "none" }}>
+                          <div key={si} style={{ display: "flex", gap: 10, padding: "8px 0", borderBottom: si < ex.steps.length - 1 ? "1px solid var(--bd-1a1a22)" : "none" }}>
                             <div style={{ fontSize: 11, color: ink(w.color), fontWeight: 700, minWidth: 18, paddingTop: 2, flexShrink: 0 }}>{si + 1}.</div>
                             <div style={{ fontSize: 13, color: "var(--tx-888)", lineHeight: 1.65 }}>{step}</div>
                           </div>
@@ -11710,7 +11712,7 @@ function App() {
                       </div>
                       {ex.danger && (
                         <div style={{ background: "#ff4d4d08", borderRadius: 8, padding: "10px 14px", border: "1px solid #ff4d4d25" }}>
-                          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-ff6b6b)", marginBottom: 6, fontWeight: 700 }}>! ТИПИЧНЫЕ ОШИБКИ</div>
+                          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-ff6b6b)", marginBottom: 6, fontWeight: 700 }}>ТИПИЧНЫЕ ОШИБКИ</div>
                           <div style={{ fontSize: 12, color: "var(--tx-cc7777)", lineHeight: 1.65 }}>{ex.danger}</div>
                         </div>
                       )}
@@ -11733,7 +11735,7 @@ function App() {
 
             <div style={{ marginTop: 8 }}>
               {prog.exDone < prog.need && (
-                <div style={{ textAlign: "center", fontSize: 12, color: "var(--tx-888)", letterSpacing: 1, marginBottom: 10, padding: "8px 12px", background: "var(--bg-111)", borderRadius: 8, border: "1px solid var(--bd-222)" }}>
+                <div style={{ textAlign: "center", fontSize: 12, color: "var(--tx-888)", marginBottom: 10, padding: "8px 12px", background: "var(--bg-111)", borderRadius: 8, border: "1px solid var(--bd-222)" }}>
                   {prog.exDone > 0 ? `${prog.exDone} / ${prog.need} упражнений выполнено` : exNeedText(prog.need)}
                 </div>
               )}
@@ -11845,7 +11847,7 @@ function App() {
                         </div>
                         <MvOpen open={isOpen}>
                           <div style={{ padding: "0 14px 14px 52px" }}>
-                            {item.tip && <div style={{ fontSize: 12, color: "var(--tx-888)", marginBottom: 10, lineHeight: 1.5, fontStyle: "italic" }}>{item.tip}</div>}
+                            {item.tip && <div style={{ fontSize: 12, color: "var(--tx-888)", marginBottom: 10, lineHeight: 1.4 }}>{item.tip}</div>}
                             {item.steps && item.steps.map((step, si) => (
                               <div key={si} style={{ display: "flex", gap: 10, marginBottom: 7 }}>
                                 <div style={{ fontSize: 11, color: ink(w.color), fontWeight: 700, flexShrink: 0, minWidth: 16 }}>{si + 1}.</div>
@@ -12158,7 +12160,7 @@ function App() {
                           <div style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "14px 16px", marginBottom: 20 }}>
                             <div style={{ flex: 1 }}>
                               <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 4 }}>К ПРОШЛОЙ НЕДЕЛЕ</div>
-                              <div style={{ fontSize: 12, color: "var(--tx-888)" }}>{wd.prev} {"->"} {wd.cur} {weightUnit(journalEx.name)}</div>
+                              <div style={{ fontSize: 12, color: "var(--tx-888)" }}>было {wd.prev}, стало {wd.cur} {weightUnit(journalEx.name)}</div>
                             </div>
                             <div style={{ fontSize: 17, fontWeight: 700, color: wd.delta > 0 ? "var(--tx-00d4aa)" : wd.delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)", flexShrink: 0 }}>
                               {wd.delta > 0 ? "+" : ""}{wd.delta}
@@ -12307,9 +12309,7 @@ function App() {
                                   <div style={{ fontSize: 11, color: "var(--tx-888)" }}>
                                     {t.count} {plural(t.count, "тренировка", "тренировки", "тренировок")}  |  сейчас {last} {weightUnit(t.name)}
                                     {wd && wd.delta !== 0 && (
-                                      <span style={{ color: wd.delta > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)" }}>
-                                        {"  |  за неделю "}{wd.delta > 0 ? "+" : ""}{wd.delta}
-                                      </span>
+                                      <>  |  за неделю <span style={{ color: wd.delta > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)" }}>{wd.delta > 0 ? "+" : ""}{wd.delta}</span></>
                                     )}
                                   </div>
                                 </div>
@@ -12408,7 +12408,7 @@ function App() {
                   </div>
 
                   {/* Stats row */}
-                  <div style={{ display: "flex", gap: 8, marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--bd-111)" }}>
+                  <div style={{ display: "flex", gap: 8, marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--bd-1a1a22)" }}>
                     {[
                       ["МАКС", maxEver + " кг"],
                       ["ПОСЛ", latest.maxW + " кг"],
@@ -12441,7 +12441,7 @@ function App() {
                   return (
                     <div key={item[0]} style={{ flex: 1, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 4px", textAlign: "center" }}>
                       <div style={{ fontSize: 20, fontWeight: 700, color: "var(--tx-ddd)", marginBottom: 2 }}>{item[1]}</div>
-                      <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1 }}>{item[2]}</div>
+                      <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 0.3 }}>{item[2]}</div>
                     </div>
                   );
                 })}
@@ -12475,7 +12475,7 @@ function App() {
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 13, fontWeight: 700, color: done ? "var(--tx-ddd)" : "var(--tx-999)", marginBottom: 3 }}>{hidden ? "???" : a.name}</div>
                             <div style={{ fontSize: 11, lineHeight: 1.5, color: done ? "var(--tx-999)" : "var(--tx-999)" }}>{hidden ? (nx ? "Секретная ачивка. Условие откроется, когда она будет получена." : "Секретная ачивка. Что нужно сделать, узнаешь, когда получишь.") : (nx ? nxAchDesc : String)(a.desc)}</div>
-                            {done && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-00d4aa)", marginTop: 5 }}>{nx ? "Получено" + (when ? " " + when : "") : "ПОЛУЧЕНО" + (a.secret ? " | СЕКРЕТНАЯ" : "") + (when ? " | " + when : "")}</div>}
+                            {done && <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-00d4aa)", marginTop: 5 }}>{"Получено" + (when ? " " + when : "") + (a.secret && !nx ? ", секретная" : "")}</div>}
                           </div>
                         </div>
                       );
@@ -12491,7 +12491,7 @@ function App() {
           <div style={{ paddingTop: 24 }}>
             <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 16 }}>РАСПИСАНИЕ НЕДЕЛИ</div>
             {[["ПН","push","ЖИМОВОЙ","Грудь  |  Плечи  |  Трицепс"],["ВТ",null,"ОТДЫХ","Лёгкое кардио 20-30 мин"],["СР","pull","ТЯГОВЫЙ","Спина  |  Бицепс  |  Задние дельты"],["ЧТ",null,"ОТДЫХ","Лёгкое кардио 20-30 мин"],["ПТ","legs","НОГИ","Квадрицепс  |  Ягодицы  |  ЗПБ"],["СБ",null,"ОТДЫХ","Полное восстановление"],["ВС",null,"ОТДЫХ","Полное восстановление"]].map(([day, wk, name, sub]) => (
-              <div key={day} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--bd-111)" }}>
+              <div key={day} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--bd-1a1a22)" }}>
                 <div style={{ width: 32, fontSize: 12, color: wk ? "var(--tx-ccc)" : "var(--tx-888)", fontWeight: wk ? 700 : 400 }}>{day}</div>
                 <div style={{ width: 6, height: 6, borderRadius: "50%", background: wk ? PROGRAM[wk].color : "var(--bg-1e1e28)", flexShrink: 0 }} />
                 <div><div style={{ fontSize: 12, color: wk ? "var(--tx-ccc)" : "var(--tx-888)", fontWeight: 600, marginBottom: 1 }}>{name}</div><div style={{ fontSize: 11, color: "var(--tx-888)" }}>{sub}</div></div>
@@ -12527,7 +12527,7 @@ function App() {
           filtered.forEach(e => { const g = e._group || "OTHER"; if (!groups[g]) groups[g] = []; groups[g].push(e); });
 
           return (
-            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 84 + rxLift : 0}px + env(safe-area-inset-bottom))` }}>
+            <div key="builder" style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)" }}>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
                 {/* Header */}
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
@@ -12615,8 +12615,9 @@ function App() {
                   </div>
                 ))}
 
-                {/* Кнопка прижата к низу: список упражнений длинный, до кнопки над ним приходилось возвращаться */}
-                <div style={{ position: "sticky", bottom: 0, padding: "10px 0 12px", background: "var(--bg-0c0c0f)" }}>
+                {/* Кнопка прижата к низу: список упражнений длинный, до кнопки над ним приходилось возвращаться. Место под панель
+                    отдыха и полоску iPhone - внутри этой подложки: в отступе самого экрана между ними просвечивал список */}
+                <div style={{ position: "sticky", bottom: 0, padding: `10px 0 calc(${12 + (timer ? 66 + rxLift : 0)}px + env(safe-area-inset-bottom))`, background: "var(--bg-0c0c0f)" }}>
                   <button onClick={() => saveBuilder(editingId)}
                     disabled={!builderName.trim() || builderExercises.length === 0}
                     style={{ width: "100%", minHeight: 50, padding: 14, background: builderName.trim() && builderExercises.length > 0 ? builderColor : "var(--bg-1a1a22)", border: "none", borderRadius: 10, color: builderName.trim() && builderExercises.length > 0 ? "#000" : "var(--tx-888)", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
@@ -12665,7 +12666,7 @@ function App() {
                   });
                   const wObj = current ? getWorkout(current) : null;
                   return (
-                    <div key={dayLabel} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: idx < 6 ? "1px solid var(--bd-111)" : "none" }}>
+                    <div key={dayLabel} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: idx < 6 ? "1px solid var(--bd-1a1a22)" : "none" }}>
                       <div style={{ fontSize: 13, color: "var(--tx-888)", width: 28, flexShrink: 0 }}>{dayLabel}</div>
                       <div style={{ width: 8, height: 8, borderRadius: "50%", background: wObj ? wObj.color : "var(--bg-2a2a2a)", flexShrink: 0 }} />
                       {/* родной список iPhone: выбрать сразу, а не перебирать тренировки по кругу */}
@@ -12807,7 +12808,6 @@ function App() {
           onClick={() => setSavePrompt(false)}>
           <div className="app-anim" onClick={e => e.stopPropagation()}
             style={{ animation: "upIn 0.25s ease-out", width: "100%", maxWidth: 480, background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 16, padding: "24px 20px", margin: "0 16px" }}>
-            <div style={{ fontSize: 12, color: "var(--tx-888)", letterSpacing: 1, marginBottom: 8 }}>ТРЕНИРОВКА</div>
             <div style={{ fontSize: 16, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 6 }}>Сохранить тренировку?</div>
             <div style={{ fontSize: 13, color: "var(--tx-888)", marginBottom: 24, lineHeight: 1.5 }}>
               Выполнено упражнений: {getDayProgress().exDone}. Можно продолжить или сохранить прогресс.

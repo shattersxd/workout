@@ -3261,7 +3261,7 @@ export default function App() {
             </div>
             <MenuButton onClick={() => setMenuOpen(true)} />
           </div>
-          <div style={{ display: "flex", position: "relative", borderBottom: "1px solid var(--bd-1a1a22)" }}>
+          <div style={{ display: "flex", position: "relative" }}>
             {/* черта под вкладкой переезжает к нажатой */}
             <TabLine at={mainTabs.findIndex(m => m[0] === activeTab)} color={w.color} />
             {/* ширина вкладки - по слову, запас делится поровну: промежутки между словами одинаковые. Жирность у всех одна,
@@ -3446,7 +3446,7 @@ export default function App() {
               if (skipped && !editMode) return null;
 
               return (
-                <div key={baseEx.id} id={"exc-" + baseEx.id} style={{ background: skipped ? "var(--bg-0a0a0c)" : "var(--bg-0f0f12)", border: `1px solid ${skipped ? "var(--bd-161620)" : allDone ? w.color + "60" : "var(--bd-1a1a22)"}`, borderLeft: !skipped && ex.warn ? `3px solid #ff4d4d50` : `1px solid ${skipped ? "var(--bd-161620)" : allDone ? w.color + "60" : "var(--bd-1a1a22)"}`, borderRadius: 12, marginBottom: 12, overflow: "hidden", opacity: skipped ? 0.45 : 1, transition: "border-color 0.3s" }}>
+                <div key={baseEx.id} id={"exc-" + baseEx.id} style={{ background: skipped ? "var(--bg-0a0a0c)" : "var(--bg-0f0f12)", border: `1px solid ${skipped ? "var(--bd-161620)" : allDone ? w.color + "60" : "var(--bd-1a1a22)"}`, borderRadius: 12, marginBottom: 12, overflow: "hidden", opacity: skipped ? 0.45 : 1, transition: "border-color 0.3s" }}>
 
                   {/* Header row */}
                   <div style={{ padding: "12px 8px 12px 14px", display: "flex", alignItems: "center", gap: 12 }}>
@@ -3632,7 +3632,7 @@ export default function App() {
                         </div>
 
                         {ex.steps.map((step, si) => (
-                          <div key={si} style={{ display: "flex", gap: 10, padding: "6px 0", borderBottom: si < ex.steps.length - 1 ? "1px solid var(--bd-111)" : "none" }}>
+                          <div key={si} style={{ display: "flex", gap: 10, padding: "8px 0", borderBottom: si < ex.steps.length - 1 ? "1px solid var(--bd-1a1a22)" : "none" }}>
                             <div style={{ fontSize: 11, color: ink(w.color), fontWeight: 700, minWidth: 18, paddingTop: 2, flexShrink: 0 }}>{si + 1}.</div>
                             <div style={{ fontSize: 13, color: "var(--tx-888)", lineHeight: 1.65 }}>{step}</div>
                           </div>
@@ -3640,7 +3640,7 @@ export default function App() {
                       </div>
                       {ex.danger && (
                         <div style={{ background: "#ff4d4d08", borderRadius: 8, padding: "10px 14px", border: "1px solid #ff4d4d25" }}>
-                          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-ff6b6b)", marginBottom: 6, fontWeight: 700 }}>! ТИПИЧНЫЕ ОШИБКИ</div>
+                          <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-ff6b6b)", marginBottom: 6, fontWeight: 700 }}>ТИПИЧНЫЕ ОШИБКИ</div>
                           <div style={{ fontSize: 12, color: "var(--tx-cc7777)", lineHeight: 1.65 }}>{ex.danger}</div>
                         </div>
                       )}
@@ -3663,7 +3663,7 @@ export default function App() {
 
             <div style={{ marginTop: 8 }}>
               {prog.exDone < prog.need && (
-                <div style={{ textAlign: "center", fontSize: 12, color: "var(--tx-888)", letterSpacing: 1, marginBottom: 10, padding: "8px 12px", background: "var(--bg-111)", borderRadius: 8, border: "1px solid var(--bd-222)" }}>
+                <div style={{ textAlign: "center", fontSize: 12, color: "var(--tx-888)", marginBottom: 10, padding: "8px 12px", background: "var(--bg-111)", borderRadius: 8, border: "1px solid var(--bd-222)" }}>
                   {prog.exDone > 0 ? `${prog.exDone} / ${prog.need} упражнений выполнено` : exNeedText(prog.need)}
                 </div>
               )}
@@ -3775,7 +3775,7 @@ export default function App() {
                         </div>
                         <MvOpen open={isOpen}>
                           <div style={{ padding: "0 14px 14px 52px" }}>
-                            {item.tip && <div style={{ fontSize: 12, color: "var(--tx-888)", marginBottom: 10, lineHeight: 1.5, fontStyle: "italic" }}>{item.tip}</div>}
+                            {item.tip && <div style={{ fontSize: 12, color: "var(--tx-888)", marginBottom: 10, lineHeight: 1.4 }}>{item.tip}</div>}
                             {item.steps && item.steps.map((step, si) => (
                               <div key={si} style={{ display: "flex", gap: 10, marginBottom: 7 }}>
                                 <div style={{ fontSize: 11, color: ink(w.color), fontWeight: 700, flexShrink: 0, minWidth: 16 }}>{si + 1}.</div>
@@ -4088,7 +4088,7 @@ export default function App() {
                           <div style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "14px 16px", marginBottom: 20 }}>
                             <div style={{ flex: 1 }}>
                               <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 4 }}>К ПРОШЛОЙ НЕДЕЛЕ</div>
-                              <div style={{ fontSize: 12, color: "var(--tx-888)" }}>{wd.prev} {"->"} {wd.cur} {weightUnit(journalEx.name)}</div>
+                              <div style={{ fontSize: 12, color: "var(--tx-888)" }}>было {wd.prev}, стало {wd.cur} {weightUnit(journalEx.name)}</div>
                             </div>
                             <div style={{ fontSize: 17, fontWeight: 700, color: wd.delta > 0 ? "var(--tx-00d4aa)" : wd.delta < 0 ? "var(--tx-ff6b6b)" : "var(--tx-999)", flexShrink: 0 }}>
                               {wd.delta > 0 ? "+" : ""}{wd.delta}
@@ -4237,9 +4237,7 @@ export default function App() {
                                   <div style={{ fontSize: 11, color: "var(--tx-888)" }}>
                                     {t.count} {plural(t.count, "тренировка", "тренировки", "тренировок")}  |  сейчас {last} {weightUnit(t.name)}
                                     {wd && wd.delta !== 0 && (
-                                      <span style={{ color: wd.delta > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)" }}>
-                                        {"  |  за неделю "}{wd.delta > 0 ? "+" : ""}{wd.delta}
-                                      </span>
+                                      <>  |  за неделю <span style={{ color: wd.delta > 0 ? "var(--tx-00d4aa)" : "var(--tx-ff6b6b)" }}>{wd.delta > 0 ? "+" : ""}{wd.delta}</span></>
                                     )}
                                   </div>
                                 </div>
@@ -4338,7 +4336,7 @@ export default function App() {
                   </div>
 
                   {/* Stats row */}
-                  <div style={{ display: "flex", gap: 8, marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--bd-111)" }}>
+                  <div style={{ display: "flex", gap: 8, marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--bd-1a1a22)" }}>
                     {[
                       ["МАКС", maxEver + " кг"],
                       ["ПОСЛ", latest.maxW + " кг"],
@@ -4371,7 +4369,7 @@ export default function App() {
                   return (
                     <div key={item[0]} style={{ flex: 1, background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 10, padding: "12px 4px", textAlign: "center" }}>
                       <div style={{ fontSize: 20, fontWeight: 700, color: "var(--tx-ddd)", marginBottom: 2 }}>{item[1]}</div>
-                      <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 1 }}>{item[2]}</div>
+                      <div style={{ fontSize: 11, color: "var(--tx-888)", letterSpacing: 0.3 }}>{item[2]}</div>
                     </div>
                   );
                 })}
@@ -4405,7 +4403,7 @@ export default function App() {
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 13, fontWeight: 700, color: done ? "var(--tx-ddd)" : "var(--tx-999)", marginBottom: 3 }}>{hidden ? "???" : a.name}</div>
                             <div style={{ fontSize: 11, lineHeight: 1.5, color: done ? "var(--tx-999)" : "var(--tx-999)" }}>{hidden ? (nx ? "Секретная ачивка. Условие откроется, когда она будет получена." : "Секретная ачивка. Что нужно сделать, узнаешь, когда получишь.") : (nx ? nxAchDesc : String)(a.desc)}</div>
-                            {done && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-00d4aa)", marginTop: 5 }}>{nx ? "Получено" + (when ? " " + when : "") : "ПОЛУЧЕНО" + (a.secret ? " | СЕКРЕТНАЯ" : "") + (when ? " | " + when : "")}</div>}
+                            {done && <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-00d4aa)", marginTop: 5 }}>{"Получено" + (when ? " " + when : "") + (a.secret && !nx ? ", секретная" : "")}</div>}
                           </div>
                         </div>
                       );
@@ -4421,7 +4419,7 @@ export default function App() {
           <div style={{ paddingTop: 24 }}>
             <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 16 }}>РАСПИСАНИЕ НЕДЕЛИ</div>
             {[["ПН","push","ЖИМОВОЙ","Грудь  |  Плечи  |  Трицепс"],["ВТ",null,"ОТДЫХ","Лёгкое кардио 20-30 мин"],["СР","pull","ТЯГОВЫЙ","Спина  |  Бицепс  |  Задние дельты"],["ЧТ",null,"ОТДЫХ","Лёгкое кардио 20-30 мин"],["ПТ","legs","НОГИ","Квадрицепс  |  Ягодицы  |  ЗПБ"],["СБ",null,"ОТДЫХ","Полное восстановление"],["ВС",null,"ОТДЫХ","Полное восстановление"]].map(([day, wk, name, sub]) => (
-              <div key={day} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--bd-111)" }}>
+              <div key={day} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--bd-1a1a22)" }}>
                 <div style={{ width: 32, fontSize: 12, color: wk ? "var(--tx-ccc)" : "var(--tx-888)", fontWeight: wk ? 700 : 400 }}>{day}</div>
                 <div style={{ width: 6, height: 6, borderRadius: "50%", background: wk ? PROGRAM[wk].color : "var(--bg-1e1e28)", flexShrink: 0 }} />
                 <div><div style={{ fontSize: 12, color: wk ? "var(--tx-ccc)" : "var(--tx-888)", fontWeight: 600, marginBottom: 1 }}>{name}</div><div style={{ fontSize: 11, color: "var(--tx-888)" }}>{sub}</div></div>
@@ -4457,7 +4455,7 @@ export default function App() {
           filtered.forEach(e => { const g = e._group || "OTHER"; if (!groups[g]) groups[g] = []; groups[g].push(e); });
 
           return (
-            <div style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)", paddingBottom: `calc(${timer ? 84 + rxLift : 0}px + env(safe-area-inset-bottom))` }}>
+            <div key="builder" style={{ position: "fixed", inset: 0, background: "var(--bg-0c0c0f)", zIndex: 100, overflowY: "auto", WebkitOverflowScrolling: "touch", paddingTop: "var(--sat)" }}>
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 20px 0" }}>
                 {/* Header */}
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
@@ -4545,8 +4543,9 @@ export default function App() {
                   </div>
                 ))}
 
-                {/* Кнопка прижата к низу: список упражнений длинный, до кнопки над ним приходилось возвращаться */}
-                <div style={{ position: "sticky", bottom: 0, padding: "10px 0 12px", background: "var(--bg-0c0c0f)" }}>
+                {/* Кнопка прижата к низу: список упражнений длинный, до кнопки над ним приходилось возвращаться. Место под панель
+                    отдыха и полоску iPhone - внутри этой подложки: в отступе самого экрана между ними просвечивал список */}
+                <div style={{ position: "sticky", bottom: 0, padding: `10px 0 calc(${12 + (timer ? 66 + rxLift : 0)}px + env(safe-area-inset-bottom))`, background: "var(--bg-0c0c0f)" }}>
                   <button onClick={() => saveBuilder(editingId)}
                     disabled={!builderName.trim() || builderExercises.length === 0}
                     style={{ width: "100%", minHeight: 50, padding: 14, background: builderName.trim() && builderExercises.length > 0 ? builderColor : "var(--bg-1a1a22)", border: "none", borderRadius: 10, color: builderName.trim() && builderExercises.length > 0 ? "#000" : "var(--tx-888)", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
@@ -4595,7 +4594,7 @@ export default function App() {
                   });
                   const wObj = current ? getWorkout(current) : null;
                   return (
-                    <div key={dayLabel} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: idx < 6 ? "1px solid var(--bd-111)" : "none" }}>
+                    <div key={dayLabel} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: idx < 6 ? "1px solid var(--bd-1a1a22)" : "none" }}>
                       <div style={{ fontSize: 13, color: "var(--tx-888)", width: 28, flexShrink: 0 }}>{dayLabel}</div>
                       <div style={{ width: 8, height: 8, borderRadius: "50%", background: wObj ? wObj.color : "var(--bg-2a2a2a)", flexShrink: 0 }} />
                       {/* родной список iPhone: выбрать сразу, а не перебирать тренировки по кругу */}
@@ -4737,7 +4736,6 @@ export default function App() {
           onClick={() => setSavePrompt(false)}>
           <div className="app-anim" onClick={e => e.stopPropagation()}
             style={{ animation: "upIn 0.25s ease-out", width: "100%", maxWidth: 480, background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 16, padding: "24px 20px", margin: "0 16px" }}>
-            <div style={{ fontSize: 12, color: "var(--tx-888)", letterSpacing: 1, marginBottom: 8 }}>ТРЕНИРОВКА</div>
             <div style={{ fontSize: 16, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 6 }}>Сохранить тренировку?</div>
             <div style={{ fontSize: 13, color: "var(--tx-888)", marginBottom: 24, lineHeight: 1.5 }}>
               Выполнено упражнений: {getDayProgress().exDone}. Можно продолжить или сохранить прогресс.

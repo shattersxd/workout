@@ -401,10 +401,10 @@ function UxSummary(props) {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
           {tiles.map((t, i) => (
             <div key={t.label} className="app-anim ux-pop" style={{ "--d": (0.12 + i * 0.07) + "s", background: "var(--bg-0c0c0f)", border: "1px solid var(--bd-1a1a22)", borderRadius: 14, padding: "14px 14px 12px" }}>
-              <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8 }}>{t.label}</div>
+              <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-888)", marginBottom: 8 }}>{t.label}</div>
               <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
                 <span style={{ fontSize: 26, fontWeight: 800, color: t.value === "-" ? "var(--tx-888)" : "var(--tx-fff)", lineHeight: 1 }}>{t.value}</span>
-                {t.unit && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: ink(col) }}>{t.unit}</span>}
+                {t.unit && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.3, color: ink(col) }}>{t.unit}</span>}
               </div>
             </div>
           ))}
@@ -416,7 +416,7 @@ function UxSummary(props) {
           <div className="app-anim ux-pop" style={{ "--d": "0.5s", background: "var(--bg-1a1206)", border: "1px solid #f7a84450", borderRadius: 14, padding: "14px 14px 6px", marginBottom: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
               <span style={{ fontSize: 18 }}>🏆</span>
-              <span style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--tx-f7a844)" }}>Рекорды: {s.records.length}</span>
+              <span style={{ fontSize: 11, letterSpacing: 0.3, fontWeight: 700, color: "var(--tx-f7a844)" }}>Рекорды: {s.records.length}</span>
             </div>
             {shown.map(r => (
               <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--bd-3a2a10)" }}>
@@ -433,7 +433,7 @@ function UxSummary(props) {
 
         {grown.length > 0 && (
           <div className="app-anim ux-pop" style={{ "--d": "0.58s", background: "var(--bg-0e1a13)", border: "1px solid var(--bd-1d3a28)", borderRadius: 14, padding: "14px 14px 6px", marginBottom: 12 }}>
-            <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--tx-7fc79a)", marginBottom: 10 }}>Вырос расчётный максимум: {s.grown.length}</div>
+            <div style={{ fontSize: 11, letterSpacing: 0.3, fontWeight: 700, color: "var(--tx-7fc79a)", marginBottom: 10 }}>Вырос расчётный максимум: {s.grown.length}</div>
             {grown.map(r => (
               <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--bd-1d3a28)" }}>
                 <div style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.35 }}>
@@ -496,7 +496,7 @@ function UxDaySheet(props) {
       style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 650, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div className="app-anim ux-up" onClick={e => e.stopPropagation()}
         style={{ width: "100%", maxWidth: 520, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", padding: "22px 20px calc(24px + env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)" }}>
-        <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{cell.items.length > 1 ? "Тренировок: " + cell.items.length : "Тренировка"}</div>
+        <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-888)", marginBottom: 6 }}>{cell.items.length > 1 ? "Тренировок: " + cell.items.length : "Тренировка"}</div>
         <div style={{ fontSize: 18, fontWeight: 800, color: "var(--tx-fff)", marginBottom: 16 }}>{title}</div>
         {cell.items.map((e, i) => {
           const c = props.colorOf(e.workout);
@@ -554,11 +554,11 @@ function UxCalendar(props) {
         <button onClick={() => canPrev && setYm(uxCalShift(ym, -1))} disabled={!canPrev} aria-label="Предыдущий месяц"
           style={Object.assign({}, nav, { color: canPrev ? "var(--tx-ccc)" : "var(--tx-888)", cursor: canPrev ? "pointer" : "default", opacity: canPrev ? 1 : 0.5 })}><UxChevron dir="left" /></button>
         <div style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", letterSpacing: 1 }}>{cal.title}</div>
+          <div style={{ fontSize: 17, fontWeight: 800, color: "var(--tx-fff)", letterSpacing: 0.3 }}>{cal.title}</div>
           {canNext && (
             <button onClick={() => setYm(cur)}
               style={{ minHeight: 44, margin: "-10px 0 -12px", padding: "0 10px", background: "none", border: "none", display: "flex", alignItems: "center", cursor: "pointer", fontFamily: "inherit" }}>
-              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 1, fontWeight: 700 }}>Сегодня</span>
+              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 0.3, fontWeight: 700 }}>Сегодня</span>
             </button>
           )}
         </div>
@@ -568,7 +568,7 @@ function UxCalendar(props) {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 4 }}>
         {UX_WEEKDAYS.map((d, i) => (
-          <div key={d} style={{ textAlign: "center", fontSize: 11, letterSpacing: 1, padding: "4px 0", color: i > 4 ? "var(--tx-a89060)" : "var(--tx-888)" }}>{d}</div>
+          <div key={d} style={{ textAlign: "center", fontSize: 11, letterSpacing: 0.3, padding: "4px 0", color: i > 4 ? "var(--tx-a89060)" : "var(--tx-888)" }}>{d}</div>
         ))}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 16 }}>
@@ -599,9 +599,9 @@ function UxCalendar(props) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(" + tiles.length + ", 1fr)", gap: 8, marginBottom: 14 }}>
         {tiles.map(t => (
           <div key={t[0]} style={{ background: "var(--bg-0f0f12)", border: "1px solid var(--bd-1a1a22)", borderRadius: 12, padding: "12px 10px", textAlign: "center" }}>
-            <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{t[0]}</div>
-            <div style={{ fontSize: 20, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{t[1]}</div>
-            <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-a89060)", marginTop: 4, height: 13 }}>{t[2]}</div>
+            <div style={{ fontSize: 11, letterSpacing: 0.3, color: "var(--tx-888)", marginBottom: 6 }}>{t[0]}</div>
+            <div style={{ fontSize: 20, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{t[1]}{APP_VARIANT !== "beta" && t[2] && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--tx-888)", marginLeft: 4 }}>{t[2]}</span>}</div>
+            {APP_VARIANT === "beta" && <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-a89060)", marginTop: 4, height: 13 }}>{t[2]}</div>}
           </div>
         ))}
       </div>

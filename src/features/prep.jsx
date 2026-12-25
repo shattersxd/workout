@@ -40,10 +40,12 @@ function fxNext(items, last) {
   }
   return null;
 }
-// Строки для панели отдыха: подход, вес и цель (rxAim, reps.jsx), если она известна. last - упражнение последнего подхода: оно же и дальше - номер и вес, другое - его название
+// Строки для панели отдыха: подход, вес и цель (rxAim, reps.jsx), если она известна. last - упражнение последнего подхода: оно же и дальше - номер и вес, другое - его название.
+// После перезапуска last неизвестен: начатое упражнение (подход не первый) - то самое, после которого идёт отдых
+function prSame(next, last) { return next.exId === last || (!last && next.set > 1); }
 function prNextText(next, last, unit) {
   if (!next) return ["Всё сделано", ""];
-  if (next.exId !== last) return ["Дальше", next.name];
+  if (!prSame(next, last)) return ["Дальше", next.name];
   return ["Подход " + next.set, next.weight ? next.weight + " " + unit : ""].concat(next.goal ? ["цель " + next.goal] : []);
 }
 
@@ -119,7 +121,7 @@ function FxNote(props) {
 
 // Что дальше на панели отдыха (основная версия; в бете своя карточка - FxTimer). room - ширина места между кольцом и кнопками
 function PrNext(props) {
-  const t = prNextText(props.next, props.last, props.unit), other = props.next && props.next.exId !== props.last;
+  const t = prNextText(props.next, props.last, props.unit), other = props.next && !prSame(props.next, props.last);
   const cut = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   if (props.done) {
     return (
