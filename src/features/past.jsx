@@ -5,8 +5,8 @@
 // Прошлый раз в ЭТОМ дне всегда важнее, даже если в другом дне упражнение делали позже.
 // Интерфейса здесь нет; lvFind и lvKeyOf - src/features/liveedit.jsx.
 
-// Последнее по дате выполнение упражнения среди записей: { date, sets: [{ w, r }] } (только отмеченные подходы с весом;
-// r - как в записи, есть не всегда) или null. skipDate - сегодня, skipTs - запись, которую сейчас дополняют
+// Последнее по дате выполнение упражнения среди записей: { date, sets: [{ w, r }] } (только отмеченные подходы с весом
+// или, если отягощения нет (rxNoWeight), с повторами; w "" - свой вес, r есть не всегда), mode - единица веса гантелей в записи } или null. skipDate - сегодня, skipTs - запись, которую сейчас дополняют
 function pwLast(entries, exId, skipDate, skipTs) {
   let best = null;
   (entries || []).forEach(function (e) {
@@ -14,9 +14,9 @@ function pwLast(entries, exId, skipDate, skipTs) {
     let d = null;
     (e.detail || []).forEach(function (x) { if (x && x.id === exId) d = x; });
     if (!d) return;
-    const sets = (d.sets || []).filter(function (s) { return s && s.done && s.w; }).map(function (s) { return { w: String(s.w), r: s.r }; });
+    const sets = (d.sets || []).filter(function (s) { return s && s.done && (s.w || (s.r && rxNoWeight(d.name))); }).map(function (s) { return { w: s.w ? String(s.w) : "", r: s.r }; });
     if (!sets.length) return;
-    if (!best || String(e.date) > String(best.date)) best = { date: e.date, sets: sets };
+    if (!best || String(e.date) > String(best.date)) best = { date: e.date, sets: sets, mode: /гантел/i.test(String(d.name || "")) ? e.dbMode : "" };
   });
   return best;
 }
@@ -40,7 +40,7 @@ function pwSearch(history, exId, skipDate, skipTs) {
       (e && e.detail || []).forEach(function (d) {
         if (!d || (d.id !== exId && !(name && lvKeyOf(d.name) === name))) return;
         const p = pwLast([e], d.id, skipDate, skipTs);
-        if (p && (!best || String(p.date) > String(best.date))) best = { date: p.date, sets: p.sets, workout: day };
+        if (p && (!best || String(p.date) > String(best.date))) best = { date: p.date, sets: p.sets, workout: day, mode: p.mode };
       });
     });
   });

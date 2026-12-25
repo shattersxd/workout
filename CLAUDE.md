@@ -54,7 +54,7 @@ sw.js                        <- настоящий service worker, регист�
 ## Рабочий цикл и деплой
 
 ```bash
-python3 scripts/build.py && node tests/test_pwa.js   # должно быть 552/552
+python3 scripts/build.py && node tests/test_pwa.js   # должно быть 563/563
 python3 scripts/build.py --check                     # index.html не отстал от src/
 ```
 
@@ -62,7 +62,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 руками нельзя, следующая сборка затрёт правку. Коммитить `index.html` нужно,
 потому что GitHub Pages отдаёт именно его.
 
-Перед деплоем должно быть **552/552 PASSED**. Красный тест — это не повод
+Перед деплоем должно быть **563/563 PASSED**. Красный тест — это не повод
 править тест, это повод править код (исключения — ниже).
 
 Деплой: `git add -A && git commit -m "..." && git push`. GitHub Pages репозитория
@@ -133,7 +133,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 - Тренировку нельзя завершить пустой: нужно не меньше 3 упражнений (а если в самой тренировке их 1-2 - все, `exNeed`), упражнение
   выполнено, только когда отмечены **все** его подходы.
-- Подход нельзя закрыть без веса; исключение - упражнения на время (`repsTimed`). Вес отмеченного подхода менять нельзя (`readOnly`,
+- Подход нельзя закрыть без веса; исключения - упражнения на время (`repsTimed`) и без отягощения (`rxNoWeight`). Вес отмеченного подхода менять нельзя (`readOnly`,
   `updateSet` не принимает `weight` при `done: true`).
 - Карточка упражнения (основная версия) сворачивается сама через секунду после последнего подхода (`holdFold`); выбор пальцем (`foldEx`) важнее.
 - Сделанная сегодня тренировка (основная версия) вместо пустых подходов показывает `DoneCard`; начатую или дополняемую она не прячет (`doneToday`).
@@ -201,7 +201,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 
 ## Тесты
 
-`tests/test_pwa.js` — свой харнесс, 34 секции, 552 тестов. Новую секцию добавлять
+`tests/test_pwa.js` — свой харнесс, 34 секции, 563 теста. Новую секцию добавлять
 **перед** блоком `SUMMARY` и `process.exit()`, иначе она не запустится. Асинхронные
 тесты — через `testAsync` (`test` не ждёт промисы). Список секций — `docs/claude/tests.md`.
 
@@ -214,7 +214,7 @@ python3 scripts/build.py --check                     # index.html не отст�
 | вёрсткой под iOS, `head.html`, `sw.js`, падением Babel на iPhone | `docs/claude/platform.md` |
 | `WARMUP` / `ALTERNATIVES` / `PROGRAM`, полями `data`, `localStorage` | `docs/claude/data.md` |
 | тренировкой, подходами, таймером, журналом, прогрессией, wake lock | `docs/claude/workout-logic.md` |
-| `src/features/keep.jsx`, правкой записи журнала («Дополнить»), автосохранением | `docs/claude/workout-logic.md` |
+| `src/features/keep.jsx`, правкой записи журнала («Дополнить», «Изменить»), автосохранением | `docs/claude/workout-logic.md` |
 | `src/features/muscles.jsx` (мышцы за 7 дней: «Прогрессия» основной и «Прогресс» беты) | `docs/claude/beta-redesign.md` |
 | ачивками и праздником | `docs/claude/achievements.md` |
 | меню, «Настройками», резервной копией | `docs/claude/menu-backup.md` |

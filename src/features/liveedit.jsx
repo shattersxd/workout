@@ -139,7 +139,8 @@ function lvSplitName(name) {
   const s = lvNorm(name);
   // скобки - через [(] и [)]: так их баланс в исходнике не нарушается (тест считает скобки)
   const m = s.match(/[(]([^()]*)[)]/);
-  const clean = function (t) { return t.replace(/[^a-zа-я0-9]+/g, " ").trim(); };
+  // "со" = "с": раньше в названиях было "с штангой", и так они записаны в журнале
+  const clean = function (t) { return t.replace(/[^a-zа-я0-9]+/g, " ").replace(/(^| )со /g, "$1с ").trim(); };
   return { base: clean(s.replace(/[(][^()]*[)]/g, " ")), note: m ? clean(m[1]) : "" };
 }
 // Одно и то же движение, названное разными словами: по написанию его не узнать. Первое название - основное.
@@ -153,6 +154,7 @@ const LV_SAME = [
   ["Становая тяга сумо", "Становая сумо"],
   ["Тяга с трэп-грифом", "Тяга трэп-грифа"],
   ["Румынская тяга (RDL)", "Румынская тяга как основная"],
+  ["Жим гантелей на наклонной 30-45°", "Жим гантелей наклонная 30-45°"],
   ["Разводка в тренажёре (Pec Deck)", "Сведения в тренажёре (Pec Deck)"],
   ["Разводка гантелей (акцент на растяжку)", "Разводка гантелей лёжа"],
   ["Кроссовер на средней груди", "Кроссовер средний (Cable Fly)"],
@@ -186,6 +188,8 @@ function lvKeyOf(name) {
   const k = lvNameKey(name);
   return lvSameKey[k] || k;
 }
+// Остальные названия того же упражнения одной строкой (для поиска)
+function lvOther(name) { const k = lvKeyOf(name); return lvSameText[k] || ""; }
 function lvNameKey(name) {
   if (!lvNotes) {
     lvNotes = {};
@@ -217,7 +221,7 @@ function lvUnique(list) {
 function lvMatch(e, q) {
   const words = lvNorm(q).split(/\s+/).filter(Boolean);
   const key = lvKeyOf(e.name);   // заодно строит lvSameText
-  const hay = lvNorm(e.name) + " " + (lvSameText[key] || "") + " " + lvNorm(e._group);
+  const hay = lvNorm(e.name) + " " + (lvSameText[key] || "") + " " + lvNorm(e._group === "ЗПБ" ? "ЗПБ бёдра сзади" : e._group);
   return words.every(function (w) { return hay.indexOf(w) >= 0; });
 }
 
@@ -385,8 +389,12 @@ function lvUnskip(data, key, slotId) {
   return lvPut(data, "skipped", key, sk.filter(function (id) { return id !== slotId; }));
 }
 
+// Открыта ли на правку запись журнала (src/features/keep.jsx)
+function lvEditing(data, key) { const r = data.resuming; return !!(r && r.key === key && r.list); }
 // Есть ли сегодня отступления от плана
 function lvChanged(data, key) {
+  // правка записи журнала: число подходов и порядок в ней свои с самого начала, это не изменения плана
+  if (lvEditing(data, key)) return false;
   const n = function (b) { const v = lvGet(data, b, key, null); return v ? Object.keys(v).length : 0; };
   return n("swaps") + n("skipped") + n("addedEx") + n("customSets") + n("order") > 0;
 }
@@ -573,12 +581,13 @@ function LvSkipped(props) {
 
 // Нижнее окно: общий каркас
 // foot - кнопка, закреплённая внизу: прокручивается только содержимое над ней
+// tall - окно с поиском: высота не меняется, иначе при коротком списке поле поиска съезжало вниз, под клавиатуру
 function LvSheet(props) {
   return (
     <div role="dialog" aria-modal="true" aria-label={props.label} className="app-anim lv-fade" onClick={props.onClose}
       style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 640, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div className="app-anim lv-up" onClick={e => e.stopPropagation()}
-        style={{ width: "100%", maxWidth: 560, maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", boxShadow: "var(--shadow-pop)" }}>
+        style={{ width: "100%", maxWidth: 560, maxHeight: "88vh", height: props.tall ? "88vh" : undefined, display: "flex", flexDirection: "column", overflow: "hidden", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", boxShadow: "var(--shadow-pop)" }}>
         <div style={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: props.foot ? "10px 16px 4px" : "10px 16px calc(20px + env(safe-area-inset-bottom))" }}>
           <div style={{ width: 40, height: 4, borderRadius: 2, background: "var(--bd-2a2a35)", margin: "0 auto 14px" }} />
           {props.children}
@@ -683,7 +692,7 @@ function LvPicker(props) {
   const s = props.slot;
   const res = lvCandidates(props.all, s, props.slotId, props.busy, q, showAll);
   return (
-    <LvSheet label="Замена упражнения" onClose={props.onClose}>
+    <LvSheet tall label="Замена упражнения" onClose={props.onClose}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
         <div style={{ flex: 1, minWidth: 0, padding: "0 4px" }}>
           <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("ЗАМЕНА")}</div>
@@ -759,8 +768,8 @@ function LvOverview(props) {
   return (
     <LvSheet label="Состав тренировки" onClose={props.onClose} foot={<LvClose onClick={props.onClose} text="ГОТОВО" />}>
       <div style={{ padding: "0 4px 12px" }}>
-        <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("СОСТАВ НА СЕГОДНЯ")}</div>
-        <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>Правки действуют только на эту тренировку. Нажатие на название - переход к упражнению.</div>
+        <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps(lvEditing(data, key) ? "СОСТАВ ЗАПИСИ" : "СОСТАВ НА СЕГОДНЯ")}</div>
+        <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>Правки действуют только на эту тренировку, кроме замен с выбором "ВСЕГДА". Нажатие на название - переход к упражнению.</div>
       </div>
       {shown.map((e, i) => {
         const s = lvSlot(data, key, base, e.id);
@@ -805,7 +814,7 @@ function LvOverview(props) {
         <button onClick={props.onReset}
           style={{ width: "100%", minHeight: 56, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0c0c0f)", color: "var(--tx-ccc)", cursor: "pointer", fontFamily: "inherit", marginBottom: 8, padding: "8px 12px" }}>
           <span style={{ display: "block", fontSize: 11, letterSpacing: 1, fontWeight: 700 }}>{lvCaps("ВЕРНУТЬ ПЛАН")}</span>
-          <span style={{ display: "block", fontSize: 11, color: "var(--tx-888)", marginTop: 3, lineHeight: 1.4 }}>Всё, что ещё не начато, станет как в программе</span>
+          <span style={{ display: "block", fontSize: 11, color: "var(--tx-888)", marginTop: 3, lineHeight: 1.4 }}>Всё, что ещё не начато, станет по плану, запомненные замены останутся</span>
         </button>
       )}
     </LvSheet>

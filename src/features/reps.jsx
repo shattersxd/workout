@@ -120,7 +120,12 @@ function rxAdvice(past, planStr) {
 }
 // То же для карточки основной версии: прошлый раз этой тренировки (day), иначе любой другой. res - запись, которую
 // сейчас дополняют: "прошлый раз" тогда то, что было ДО неё
+// Вес гантелей записан не так, как сейчас в настройках (за одну или общий): сравнивать и подсказывать по нему нельзя - null
 function rxPastOf(data, day, exId, today, res) {
+  const p = rxPastRaw(data, day, exId, today, res);
+  return p && p.mode && p.mode !== (data.dbMode || "single") ? null : p;
+}
+function rxPastRaw(data, day, exId, today, res) {
   const own = ((data.history || {})[day] || []).filter(function (e) { return e && (!res || e.date < res.date); });
   return rxPast(own, exId, today, res ? res.ts : null) || (res ? null : rxPastOther(data.history, exId, today, null));
 }
@@ -261,6 +266,12 @@ function rxE1(w, r) {
 function rxOwnWeight(name) {
   const s = String(name || "");
   return /подтягиван|отжиман|гиперэкстенз|скандинавск|в висе|ролик/i.test(s) && !/отжимания в тренаж/i.test(s);
+}
+// Вес можно не вписывать: отягощения обычно нет вовсе (скручивания, отжимания, резинка). "С весом" - значит с весом
+function rxNoWeight(name) {
+  const s = String(name || "");
+  if (/с весом|гантел|штанг|гриф|тренаж|блок/i.test(s)) return false;
+  return rxOwnWeight(s) || /скручивани|м[её]ртвый жук|подъ[её]мы y-t|ангелы|мостик|резинк|сведение лопаток|планка/i.test(s);
 }
 // Лучший подход тренировки по оценке: { e1, w, r }; sets - только сделанные [{ w, r }]. null - оценить не по чему
 function rxBest(name, planStr, sets) {
@@ -412,7 +423,7 @@ function rxAim(past, name, planStr, sets, i, w, base, ease) {
   if (!plan || i < 0 || !past || !past.sets.some(function (s) { return s.r !== null; })) return null;
   const was = past.sets[i], adv = rxAdvice(past, planStr);
   // после перерыва - просто диапазон программы: на повтор больше прежнего рекорда никто не ждёт
-  return { no: i + 1, goal: rxGoal(ease ? null : was, plan, w, !!(adv && adv.up), name), was: was ? was.w + (was.r !== null ? " x " + was.r : "") : "", grow: ease ? "После перерыва без рекордов" : rxGrowText(base, name, planStr, sets, w) };
+  return { no: i + 1, goal: rxGoal(ease ? null : was, plan, w, !!(adv && adv.up), name), was: !was ? "" : was.w ? was.w + (was.r !== null ? " x " + was.r : "") : was.r + " повт.", grow: ease ? "После перерыва без рекордов" : rxGrowText(base, name, planStr, sets, w) };
 }
 
 // Конец строки "Подход 1: ..." на панели отдыха: { text, ok } - взята ли цель goal (rxAim). Не вопрос и не упрёк: недобор
@@ -434,7 +445,7 @@ function RpAsk(props) {
   return (
     <div style={{ paddingBottom: 8, marginBottom: 8, borderBottom: "1px solid var(--bd-2a2a35)" }}>
       <div style={{ fontSize: 13, lineHeight: 1.4, color: "var(--tx-999)", marginBottom: 6, paddingLeft: 4, display: "flex", overflow: "hidden", whiteSpace: "nowrap" }}>
-        {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name}</span>}
+        {props.name && <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{props.name.split(" (")[0]}</span>}
         <span style={{ flexShrink: 0, whiteSpace: "pre" }}>{(props.name ? ", подход " : "Подход ") + (props.setIdx + 1) + (known ? ": записано " + props.reps : ": сколько повторов?")}{hit && (hit.ok
           ? <span key="ok" className="app-anim" style={{ animation: "menuFade 0.25s ease-out", color: "var(--tx-00d4aa)", fontWeight: 600 }}>{hit.text}</span> : hit.text)}</span>
       </div>
@@ -457,7 +468,7 @@ function RpGoal(props) {
     <div style={{ padding: "0 14px 10px" }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, fontSize: 14, lineHeight: "20px", color: "var(--tx-ccc)", whiteSpace: "nowrap" }}>
         <span key={a.no + "|" + a.goal} className="app-anim" style={{ animation: "menuFade 0.25s ease-out" }}>Подход {a.no}: цель <span style={{ fontWeight: 700, color: "var(--tx-fff)" }}>{a.goal}</span> повт.</span>
-        {a.was && <span style={{ fontSize: 12, color: "var(--tx-888)", overflow: "hidden", textOverflow: "ellipsis" }}>было {a.was}</span>}
+        {a.was && <span style={{ fontSize: 12, color: "var(--tx-888)", overflow: "hidden", textOverflow: "ellipsis" }}>было {ruText(a.was)}</span>}
       </div>
       {a.grow !== null && <div style={{ fontSize: 12, lineHeight: "18px", minHeight: 18, color: "var(--tx-888)" }}>{a.grow}</div>}
     </div>
@@ -474,7 +485,7 @@ function RpSheet(props) {
       <div className="app-anim" role="dialog" aria-modal="true" aria-label={"Повторы, подход " + (p.setIdx + 1)} onClick={e => e.stopPropagation()}
         style={{ animation: "upIn 0.25s ease-out", background: "var(--bg-111)", borderRadius: "16px 16px 0 0", padding: "20px 20px calc(20px + env(safe-area-inset-bottom))", width: "100%", maxWidth: 560, maxHeight: "85vh", overflowY: "auto", WebkitOverflowScrolling: "touch", boxSizing: "border-box" }}>
         <div style={{ fontSize: 16, fontWeight: 700, color: "var(--tx-fff)" }}>Повторы, подход {p.setIdx + 1}</div>
-        <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)", margin: "4px 0 14px" }}><span key={p.at || 0} className="app-anim" style={{ animation: p.at ? "menuFade 0.25s ease-out" : undefined }}>{p.name}{p.w ? ", " + p.w : ""}.{p.plan ? <> По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span>.</> : null}{p.left > 0 ? " Дальше ещё без повторов: " + p.left + "." : ""}</span></div>
+        <div style={{ fontSize: 13, lineHeight: 1.5, color: "var(--tx-999)", margin: "4px 0 14px" }}><span key={p.at || 0} className="app-anim" style={{ animation: p.at ? "menuFade 0.25s ease-out" : undefined }}>{p.name}{p.w ? ", " + ruText(p.w) : ""}.{p.plan ? <> По программе <span style={{ whiteSpace: "nowrap" }}>{p.plan}</span>.</> : null}{p.left > 0 ? " Дальше ещё без повторов: " + p.left + "." : ""}</span></div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
           {nums.map(n => {
             const sel = props.reps === n, inPlan = plan && n >= plan.lo && n <= plan.hi;

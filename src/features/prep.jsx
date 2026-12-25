@@ -121,7 +121,7 @@ function FxNote(props) {
 
 // Что дальше на панели отдыха (основная версия; в бете своя карточка - FxTimer). room - ширина места между кольцом и кнопками
 function PrNext(props) {
-  const t = prNextText(props.next, props.last, props.unit), other = props.next && !prSame(props.next, props.last);
+  const t = prNextText(props.next, props.last, props.unit).map(ruText), other = props.next && !prSame(props.next, props.last);
   const cut = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   if (props.done) {
     return (

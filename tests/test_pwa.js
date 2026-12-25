@@ -715,6 +715,8 @@ const kpSrc = fs.readFileSync(path.join(ROOT, 'src', 'features', 'keep.jsx'), 'u
 const kpNames = [...kpSrc.matchAll(/^function (\w+)/gm)].map(m => m[1]);
 // Прошлые веса из другой тренировки (src/features/past.jsx) - нужны и подсказкам, и модулю повторов беты
 const pwSrc = fs.readFileSync(path.join(ROOT, 'src', 'features', 'past.jsx'), 'utf8').replace(/\r\n/g, '\n');
+// Какие упражнения делают без отягощения: нужно и past.jsx, и toggleDone
+const rxNoWeightSrc = (t => t.slice(t.indexOf('function rxOwnWeight('), t.indexOf('function rxBest(')))(fs.readFileSync(path.join(ROOT, 'src', 'features', 'reps.jsx'), 'utf8').replace(/\r\n/g, '\n'));
 // Настоящие веса: ряды гантелей, блины (src/features/weights.jsx); грифы - в localStorage
 const wtFile = fs.readFileSync(path.join(ROOT, 'src', 'features', 'weights.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const wtPure = wtFile.slice(0, wtFile.indexOf('// ---- Интерфейс ----')), wtUi = wtFile.slice(wtFile.indexOf('// ---- Интерфейс ----'));
@@ -788,10 +790,10 @@ test('autoSave: triggers on visibilitychange and beforeunload', () => {
   assert(src.includes('window.removeEventListener("beforeunload"'), 'autoSave cleaned up on unmount');
 });
 
-test('savePrompt: triggers after 3rd completed exercise', () => {
+test('savePrompt: offered once, by the last set of the workout', () => {
   assert(src.includes('savePrompt') && src.includes('setSavePrompt'), 'savePrompt state present');
-  assert(src.includes('lastPromptedExDone'), 'lastPromptedExDone ref present to prevent spam');
-  assert(src.includes('prog.exDone > lastPromptedExDone.current'), 'savePrompt only fires on new completions');
+  assert(src.includes('if (prog.exDone > before && prog.done === prog.total) setSavePrompt(true);'), 'only when everything is done: it used to cover the rest panel after every exercise');
+  assertNot(src.includes('lastPromptedExDone'), 'the old counter is gone');
 });
 
 test('schedule: stored in data.schedule, 7 entries, used for activeDay init', () => {
@@ -1139,7 +1141,6 @@ test('getDayProgress returns exDone, done, total, pct', () => {
 test('finishWorkout resets session and prompt after save', () => {
   const fn = src.slice(src.indexOf('function finishWorkout'), src.indexOf('function showToast'));
   assert(fn.includes('delete sessions[sessionKey]'), 'finishWorkout must delete session after save');
-  assert(fn.includes('lastPromptedExDone.current = 0'), 'finishWorkout must reset prompt counter');
   assert(fn.includes('setSavePrompt(false)'), 'finishWorkout must close save prompt');
   info('finishWorkout cleanup verified');
 });
@@ -1157,29 +1158,25 @@ test('autoSave useEffect has cleanup (removes event listeners)', () => {
   info('autoSave cleanup listeners verified');
 });
 
-test('savePrompt fires only for new completions (lastPromptedExDone guard)', () => {
-  assert(src.includes('prog.exDone > lastPromptedExDone.current'), 'savePrompt must compare against lastPromptedExDone');
-  assert(src.includes('lastPromptedExDone.current = prog.exDone'), 'savePrompt must update lastPromptedExDone');
+test('savePrompt fires only by the set that completes the whole workout', () => {
   // исполняем саму проверку: раньше она видела счёт до нажатия и опаздывала на подход
   const fn = src.slice(src.indexOf('function toggleDone('), src.indexOf('function getExProgress('));
   const block = fn.slice(fn.indexOf('const before = getDayProgress().exDone;'), fn.indexOf('} else {\n      stopTimer();'));
-  const press = (was, now, last, key) => {
+  const press = (was, now, done, key) => {
     let shown = false, run = null;
-    const prompted = { current: last }, progRef = { current: null };
-    new Function('getDayProgress', 'progRef', 'sessionKey', 'lastPromptedExDone', 'setSavePrompt', 'setTimeout', block)(
-      () => ({ exDone: was, need: 3 }), progRef, 'day', prompted, v => { shown = v; }, f => { run = f; });
-    progRef.current = { key: key || 'day', prog: { exDone: now, need: 3 } };   // экран показан заново, потом сработал таймер
+    const progRef = { current: null };
+    new Function('getDayProgress', 'progRef', 'sessionKey', 'setSavePrompt', 'setTimeout', block)(
+      () => ({ exDone: was }), progRef, 'day', v => { shown = v; }, f => { run = f; });
+    progRef.current = { key: key || 'day', prog: { exDone: now, done: done, total: 24 } };   // экран показан заново, потом сработал таймер
     run();
     return shown;
   };
-  assert(press(2, 3, 0) === true, 'the set that completes the third exercise opens the window at once');
-  assert(press(7, 8, 7) === true, 'so does the very last set');
-  assert(press(1, 2, 0) === false && press(3, 3, 3) === false, 'too early or nothing completed');
-  assert(press(4, 4, 0) === false, 'after a restart an ordinary set does not open it');
-  assert(press(2, 3, 3) === false, 'unmarking and marking again does not repeat it');
-  assert(press(2, 3, 0, 'other day') === false, 'the day was switched meanwhile');
+  assert(press(7, 8, 24) === true, 'the very last set opens the window at once');
+  assert(press(2, 3, 9) === false && press(6, 7, 21) === false, 'an exercise in the middle does not');
+  assert(press(8, 8, 24) === false, 'nothing was completed by this set');
+  assert(press(7, 8, 24, 'other day') === false, 'the day was switched meanwhile');
   assert(src.includes('progRef.current = { key: sessionKey, prog: prog };'), 'the count is refreshed on every render');
-  info('opens on the completing set, once');
+  info('opens on the last set, once');
 });
 
 // ── SECTION 14: iOS-SPECIFIC EDGE CASES ────────────────────────────────────
@@ -2140,12 +2137,12 @@ test('autoSave also updates the resumed entry (no duplicate on background save)'
 });
 
 test('Resume banner visible with cancel action', () => {
-  assert(src.includes('ДОПОЛНЕНИЕ'), 'resume banner missing');
+  assert(src.includes('ПРАВКА ЗАПИСИ'), 'resume banner missing');
   assert(src.includes('function cancelResume'), 'cancelResume missing');
   assert(src.includes('onClick={cancelResume}'), 'cancel button not wired');
   // плашка одна и стоит на экране тренировки, над составом, а не в карточках прогрессии
-  const at = src.indexOf('ДОПОЛНЕНИЕ</div>');
-  assert(at > src.indexOf('{activeTab === "workout"') && at < src.indexOf('<LvBar data') && src.indexOf('ДОПОЛНЕНИЕ</div>', at + 1) < 0, 'the banner belongs to the workout tab');
+  const at = src.indexOf('ПРАВКА ЗАПИСИ</div>');
+  assert(at > src.indexOf('{activeTab === "workout"') && at < src.indexOf('<LvBar data') && src.indexOf('ПРАВКА ЗАПИСИ</div>', at + 1) < 0, 'the banner belongs to the workout tab');
   assert(src.includes('{!nx && kpRes(data, sessionKey) && ('), 'and is shown only for the workout being edited');
   info('Banner and cancel present');
 });
@@ -2186,7 +2183,7 @@ test('Journal shows a distinct badge per entry state', () => {
   const jStart = src.indexOf('{activeTab === "journal"');
   const jEnd   = src.indexOf('{activeTab === "progress"');
   const j = src.slice(jStart, jEnd);
-  ['ДОПОЛНЯЕТСЯ', 'АВТОСОХРАНЕНО', 'ЗАВЕРШЕНА', 'НЕ ЗАКОНЧЕНО'].forEach(b => {
+  ['ИДЁТ ПРАВКА', 'АВТОСОХРАНЕНО', 'ЗАВЕРШЕНА', 'НЕ ЗАКОНЧЕНО'].forEach(b => {
     assert(j.includes(b), `badge "${b}" missing from journal`);
   });
   assert(j.includes("entry.src === \"auto\""), 'autosave badge must key off entry.src');
@@ -2280,11 +2277,13 @@ test('Overall progress aggregates every workout, not a subset', () => {
 test('Week-over-week delta available per exercise', () => {
   const fn = src.slice(src.indexOf('function getExerciseWeekDelta'), src.indexOf('function groupTrackedByWorkout'));
   const wk = src.slice(src.indexOf('function weekKey('), src.indexOf('function getWeeklyStats'));
-  const run = recs => new Function('collectExerciseData', wk + fn + '; return getExerciseWeekDelta("a");')(() => recs.map(r => ({ id: 'a', date: r[0], maxW: r[1] })));
+  const unit = src.slice(src.indexOf('  function sameUnit('), src.indexOf('  function getSetData('));
+  const run = recs => new Function('getExerciseProgression', 'isDumbbell', wk + unit + fn + '; return getExerciseWeekDelta("a");')(() => recs.map(r => ({ id: 'a', date: r[0], maxW: r[1], mode: r[2], name: r[2] ? 'Жим гантелей' : 'Жим' })), n => /гантел/i.test(n));
   assert(run([]) === null && run([['2026-12-21', 50]]) === null, 'must return null when there is no previous week');
   const d = run([['2026-12-14', 50], ['2026-12-16', 55], ['2026-12-21', 60]]);
   assert(d.cur === 60 && d.prev === 55 && d.delta === 5, 'the best of the week against the best of the week before');
   assert(run([['2026-11-02', 50], ['2026-12-21', 60]]) === null, 'after a break it is not "for a week"');
+  assert(run([['2026-12-14', 50, 'total'], ['2026-12-21', 26, 'single']]) === null, 'weights of a pair and of one dumbbell are not compared');
   info('Neighbouring weeks only');
 });
 
@@ -2356,7 +2355,7 @@ test('Deleting a custom workout clears it from the schedule', () => {
 });
 
 test('Switching rest day stops a running timer', () => {
-  assert(src.includes('lastPromptedExDone.current = 0; stopTimer(); }}'),
+  assert(src.includes('setActiveDay(key); setExpandedEx(null); stopTimer(); }}'),
     'switching day must stop the timer — otherwise it fires during another workout');
   info('Timer stopped on day switch');
 });
@@ -2371,14 +2370,14 @@ test('Resume can switch target and rolls back the previous edit', () => {
 
 test('Save prompt does not fire immediately after resuming', () => {
   const fn = src.slice(src.indexOf('function resumeSession'), src.indexOf('function cancelResume'));
-  assert(fn.includes('lastPromptedExDone.current = (entry.detail || []).filter(d => (d.sets || []).length > 0 && d.sets.every(s => s.done)).length;'),
-    'threshold must start at the restored level, not 0');
+  assertNot(fn.includes('setSavePrompt(true)'), 'opening a full entry is not a completed set');
+  assert((src.match(/setSavePrompt\(true\)/g) || []).length === 1, 'the window is opened from one place: toggleDone');
   info('Prompt only fires on newly completed exercises');
 });
 
 test('Resume refuses entries with no set data', () => {
   const fn = src.slice(src.indexOf('function resumeSession'), src.indexOf('function cancelResume'));
-  assert(fn.includes('дополнять нечего'), 'must refuse and explain when there is nothing to restore');
+  assert(fn.includes('исправлять нечего'), 'must refuse and explain when there is nothing to restore');
   assert(fn.includes('entry.detail && entry.detail.length'), 'must check detail without optional chaining');
   info('Empty resume rejected with a clear message');
 });
@@ -2393,14 +2392,14 @@ test('Dumbbell unit is frozen per record, not applied retroactively', () => {
 // Исполняет настоящий getPastExSets/getLastWeight/getExHistory из исходника
 // lv - loadLv() для поиска по другим тренировкам; без него (выдуманные id) поиск идёт только по id
 function loadPastSetsFns(data, activeDay, sessionKey, today, session, lv) {
-  const from = src.indexOf('function getPastExSets');
+  const from = src.indexOf('function pastUnit(');
   const body = src.slice(from, src.indexOf('const prog = getDayProgress()', from));
   const getSetData = (exId, i) => ((session || {})[exId] && session[exId][i]) || { weight: '', done: false };
   // настоящий isDumbbell из исходника - от него зависит шаг прогрессии
   const dbFrom = src.indexOf('function isDumbbell');
   const dbSrc = src.slice(dbFrom, src.indexOf('function weightUnit', dbFrom));
   return new Function('data', 'activeDay', 'sessionKey', 'todayKey', 'getSetData', 'lvFind', 'lvKeyOf',
-    kpSrc + pwSrc + wtEnv + wtPure + dbSrc + body + '; return { getPastExSets, getLastWeight, getExHistory, getSuggestedWeight, getProgressionHint };')(data, activeDay, sessionKey, () => today, getSetData, lv ? lv.lvFind : () => null, lv ? lv.lvKeyOf : String);
+    kpSrc + pwSrc + rxNoWeightSrc + wtEnv + wtPure + dbSrc + body + '; return { getPastExSets, getLastWeight, getExHistory, getSuggestedWeight, getProgressionHint };')(data, activeDay, sessionKey, () => today, getSetData, lv ? lv.lvFind : () => null, lv ? lv.lvKeyOf : String);
 }
 
 test('Weight hints and mini-chart read finished workouts from the journal', () => {
@@ -2552,10 +2551,10 @@ test('Marking an empty set takes the suggestion; with no suggestion it still ask
   assert(guard >= 0, 'weight guard must stay');
   const afterGuard = fn.slice(guard);
   assert(afterGuard.includes('getSuggestedWeight(exId, setIdx)'), 'empty set must fall back to the suggestion');
-  assert(/if \(!sug && !repsTimed\(repsStr\)\) \{\s*showToast\("Впиши вес перед отметкой"\);\s*return;/.test(afterGuard),
+  assert(/if \(!sug && !free\) \{\s*showToast\("Впиши вес перед отметкой"\);\s*return;/.test(afterGuard),
     'without a suggestion the set must still be refused with the toast');
   assert(afterGuard.includes('updateSet(exId, setIdx, "weight", sug)'), 'suggestion must be written as the real weight');
-  assert(src.includes('placeholder={getSuggestedWeight(ex.id, i) || (repsTimed(ex.reps) ? "-" : "вес")}'), 'suggestion must show in the weight field');
+  assert(src.includes('placeholder={ruText(getSuggestedWeight(ex.id, i)) || (repsTimed(ex.reps) || rxNoWeight(ex.name) ? "-" : "вес")}'), 'suggestion must show in the weight field');
   assert(html.includes('.wt::placeholder'), 'suggestion needs its own placeholder colour');
   info('Suggestion shown grey, taken on mark, guard intact');
 });
@@ -6084,7 +6083,7 @@ test('One exercise - one row: copies under other ids are not listed twice and co
   assert(uniq.length < all.length - 40, 'the copies are gone: ' + all.length + ' -> ' + uniq.length);
   assert(all.filter(e => e.name === 'Гак-присед (Hack Squat)').length === 4 && uniq.filter(e => e.name === 'Гак-присед (Hack Squat)').length === 1, 'hack squat: four copies -> one row');
   const same = (a, b) => lv.lvKeyOf(a) === lv.lvKeyOf(b);
-  assert(same('Румынская тяга', 'Румынская тяга (RDL)') && same('Тяга к лицу (face pull)', 'Тяга к лицу (Face Pull)') && same('Жим гантелей наклонная 30-45°', 'Жим гантелей наклонная 30-45') && same('Тяга Пендлея', 'Тяга Пендлея (Pendlay Row)'),
+  assert(same('Румынская тяга', 'Румынская тяга (RDL)') && same('Тяга к лицу (face pull)', 'Тяга к лицу (Face Pull)') && same('Сгибания на бицепс с штангой', 'Сгибания на бицепс со штангой') && same('Жим гантелей наклонная 30-45°', 'Жим гантелей на наклонной 30-45°') && same('Жим гантелей наклонная 30-45°', 'Жим гантелей наклонная 30-45') && same('Тяга Пендлея', 'Тяга Пендлея (Pendlay Row)'),
     'case, signs and a missing note in brackets do not make a different exercise');
   assert(!same('Отжимания на брусьях (+вес)', 'Отжимания на брусьях (трицепс)') && !same('Ягодичный мостик со штангой на полу (Glute Bridge)', 'Ягодичный мостик с штангой (Hip Thrust)') && !same('Сгибания ног сидя', 'Сгибания ног в тренажёре'),
     'different notes or names stay different exercises');
@@ -6123,7 +6122,7 @@ test('The same exercise under different words is one row, and search finds it by
   lv.LV_SAME.forEach(g => {
     assert(new Set(g.map(n => lv.lvKeyOf(n))).size === 1, 'one key: ' + g.join(' = '));
     assert(new Set(g.map(n => /гантел/i.test(n))).size === 1, 'same weight unit, or past weights would mix: ' + g.join(' = '));
-    g.forEach(n => { assert(names.has(n) || /Face Pull\)$/.test(n), 'the name is in the pool: ' + n); assert(!seen.has(n), 'listed once: ' + n); seen.add(n); });
+    g.forEach(n => { assert(names.has(n) || /Face Pull\)$|^Гоблет присед|наклонная 30/.test(n), 'the name is in the pool: ' + n); assert(!seen.has(n), 'listed once: ' + n); seen.add(n); });
     const shown = new Set([].concat.apply([], g.map(n => Array.from(gifs(n)))));
     assert(shown.size <= 1, 'one movement - one gif: ' + g.join(' = ') + ': ' + Array.from(shown).join());
   });
@@ -6728,7 +6727,7 @@ test('Reps seams: guarded by typeof, both versions record reps, each has its own
   // без модуля: прежняя подпись в строке подхода, прежние записи журнала и восстановление
   assert(src.includes('" x " + repsText(ex.reps)'), 'without the module the card shows the planned range as plain text');
   assert((src.match(/sets\.push\(typeof rxDetail === "function" \? rxDetail\(sd\) : \{ w: sd\.weight \|\| "", done: !!sd\.done \}\);/g) || []).length === 2, 'both the manual save and the autosave build the set through the module, or as before');
-  assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{rxLabel(s)}'), 'resume brings the reps back, the journal label shows them');
+  assert(kpSrc.includes('return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };') && src.includes('{ruText(rxLabel(s))}'), 'resume brings the reps back, the journal label shows them');
   // после отметки подхода карточка отдыха спрашивает о повторах; закрылась карточка - вопрос снят
   assert(src.includes('function toggleDone(exId, setIdx, restStr, exName, repsStr) {') && src.includes('toggleDone(ex.id, i, ex.rest, ex.name, ex.reps)'), 'the planned reps reach toggleDone');
   assert(src.includes('if (typeof rxPlan === "function") setRxAsk(rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);'), 'only exercises with reps are asked about');
@@ -6805,7 +6804,7 @@ test('Reps in a saved entry: only the number changes, the next empty set follows
   assert(/setRxPick\(null\); setRxFix\(null\);/.test(src), 'a new day closes the sheet');
   const log = betaRead('log.jsx');
   assert(log.includes('Вписать повторы: {blanks.length}') && log.includes('rxCanFix(x.data, e, todayKey())') && src.includes('setRxFix: setRxFix'), 'the beta has one link that walks through the empty sets');
-  assert([rpUi, rxUi].every(u => u.includes('Дальше ещё без повторов: ') && u.includes('{p.w ? ", " + p.w : ""}')), 'both sheets say which set it is and how many are left');
+  assert([rpUi, rxUi].every(u => u.includes('Дальше ещё без повторов: ') && /\{p\.w \? ", " \+ (ruText\(p\.w\)|p\.w) : ""\}/.test(u)), 'both sheets say which set it is and how many are left');
   info('70x6, 70x? -> 70x5, then row');
 });
 
@@ -7317,7 +7316,7 @@ test('Weights from another workout reach the main version: suggestion, label, no
   assert(f.getLastWeight(b.id) === '60' && f.getExHistory(b.id)[0].from === undefined, 'the same workout wins over a fresher one elsewhere');
   assert(src.includes('"Из другой тренировки"') && !src.includes('rxPastOther') && app.includes('function pwOther('), 'both builds use the shared module');
   // ответ помнится, пока журнал тот же; новый журнал - новый ответ
-  const pw = new Function('lvFind', 'lvKeyOf', pwSrc + '; return pwOther;')(lv.lvFind, lv.lvKeyOf);
+  const pw = new Function('lvFind', 'lvKeyOf', pwSrc + rxNoWeightSrc + '; return pwOther;')(lv.lvFind, lv.lvKeyOf);
   const h1 = { push: [rec('2026-12-14', 'push', [80])] }, h2 = { push: [rec('2026-12-21', 'push', [85])].concat(h1.push) };
   assert(pw(h1, b.id, 'x', null) === pw(h1, b.id, 'x', null) && pw(h2, b.id, 'x', null).sets[0].w === '85' && pw(h2, b.id, '2026-12-21', null).sets[0].w === '80', 'remembered per journal, date and entry');
   assert(src.includes('getExHistory(ex.id, 8).filter(h => !h.from)'), 'the progress chart keeps to its own workout');
@@ -7477,18 +7476,21 @@ test('Timed exercises: no "повт." after seconds, a set can be marked without
   assert(m.repsText('30-60 сек') === '30-60 сек' && m.repsText('8-12') === '8-12 повт.', 'caption');
   assert(m.repsTimed('30-40 сек') && !m.repsTimed('8-12') && !m.repsTimed(undefined), 'timed or not');
   const fnSrc = src.slice(src.indexOf('  function toggleDone('), src.indexOf('  function getExProgress('));
-  const press = (reps, sug) => {
+  const press = (reps, sug, name, typed) => {
     const log = [];
-    new Function('getSetData', 'getSuggestedWeight', 'repsTimed', 'showToast', 'updateSet', 'startTimer', 'stopTimer', 'lastExRef', 'sessionKey', 'setTimeout', 'getDayProgress', fnSrc + '; toggleDone("e", 0, "90 сек", "x", ' + JSON.stringify(reps) + ');')(
-      () => ({ weight: '', done: false }), () => sug, m.repsTimed, t => log.push('toast'), (e, i, f, v) => log.push(f + '=' + v), () => log.push('rest'), () => {}, {}, 'k', () => {}, () => ({ exDone: 0 }));
+    new Function('getSetData', 'getSuggestedWeight', 'repsTimed', 'showToast', 'updateSet', 'startTimer', 'stopTimer', 'lastExRef', 'sessionKey', 'setTimeout', 'getDayProgress', rxNoWeightSrc + fnSrc + '; toggleDone("e", 0, "90 сек", ' + JSON.stringify(name || 'Жим лёжа') + ', ' + JSON.stringify(reps) + ');')(
+      () => ({ weight: typed || '', done: false }), () => sug, m.repsTimed, t => log.push('toast'), (e, i, f, v) => log.push(f + '=' + v), () => log.push('rest'), () => {}, {}, 'k', () => {}, () => ({ exDone: 0 }));
     return log.join();
   };
   assert(press('30-60 сек', '') === 'done=true,rest', 'a plank without weight: ' + press('30-60 сек', ''));
   assert(press('30-60 сек', '10') === 'weight=10,done=true,rest', 'a plank with a plate keeps the weight of the last time');
   assert(press('8-12', '') === 'toast', 'everything else still needs a weight');
+  assert(press('12-15', '', 'Скручивания лёжа') === 'done=true,rest', 'own weight: nothing to type');
+  assert(press('12-15', '10', 'Скручивания лёжа') === 'weight=10,done=true,rest' && press('12-15', '', 'Скручивания с весом') === 'toast', 'a plate is remembered; "with a weight" asks for it');
+  assert(press('12-15', '', 'Отжимания от пола', '0') === 'weight=,done=true,rest' && press('8-12', '', 'Жим лёжа', '0') === 'done=true,rest', 'a zero there means "without weight", not 0 kg');
   assert(src.includes('const doneSets = (ex.sets || []).filter(s => s.done);'), 'the journal shows such a set as done');
   assert(loadFx().fxSummary({ 0: { done: true, weight: '' }, 1: { done: true } }, 2) === '' && loadFx().fxSummary({ 0: { done: true, weight: '0' } }, 1) === '1 x 0', 'beta: no "2 x 0 кг" for sets without weight; a typed zero stays');
-  info('marked without weight only when reps are in seconds');
+  info('marked without weight: seconds or own weight');
 });
 
 test('Deleting an own workout: asks first in the main version, leaves no ghost on the Today screen of the beta', () => {
@@ -7615,7 +7617,7 @@ test('Real weights: equipment by name, the rack by the journal, plates in words'
 });
 
 test('Real weights: wiring - buttons say where they lead, the strip, the setting, the backup', () => {
-  assert(src.includes('": прибавить до " + more') && src.includes('onClick={e => nudge(e, less, false)}') && src.includes('onClick={e => nudge(e, more, true)}') && !src.includes('stepWeight'), 'buttons use the row');
+  assert(src.includes('": прибавить до " + ruText(more)') && src.includes('onClick={e => nudge(e, less, false)}') && src.includes('onClick={e => nudge(e, more, true)}') && !src.includes('stepWeight'), 'buttons use the row');
   assert(/<MvOpen open=\{wtOpen === mark && !sd\.done && !!wtHow\.kind\}>\s*<WtStrip /.test(src) && src.includes('onFocus={() => { if (!sd.done) setWtOpen(mark); }}'), 'the strip opens at the touched set only and leaves with the tick');
   assert(/minWidth: 52, height: 44/.test(wtUi) && wtUi.includes('width: 44, height: 44') && wtUi.includes('overflowX: "auto"'), '44pt chips in a scrolling row');
   assert(src.includes('dbRow: m[0]') && src.includes('if (inc.dbRow) out.dbRow = inc.dbRow;'), 'the rack is a setting and goes to the backup');
@@ -7714,7 +7716,7 @@ test('Motion: blocks open and close by height, only what was pressed moves, tabs
   // вкладки: место запоминается, повторное нажатие - к началу
   const from = src.indexOf('function goTab('), go = src.slice(from, src.indexOf('function getExProgress', from));
   const run = (active, id, y, saved) => { const r = { y: { current: saved || {} }, back: { current: null }, tab: active, top: null };
-    new Function('activeTab', 'tabY', 'tabBack', 'setActiveTab', 'window', go + '; goTab(' + JSON.stringify(id) + ');')(active, r.y, r.back, t => { r.tab = t; }, { scrollY: y, scrollTo: o => { r.top = o.top; }, matchMedia: () => ({ matches: false }) }); return r; };
+    new Function('activeTab', 'tabY', 'tabBack', 'setActiveTab', 'setWarmPick', 'window', go + '; goTab(' + JSON.stringify(id) + ');')(active, r.y, r.back, t => { r.tab = t; }, () => {}, { scrollY: y, scrollTo: o => { r.top = o.top; }, matchMedia: () => ({ matches: false }) }); return r; };
   let r = run('workout', 'journal', 900);
   assert(r.tab === 'journal' && r.back.current === 0 && r.y.current.workout === 900, 'a new tab starts at the top, the old place is kept');
   r = run('journal', 'workout', 50, { workout: 900 });
@@ -7728,8 +7730,8 @@ test('Motion: blocks open and close by height, only what was pressed moves, tabs
 test('Big journal: drawn in parts, the weights are collected once, labels say what they show', () => {
   assert(/const logN = Math\.max\(logMore, openAt \+ 1\);/.test(src) && src.includes('ПОКАЗАТЬ ЕЩЁ ({shown.length - logN})'), 'the entry opened from the calendar is always drawn');
   assert(src.includes('key={entry.workout + "|" + (entry.ts || i)}'), 'a deleted entry does not hand its open state to the neighbour');
-  assert(/if \(memo\.list && memo\.h === data\.history && memo\.s === data\.sessions\) return memo\.list;/.test(src), 'one pass while the data is the same');
-  assert(src.includes('["СЕЙЧАС", last + ') && src.includes('["РЕКОРД", maxAll + ') && src.includes('|  сейчас {last}') && !src.includes('макс {last}'), 'the last weight is not called the maximum');
+  assert(/if \(memo\.list && memo\.h === data\.history && memo\.s === data\.sessions && memo\.m === data\.dbMode\) return memo\.list;/.test(src), 'one pass while the data is the same');
+  assert(src.includes('["СЕЙЧАС", ruText(last) + ') && src.includes('["РЕКОРД", ruText(maxAll) + ') && src.includes('|  сейчас {ruText(last)}') && !src.includes('макс {last}'), 'the last weight is not called the maximum');
   assert((src.match(/ref=\{dayRow\}/g) || []).length === 2, 'the chosen workout is scrolled into view in both rows');
   info('30 entries at a time');
 });
@@ -7773,7 +7775,7 @@ test('Weight line: round scale not from zero, gaps by date, one point and a flat
   const p = weightPoints(list, weightScale([60, 65, 70]));
   assert(p[0].x === 0 && p[2].x === 100 && p[1].x < 7 && p[0].y === 100 && p[1].y === 50 && p[2].y === 0, 'a month off is a long segment: ' + JSON.stringify(p));
   assert(weightPoints([list[0]], weightScale([60]))[0].x === 50, 'one workout - one dot in the middle');
-  assert(src.includes('<WeightLine key={journalEx.id} list={prog.slice(-EX_CHART)}') && src.indexOf('function WeightLine(') > src.indexOf('export default function App'), 'the component stands after App');
+  assert(src.includes('<WeightLine key={journalEx.id} list={same.slice(-EX_CHART)}') && src.indexOf('function WeightLine(') > src.indexOf('export default function App'), 'the component stands after App');
   assert(headSrc.includes('@keyframes lineIn{'), 'the line is drawn by a declared animation');
   info('60..70 fills the height');
 });
@@ -7796,7 +7798,7 @@ test('Rest bar (main version): names the next set or the next exercise', () => {
 
 test('Warmup: items can be ticked, ticks belong to the day and the workout', () => {
   const tab = src.slice(src.indexOf('{activeTab === "warmup"'), src.indexOf('{activeTab === "journal"'));
-  assert(tab.includes('const warmKey = todayKey() + "_" + activeDay;') && tab.includes('data.warm.key === warmKey ? data.warm.items || {} : {}'), 'yesterday or another workout starts clean');
+  assert(tab.includes('const warmKey = todayKey() + "_" + warmDay;') && tab.includes('data.warm.key === warmKey ? data.warm.items || {} : {}'), 'yesterday or another workout starts clean');
   assert(tab.includes('aria-pressed={on}') && tab.includes('{warmN} из {warmAll}'), 'state and count are shown');
   assert(tab.includes('К ТРЕНИРОВКЕ'), 'the way back is at the end');
   info('data.warm = {key, items}');
@@ -7825,7 +7827,7 @@ test('Edges: muscles - the seven days move with today\'s workout, only finished 
 });
 
 test('Edges: past weights - the record being edited is skipped, and the memo does not mix the two answers', () => {
-  const lv = loadLv(), pw = new Function('lvFind', 'lvKeyOf', pwSrc + '; return pwOther;')(lv.lvFind, lv.lvKeyOf);
+  const lv = loadLv(), pw = new Function('lvFind', 'lvKeyOf', pwSrc + rxNoWeightSrc + '; return pwOther;')(lv.lvFind, lv.lvKeyOf);
   const a = edRec('2026-12-01', [[60, 5]]), b = edRec('2026-12-08', [[70, 5]]), h = { push: [a], pull: [b] };
   assert(pw(h, 'bench', '2026-12-10', null).date === '2026-12-08' && pw(h, 'bench', '2026-12-10', b.ts).date === '2026-12-01', 'with and without the edited record');
   assert(pw(h, 'bench', '2026-12-08', null).date === '2026-12-01' && pw(h, 'bench', '2026-12-10', null).date === '2026-12-08', 'and back again');
@@ -8265,7 +8267,7 @@ const RUN_API = ['data', 'liveEdit', 'activeDay', 'activeTab', 'timer', 'toast',
   'toggleDone', 'updateSet', 'setExSets', 'stepSets', 'getExSets', 'getSetData', 'getExercise', 'getSessionExercises', 'getDayProgress', 'finishWorkout', 'resumeSession', 'cancelResume', 'deleteHistoryEntry', 'restoreHistoryEntry', 'purgeTrash',
   'startTimer', 'stopTimer', 'addTime', 'parseRestSeconds', 'toggleSkip', 'isSkipped', 'swapExercise', 'addExerciseToSession', 'removeAddedExercise', 'weightUnit', 'getSuggestedWeight', 'getLastWeight', 'getPastExSets', 'getProgressionHint', 'applyProgression', 'getEase', 'getStall', 'getAim', 'getExHistory',
   'collectExerciseData', 'getExerciseProgression', 'getTrackedExercises', 'getWeeklyStats', 'getOverallProgress', 'groupTrackedByWorkout', 'exNameById', 'getAllHistoryDetailed', 'getScheduledDayKeys', 'allDayKeys', 'getPlanName', 'getPlanColor', 'getWorkout', 'startBuilder', 'forkPreset', 'saveBuilder', 'toggleBuilderExercise', 'updateBuilderExSets', 'moveBuilderEx', 'saveCustomWorkout', 'deleteCustomWorkout',
-  'exportBackup', 'importBackup', 'holdFold', 'goTab', 'dismissAch', 'getExProgress', 'getAllExercises', 'requestNotifPermission'];
+  'exportBackup', 'importBackup', 'holdFold', 'goTab', 'dismissAch', 'getExProgress', 'getAllExercises', 'requestNotifPermission', 'builderBack', 'builderLeave', 'setWarmPick', 'warmPick'];
 
 // o: { at - местное время, store - хранилище, beta, hidden }. act(a => a.finishWorkout()) - действие и перерисовка,
 // go(минуты) - пройдёт время (сработают таймеры), hide()/show() - свернули и вернулись, reopen() - запустили заново
@@ -8372,7 +8374,7 @@ test('The app: a workout from the first set to the journal, in both versions', (
     r.act(a => a.finishWorkout()); assert(!r.saved().history.push, n + 'two exercises are not enough');
     assert(r.a.getDayProgress().exDone === 2 && !r.a.savePrompt, n + 'no offer to save yet');
     r.go(5); runEx(r, [2], 20); r.go(0.01);
-    assert(r.a.savePrompt === true, n + 'the third exercise offers to save');
+    assert(r.a.savePrompt === false && r.a.prog.exDone === 3, n + 'three exercises are enough to finish, but nothing interrupts the workout');
     r.go(20);
     const total = r.a.getSessionExercises().reduce((s, e) => s + r.a.getExSets(e.id), 0), done = [0, 1, 2].reduce((s, i) => s + r.a.getExSets(r.a.getSessionExercises()[i].id), 0);
     assert(r.a.prog.done === done && r.a.prog.total === total && r.a.prog.pct === Math.round(done / total * 100), n + 'the score: ' + JSON.stringify(r.a.prog));
@@ -8413,7 +8415,7 @@ test('The app: midnight, the next morning and a break of the day', () => {
     const r = runApp({ beta: beta, at: '2026-12-21T23:00:00' });
     runEx(r, [0, 1, 2], 60); r.go(90);
     assert(r.a.sessionKey === '2026-12-21_push', 'the workout goes on after midnight');
-    runEx(r, [3], 60); r.go(0.01); r.act(a => a.setAddExModal(true)); assert(r.a.savePrompt && r.a.addExModal); r.hide(); r.sleep(9 * 60); r.show(); r.go(1);
+    runEx(r, r.a.getSessionExercises().map((e, i) => i).slice(3), 60); r.go(0.01); r.act(a => a.setAddExModal(true)); assert(r.a.savePrompt && r.a.addExModal, 'the last set offers to finish'); r.hide(); r.sleep(9 * 60); r.show(); r.go(1);
     assert(r.a.sessionKey.slice(0, 10) === '2026-12-22' && r.a.activeDay === 'pull' && r.a.getDayProgress().done === 0, 'in the morning - a new day and the next workout: ' + r.a.sessionKey);
     assert(!r.a.savePrompt && !r.a.addExModal, 'windows of yesterday are closed');
     const h = r.saved().history.push; assert(h.length === 1 && h[0].date === '2026-12-21' && h[0].detail[3].sets[0].done, 'yesterday is in the journal once, under its own date');
@@ -8917,7 +8919,7 @@ test('Main version: no false alarms, no stretched words, no text arrows; the bui
 test('Workout list window: the closing button stays in view, only the list above it scrolls', () => {
   const ui = fs.readFileSync(path.join(__dirname, '../src/features/liveedit.jsx'), 'utf8');
   const sheet = ui.slice(ui.indexOf('function LvSheet('), ui.indexOf('function LvAction('));
-  assert(/maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden"/.test(sheet) && /minHeight: 0, overflowY: "auto"/.test(sheet), 'the window is a column, its list scrolls');
+  assert(/maxHeight: "88vh", height: props\.tall \? "88vh" : undefined, display: "flex", flexDirection: "column", overflow: "hidden"/.test(sheet) && /minHeight: 0, overflowY: "auto"/.test(sheet), 'the window is a column, its list scrolls');
   assert(sheet.indexOf('{props.foot && <div style={{ flexShrink: 0') > sheet.indexOf('{props.children}') && sheet.includes('calc(12px + env(safe-area-inset-bottom))'), 'the button is outside the list and above the home indicator');
   assert(ui.includes('foot={<LvClose onClick={props.onClose} text="ГОТОВО" />}') && ui.split('text="ГОТОВО"').length === 2, 'one button, and it is the pinned one');
   info('foot of LvSheet');
@@ -8935,7 +8937,7 @@ test('Main version: an empty journal says what will be here and leads to the wor
   p.act(a => a.setActiveTab('journal'));
   assert(/1 запись ?, можно вернуть/.test(p.screen()), 'it said "1 удалённых": ' + (p.screen().match(/КОРЗИНА.{0,60}/) || ['no trash'])[0]);
   // без прошлого веса поле говорит, что в него вписать; у упражнений на время вес не обязателен
-  assert(src.includes('(repsTimed(ex.reps) ? "-" : "вес")'), 'a dash next to the minus button looked like a second minus');
+  assert(src.includes('(repsTimed(ex.reps) || rxNoWeight(ex.name) ? "-" : "вес")'), 'a dash next to the minus button looked like a second minus');
   info('three empty screens, trash, weight field');
 });
 
@@ -8995,6 +8997,127 @@ test('The app: the playlist lives in the beta only, in the header, in the row be
   ['msLink', 'MsSheet', 'MS_KINDS'].forEach(t => { assertNot(app.includes(t), 'production page contains ' + t); assert(betaApp.includes(t), 'beta page lacks ' + t); });
   const ui = nxParts.filter(x => x.f === 'music.jsx')[0].ui; assert([...ui.matchAll(/href=\{([^}]*)\}/g)].map(m => m[1]).join() === 'has.link.app,has.link.app,has.link.url' && ui.includes('rel="noopener noreferrer"') && !/fetch\(|XMLHttp/.test(ui), 'only checked addresses reach href');
   info('row, header, backup, main version untouched');
+});
+
+// Чистые функции экрана: число с запятой, отдых словами, строка своей тренировки
+const loadUi = () => new Function(src.slice(src.indexOf('function ruText('), src.indexOf('// Итог упражнения одной строкой')) + '; return { ruText, restSeconds, restText, customRow };')();
+
+test('Numbers on the screen use a comma, the data keep a dot', () => {
+  const u = loadUi();
+  assert(u.ruText('92.5') === '92,5' && u.ruText(60) === '60' && u.ruText('4 x 62.5 кг, 65') === '4 x 62,5 кг, 65' && u.ruText('') === '' && u.ruText('конец. 5') === 'конец. 5', 'only between digits');
+  const r = runApp({ at: '2026-12-21T18:00:00' }), e = r.a.getSessionExercises()[0];
+  r.act(a => a.updateSet(e.id, 0, 'weight', '62.5')); r.act(a => a.toggleDone(e.id, 0, e.rest, e.name, e.reps));
+  assert(r.saved().sessions['2026-12-21_push'][e.id][0].weight === '62.5', 'stored with a dot, or parseFloat would cut it');
+  info('62.5 -> 62,5');
+});
+
+test('Rest written by hand is understood by the timer and shown in words', () => {
+  const u = loadUi(), sec = l => l.map(u.restSeconds).join();
+  assert(sec(['90', '90 с', '90 сек', '1.5 мин', '1,5 мин', '1:30', '1 мин 30 сек']) === '90,90,90,90,90,90,90', sec(['90', '90 с', '90 сек', '1.5 мин', '1,5 мин', '1:30', '1 мин 30 сек']));
+  assert(sec(['3', '2-3 мин', '', 'скоро', '0']) === '180,180,120,120,120', sec(['3', '2-3 мин', '', 'скоро', '0']));
+  assert(['90', '3', '1.5 мин', '2-3 мин', '1:45', '', '900 мин'].map(u.restText).join('|') === '90 сек|3 мин|1,5 мин|2-3 мин|105 сек|2 мин|30 мин', ['90', '3', '1.5 мин', '2-3 мин', '1:45', '', '900 мин'].map(u.restText).join('|'));
+  ['90', '3', '1.5 мин', '1:45', '2:20', '900 мин'].forEach(t => assert(u.restSeconds(u.restText(t)) === Math.min(1800, u.restSeconds(t)), 'the text means the same: ' + t));
+  const app = runApp({ at: '2026-12-21T18:00:00' }), all = [].concat.apply([], ['push', 'pull', 'legs', 'fullbody_a', 'fullbody_b', 'fullbody_c'].map(k => app.a.getWorkout(k).exercises));
+  all.forEach(e => assert(u.restText(e.rest) === e.rest, 'the rest of the program is left as it is: ' + e.rest));
+  const c = u.customRow({ id: 'x', sets: 0, reps: ' ', rest: '90' }); assert(c.sets === 1 && c.reps === '8-12' && c.rest === '90 сек' && u.customRow({ sets: 99 }).sets === 10, JSON.stringify(c));
+  info('90 = 90 сек = 1.5 мин = 1:30');
+});
+
+test('Own weight: which exercises may be ticked without a number', () => {
+  const no = new Function(rxNoWeightSrc + '; return rxNoWeight;')();
+  ['Скручивания лёжа', 'Отжимания от пола', 'Подтягивания', 'Мёртвый жук', 'Планка'].forEach(n => assert(no(n), n));
+  ['Жим лёжа', 'Скручивания с весом', 'Отжимания в тренажёре', 'Ягодичный мостик со штангой', 'Скручивания на блоке', 'Подъём гантелей', ''].forEach(n => assertNot(no(n), n || 'no name'));
+  info('without: 5, with: 6');
+});
+
+test('The app: a wrong weight and a lost set - minus sign is dropped, a done set is not removed', () => {
+  RUN_BOTH.forEach(beta => {
+    const r = runApp({ beta: beta, at: '2026-12-21T18:00:00' }), e = r.a.getSessionExercises()[0], n = r.a.getExSets(e.id);
+    r.act(a => a.updateSet(e.id, 0, 'weight', '-15')); assert(r.a.getSetData(e.id, 0).weight === '15', 'minus 15 kg: ' + r.a.getSetData(e.id, 0).weight);
+    r.act(a => a.updateSet(e.id, n - 1, 'weight', '60')); r.act(a => a.toggleDone(e.id, n - 1, e.rest, e.name, e.reps));
+    r.act(a => a.stepSets('k', e.id, -1)); assert(r.a.getExSets(e.id) === n && r.a.getSetData(e.id, n - 1).done && /сними отметку/.test(r.a.toast), 'the last set is done: it stays, the reason is said');
+    r.act(a => a.toggleDone(e.id, n - 1, e.rest, e.name, e.reps)); r.act(a => a.stepSets('k', e.id, -1)); assert(r.a.getExSets(e.id) === n - 1, 'unticked - can be removed');
+  });
+  info('both versions');
+});
+
+test('The app: the window "finish?" comes with the last set, not in the middle', () => {
+  RUN_BOTH.forEach(beta => {
+    const r = runApp({ beta: beta, at: '2026-12-21T18:00:00' }), list = r.a.getSessionExercises().map((e, i) => i);
+    runEx(r, list.slice(0, -1), 40); r.go(0.01); assert(!r.a.savePrompt, 'one exercise is left');
+    runEx(r, list.slice(-1), 40); r.go(0.01); assert(r.a.savePrompt && r.a.prog.pct === 100, 'everything is done');
+    r.act(a => a.finishWorkout()); assert(!r.a.savePrompt && r.saved().history.push.length === 1, 'saved, closed');
+  });
+  info('once a workout');
+});
+
+test('The app: looking at another warm-up leaves the workout and the rest alone', () => {
+  const r = runApp({ at: '2026-12-21T18:00:00' }); r.act(a => a.startTimer('2 мин'));
+  r.act(a => a.goTab('warmup')); assert(r.screen().includes('ЖИМОВОЙ ДЕНЬ'), 'own warm-up first');
+  r.act(a => a.setWarmPick({ from: 'push', day: 'legs' }));
+  assert(!r.screen().includes('ЖИМОВОЙ ДЕНЬ') && r.a.activeDay === 'push' && r.a.timer.running, 'the legs are shown, the day is still push, the rest goes on');
+  r.act(a => a.goTab('workout')); r.act(a => a.goTab('warmup')); assert(r.a.warmPick === null && r.screen().includes('ЖИМОВОЙ ДЕНЬ'), 'opened again - its own day');
+  assert(src.slice(src.indexOf('{activeTab === "progress"'), src.indexOf('{activeTab === "progress"') + 3000).indexOf('warmDay') < 0, 'the name lives only in the warm-up');
+  info('push, legs, push');
+});
+
+test('Warm-up: the promised time is the sum of its parts, no long static stretch before pressing', () => {
+  const W = new Function(src.slice(src.indexOf('const WARMUP = {'), src.indexOf('};', src.indexOf('const WARMUP = {')) + 2) + '; return WARMUP;')();
+  Object.keys(W).forEach(k => {
+    const sum = W[k].blocks.reduce((s, b) => { const m = b.time.match(/(\d+)(?:-(\d+))?/); return [s[0] + +m[1], s[1] + +(m[2] || m[1])]; }, [0, 0]);
+    assert(W[k].duration === sum.join('-') + ' мин', k + ': ' + W[k].duration + ', blocks give ' + sum.join('-'));
+    W[k].blocks.forEach(b => assert(new Set(b.items.map(i => i.name)).size === b.items.length, k + ': an item is listed twice'));
+  });
+  assertNot(W.push.blocks.some(b => b.items.some(i => /Растяжка грудных/.test(i.name))), 'a 30 second stretch of the chest weakens the press');
+  info(Object.keys(W).map(k => k + ' ' + W[k].duration).join(', '));
+});
+
+test('The app: weights of a pair of dumbbells are not offered as the weight of one', () => {
+  RUN_BOTH.forEach(beta => {
+    const probe = runApp({ beta: beta, at: '2026-12-21T18:00:00' }), e = probe.a.getSessionExercises().find(x => /гантел/i.test(x.name)); assert(e, 'push has a dumbbell exercise');
+    const rec = mode => ({ date: '2026-12-14', ts: 1, workout: 'push', src: 'manual', dbMode: mode, detail: [{ id: e.id, name: e.name, reps: e.reps, sets: Array.from({ length: e.sets }, () => ({ w: '40', done: true, r: 12 })) }], done: e.sets, total: e.sets, pct: 100 });
+    const open = (mode, now) => runApp({ beta: beta, at: '2026-12-21T18:00:00', store: runStore({ history: { push: [rec(mode)] }, dbMode: now, achSeen: {} }, beta) });
+    const other = open('total', 'single'); assert(!other.a.getSuggestedWeight(e.id, 0) && !other.a.getProgressionHint(e.id, e.name) && other.a.getPastExSets(e.id).length === 1, '40 for two must not become 40 in each hand: ' + other.a.getSuggestedWeight(e.id, 0));
+    const same = open('total', 'total'); assert(same.a.getSuggestedWeight(e.id, 0) === '40', 'the same unit is offered as before');
+    assert(other.a.weightUnit(e.name, 'total') === 'кг общ' && other.a.weightUnit(e.name) === 'кг/шт', 'both labels are right');
+  });
+  info('40 кг общ is not 40 кг/шт');
+});
+
+test('Own workout: leaving with changes asks, without changes does not; odd numbers are put right', () => {
+  const r = runApp({ at: '2026-12-21T18:00:00' }); r.act(a => a.setPlanScreen('list')); r.act(a => a.startBuilder()); r.act(a => a.builderBack());
+  assert(r.a.planScreen === 'list' && !r.a.builderLeave, 'nothing was changed');
+  r.act(a => a.startBuilder()); const ex = r.a.getAllExercises ? r.a.getSessionExercises()[0] : null; r.act(a => a.setBuilderName('Моя')); r.act(a => a.builderBack());
+  assert(r.a.builderLeave && r.a.planScreen !== 'list' && r.a.builderName === 'Моя', 'the question, nothing is lost');
+  const s = runStore({ customWorkouts: { c1: { name: 'Своя', color: '#4488ff', exercises: [{ id: ex.id, name: ex.name, sets: 0, reps: '', rest: '90', steps: [], danger: '', warn: '' }] } }, history: {} });
+  const c = runApp({ at: '2026-12-21T18:00:00', store: s }).a.data.customWorkouts.c1.exercises[0];
+  assert(c.sets === 1 && c.reps === '8-12' && c.rest === '90 сек', 'an old broken row is mended on load: ' + JSON.stringify([c.sets, c.reps, c.rest]));
+  info('asks once');
+});
+
+test('Journal: a finished record can be corrected too', () => {
+  const S = runSeed(), r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) });
+  r.act(a => a.setActiveTab('journal')); r.act(a => a.setOpenEntry(S.data.history.push[1].ts));
+  assert(/ИЗМЕНИТЬ .*УДАЛИТЬ|УДАЛИТЬ .*ИЗМЕНИТЬ/.test(r.screen()), 'there was only "delete"');
+  assert(src.includes('maxWidth: 560, height: "85vh", overflowY') && lvUi.includes('<LvSheet tall label="Замена упражнения"'), 'windows with a search keep their height: the field used to slide under the keyboard');
+  ['ДОПОЛНЕНИЕ', 'ДОПОЛНЯЕТСЯ', 'дополнять нечего'].forEach(t => assertNot(src.includes(t), 'one word for one thing: ' + t));
+  const q = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }), e = q.a.getSessionExercises()[0];
+  q.act(a => a.updateSet(e.id, 0, 'weight', '60')); q.act(a => a.toggleDone(e.id, 0, e.rest, e.name, e.reps)); assert(q.a.timer && q.a.rxAsk, 'a rest with its question');
+  q.act(a => a.resumeSession(S.data.history.push[1])); assert(!q.a.timer && !q.a.rxAsk, 'the question about today would have written the reps into the old record');
+  assert(!/изменено/.test(q.screen()), 'an opened record is not "changed" yet');
+  info('ИЗМЕНИТЬ next to УДАЛИТЬ');
+});
+
+test('Messages: a new one is not hidden by the timer of the previous one', () => {
+  const line = src.split('\n').find(l => l.includes('function showToast'));
+  const waits = [], shown = [], off = { current: null };
+  const show = new Function('setToast', 'setTimeout', 'clearTimeout', 'toastOff', line + '; return showToast;')(
+    m => shown.push(m), f => waits.push(f), id => { if (id) waits[id - 1] = null; }, off);
+  show('первое'); show('второе');
+  assert(waits[0] === null && typeof waits[1] === 'function', 'the first timer still runs and hides the second message early');
+  waits[1](); assert(shown.join() === 'первое,второе,', 'shown: ' + shown.join());
+  assert(src.includes('flexShrink: 0, whiteSpace: "nowrap", fontSize: 12, color: ink(w.color)'), 'the set counter breaks into two lines next to a long subtitle');
+  info('one timer for all messages');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

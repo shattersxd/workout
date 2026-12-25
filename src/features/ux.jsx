@@ -24,11 +24,13 @@ function uxFlat(history) {
 }
 
 // Лучший вес упражнения среди отмеченных подходов записей entries (плоский список)
-function uxPriorBest(entries, exId) {
+// mode - единица веса гантелей: записи "за одну" и "общий" друг с другом не сравниваются
+function uxPriorBest(entries, exId, mode) {
   let best = 0;
   (entries || []).forEach(function (e) {
     (e.detail || []).forEach(function (d) {
       if (!d || d.id !== exId) return;
+      if (mode && e.dbMode && e.dbMode !== mode && /гантел/i.test(String(d.name || ""))) return;
       (d.sets || []).forEach(function (s) {
         if (!s || !s.done) return;
         const w = parseFloat(s.w) || 0;
@@ -45,7 +47,7 @@ function uxPriorBest(entries, exId) {
 function uxRecordCheck(o) {
   const w = parseFloat(o.weight) || 0;
   if (!(w > 0)) return null;
-  const prior = uxPriorBest(o.entries, o.exId);
+  const prior = uxPriorBest(o.entries, o.exId, o.mode);
   if (!(prior > 0)) return null;
   let bar = prior;
   (o.others || []).forEach(function (x) { if (x > bar) bar = x; });
@@ -85,7 +87,7 @@ function uxOnSetDone(p) {
       if (cur[i] && cur[i].done) others.push(parseFloat(cur[i].weight) || 0);
     });
     const memo = p.sessionKey + "|" + p.exId;
-    const rec = uxRecordCheck({ entries: entries, exId: p.exId, weight: p.weight, others: others, celebrated: uxCelebrated[memo] });
+    const rec = uxRecordCheck({ entries: entries, exId: p.exId, mode: p.data.dbMode || "single", weight: p.weight, others: others, celebrated: uxCelebrated[memo] });
     if (!rec) return;
     uxCelebrated[memo] = rec.weight;
     if (typeof uxPlay === "function") uxPlay("record");
@@ -190,7 +192,7 @@ function uxSummary(entry, history, schedule) {
     let m = 0;
     (d.sets || []).forEach(function (s) { if (s && s.done) { const x = parseFloat(s.w) || 0; if (x > m) m = x; } });
     if (!(m > 0)) return;
-    const prior = uxPriorBest(before, d.id);
+    const prior = uxPriorBest(before, d.id, entry.dbMode);
     if (prior > 0 && m > prior) records.push({ id: d.id, name: d.name, weight: m, prior: prior, gain: Math.round((m - prior) * 100) / 100 });
   });
   records.sort(function (a, b) { return b.gain - a.gain; });
@@ -350,9 +352,9 @@ function UxRecordPop(props) {
           <div style={{ fontSize: 11, letterSpacing: 1, fontWeight: 700, color: "var(--tx-f7a844)", marginBottom: 3 }}>{uxCap("Новый рекорд")}</div>
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: 4 }}>{pop.name}</div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 22, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{uxNum(pop.weight)}<span style={{ fontSize: 11, fontWeight: 600, color: "var(--tx-a89060)", marginLeft: 4 }}>{pop.unit}</span></span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#000", background: "#f7a844", borderRadius: 20, padding: "2px 8px" }}>+{uxNum(pop.gain)}</span>
-            <span style={{ fontSize: 11, color: "var(--tx-a89060)" }}>раньше {uxNum(pop.prior)}</span>
+            <span style={{ fontSize: 22, fontWeight: 800, color: "var(--tx-fff)", lineHeight: 1 }}>{ruText(uxNum(pop.weight))}<span style={{ fontSize: 11, fontWeight: 600, color: "var(--tx-a89060)", marginLeft: 4 }}>{pop.unit}</span></span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "#000", background: "#f7a844", borderRadius: 20, padding: "2px 8px" }}>+{ruText(uxNum(pop.gain))}</span>
+            <span style={{ fontSize: 11, color: "var(--tx-a89060)" }}>раньше {ruText(uxNum(pop.prior))}</span>
           </div>
         </div>
         <div className="app-anim ux-shine" style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "28%", background: "linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent)", pointerEvents: "none" }} />
@@ -421,8 +423,8 @@ function UxSummary(props) {
             {shown.map(r => (
               <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--bd-3a2a10)" }}>
                 <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: "var(--tx-ddd)", fontWeight: 600, lineHeight: 1.35 }}>{r.name}</div>
-                <div style={{ fontSize: 14, fontWeight: 800, color: "var(--tx-fff)", whiteSpace: "nowrap" }}>{uxNum(r.weight)}</div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: "#000", background: "#f7a844", borderRadius: 20, padding: "2px 8px", whiteSpace: "nowrap" }}>+{uxNum(r.gain)}</div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: "var(--tx-fff)", whiteSpace: "nowrap" }}>{ruText(uxNum(r.weight))}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#000", background: "#f7a844", borderRadius: 20, padding: "2px 8px", whiteSpace: "nowrap" }}>+{ruText(uxNum(r.gain))}</div>
               </div>
             ))}
             {s.records.length > shown.length && (
@@ -438,10 +440,10 @@ function UxSummary(props) {
               <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--bd-1d3a28)" }}>
                 <div style={{ flex: 1, minWidth: 0, fontSize: 12, lineHeight: 1.35 }}>
                   <div style={{ color: "var(--tx-ddd)", fontWeight: 600 }}>{r.name}</div>
-                  <div style={{ color: "var(--tx-999)", marginTop: 2 }}>{r.from}, раньше оценка {r.prior}</div>
+                  <div style={{ color: "var(--tx-999)", marginTop: 2 }}>{ruText(r.from)}, раньше оценка {ruText(r.prior)}</div>
                 </div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--tx-fff)", whiteSpace: "nowrap" }}>{r.e1}</div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx-7fc79a)", border: "1px solid var(--tx-7fc79a)", borderRadius: 20, padding: "1px 7px", whiteSpace: "nowrap" }}>+{r.gain}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx-7fc79a)", border: "1px solid var(--tx-7fc79a)", borderRadius: 20, padding: "1px 7px", whiteSpace: "nowrap" }}>+{ruText(r.gain)}</div>
               </div>
             ))}
             {s.grown.length > grown.length && <div style={{ fontSize: 11, color: "var(--tx-999)", padding: "6px 0 8px" }}>и ещё {s.grown.length - grown.length}</div>}
@@ -546,6 +548,8 @@ function UxCalendar(props) {
   cal.cells.forEach(c => {
     (c.items || []).forEach(e => { if (!legend.some(l => l.key === e.workout)) legend.push({ key: e.workout, name: e.name, color: props.colorOf(e.workout) }); });
   });
+  // order - порядок тренировок в плане; без него - кто раньше встретился в месяце
+  if (props.order) legend.sort((a, b) => props.order.indexOf(a.key) - props.order.indexOf(b.key));
   const nav = { width: 44, height: 44, borderRadius: 12, border: "1px solid var(--bd-2a2a2a)", background: "var(--bg-0f0f12)", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, fontFamily: "inherit", flexShrink: 0 };
   const tiles = [["Тренировок", String(cal.stats.workouts), ""], ["Подходов", String(cal.stats.sets), ""]].concat(dur ? [["Время", dur.value, dur.unit]] : []);
   return (

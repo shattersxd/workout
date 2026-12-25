@@ -171,17 +171,17 @@ function WtStrip(props) {
     <div className="app-anim" style={{ margin: "8px 0 2px", animation: "achIn 0.2s ease-out" }}>
       <div ref={box} role="group" aria-label="Выбор веса" style={{ position: "relative", display: "flex", gap: 6, overflowX: "auto", WebkitOverflowScrolling: "touch", paddingBottom: 4 }}>
         {row.map(w => (
-          <button key={w} onClick={() => props.onPick(String(w))} aria-pressed={w === cur} data-near={w === near ? "1" : undefined} aria-label={fxNum(w) + " " + props.unit} style={chip(w === cur)}>{fxNum(w)}</button>
+          <button key={w} onClick={() => props.onPick(String(w))} aria-pressed={w === cur} data-near={w === near ? "1" : undefined} aria-label={ruText(fxNum(w)) + " " + props.unit} style={chip(w === cur)}>{ruText(fxNum(w))}</button>
         ))}
       </div>
       {o.kind === "bar" && (
         <>
-        <div style={{ fontSize: 13, color: "var(--tx-ccc)", lineHeight: 1.4, minHeight: 18, marginTop: 6 }}>{wtSide(props.value, bar)}</div>
+        <div style={{ fontSize: 13, color: "var(--tx-ccc)", lineHeight: 1.4, minHeight: 18, marginTop: 6 }}>{ruText(wtSide(props.value, bar))}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
           <span style={{ fontSize: 12, color: "var(--tx-888)", marginRight: 4 }}>Гриф</span>
           {FX_BARS.map(b => (
             <button key={b} onClick={() => { fxBarSet(props.exId, b); props.onBar(); }} aria-pressed={bar === b} aria-label={"Гриф " + b + " кг"}
-              style={{ width: 44, height: 44, padding: 0, borderRadius: 10, border: "1px solid " + (bar === b ? props.color : "var(--bd-2a2a2a)"), background: "none", color: bar === b ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 13, fontWeight: bar === b ? 700 : 500, cursor: "pointer", fontFamily: "inherit" }}>{b}</button>
+              style={{ width: 44, height: 44, padding: 0, borderRadius: 10, border: "1px solid " + (bar === b ? props.color : "var(--bd-2a2a2a)"), background: "none", color: bar === b ? "var(--tx-fff)" : "var(--tx-888)", fontSize: 13, fontWeight: bar === b ? 700 : 500, cursor: "pointer", fontFamily: "inherit" }}>{ruText(b)}</button>
           ))}
         </div>
         </>
