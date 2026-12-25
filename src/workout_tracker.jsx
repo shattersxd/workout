@@ -1435,7 +1435,12 @@ function mergeBackup(cur, inc) {
     const seen = {};
     have.forEach(function (e) { seen[e.ts] = true; });
     inc.history[day].forEach(function (e) {
-      if (!seen[e.ts] && !(e.src === "auto" && ended(day, e.date))) { seen[e.ts] = true; have.push(e); added++; }
+      if (seen[e.ts] || (e.src === "auto" && ended(day, e.date))) return;
+      // автозапись за день одна: её же более раннее или позднее сохранение. Остаётся та, где отмечено больше
+      const twin = e.src === "auto" ? kpIndex(have, e.date) : -1;
+      if (twin >= 0 && (have[twin].done || 0) >= (e.done || 0)) return;
+      seen[e.ts] = true;
+      if (twin >= 0) have[twin] = e; else { have.push(e); added++; }
     });
     have.sort(function (a, b) { return b.ts - a.ts; });
     if (have.length) out.history[day] = have.slice(0, HISTORY_LIMIT);
@@ -2387,6 +2392,7 @@ export default function App() {
   }
 
   function deleteCustomWorkout(id) {
+    if (activeDay === id && saveNow.current) saveNow.current();   // сделанное в ней остаётся в журнале
     if (activeDay === id) { setActiveDay(scheduledDay((data.schedule || []).map(k => k === id ? null : k))); stopTimer(); dayDone(); }   // отдых удалённой тренировки тоже ни к чему
     setData(prev => {
       const cw = JSON.parse(JSON.stringify(prev.customWorkouts || {}));
@@ -2741,6 +2747,8 @@ export default function App() {
       const wk = entry.workout;
       if (!history[wk]) history[wk] = [];
       // Автосохранение успело записать ту же тренировку заново: из двух остаётся та, где отмечено больше
+      // (завершённая с теми же подходами - она же)
+      if (entry.src === "auto" && history[wk].some(e => kpInside(entry, e))) return { ...prev, trash };
       const twin = entry.src === "auto" ? kpIndex(history[wk], entry.date) : -1;
       if (twin >= 0 && (history[wk][twin].done || 0) >= (entry.done || 0)) return { ...prev, trash };
       if (twin >= 0) history[wk].splice(twin, 1);
@@ -2768,7 +2776,8 @@ export default function App() {
       return;
     }
     // Отдых и вопрос о повторах относятся к начатой тренировке: в чужой записи ответ лёг бы не туда
-    if (!(entry.workout === activeDay && entry.date === todayKey() && entry.src === "auto")) {
+    const sameDay = kpToday(kpLive(data, todayKey()) ? kpCancel(data) : data, entry, todayKey());   // идущая тренировка: правки нет, просто открываем
+    if (!(sameDay && entry.workout === activeDay)) {
       stopTimer();
       if (saveNow.current && !kpRes(data, sessionKey)) saveNow.current();   // начатая сегодня уходит в журнал, как в openDay
     }
@@ -2778,6 +2787,7 @@ export default function App() {
     // в плане уже нет, не теряются. Прежняя правка, если была, отменяется (kpResume, src/features/keep.jsx)
     setData(prev => kpResume(prev, entry, todayKey()));
     if (nx) { stopTimer(); window.scrollTo(0, 0); return; }
+    if (sameDay) { showToast("Тренировка продолжается"); return; }
     showToast((switching ? "Переключились на " : "Правишь тренировку от ") + new Date(entry.date).toLocaleDateString("ru", { day: "numeric", month: "short" }));
   }
 

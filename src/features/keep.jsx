@@ -11,7 +11,7 @@
 // Интерфейса здесь нет; функции lv* - src/features/liveedit.jsx. App вызывает kp* напрямую, без typeof: запасного пути
 // нет, старый путь и терял подходы. Данные: resuming = { ts, date, workout, name, key,
 // snap (снимок тренировки до правки), began (когда начата сегодняшняя тренировка этого дня), orig (запись до правки), list (упражнения записи), own }.
-// own - продолжается сегодняшняя автосохранённая тренировка: её подходы и так на экране, список не подменяется.
+// own - продолжалась сегодняшняя автосохранённая тренировка (прежние версии; теперь она просто открывается, kpToday).
 
 // Правка, которая относится к тренировке с этим ключом, или null
 function kpRes(data, key) {
@@ -59,19 +59,47 @@ function kpSet(s) {
   return typeof rxRestore === "function" ? rxRestore(s) : { weight: (s && s.w) || "", done: !!(s && s.done) };
 }
 
+// Номер последнего сделанного подхода упражнения; 0 - ни одного
+function kpLastDone(sets) {
+  let n = 0;
+  Object.keys(sets || {}).forEach(function (i) { if (sets[i] && sets[i].done) n = Math.max(n, Number(i) + 1); });
+  return n;
+}
+
+// Старая запись без подробностей: её подходы лежат только в сессии того дня. Список - нынешний план, а сделанное тогда и
+// выпавшее из плана с тех пор добавляется: после сохранения сессия удаляется, и всё должно быть уже в записи
+function kpBare(base, entry, key) {
+  const old = lvGet(base, "sessions", entry.date + "_" + entry.workout, null) || {}, sets = {}, swaps = {}, added = [];
+  const plan = (PROGRAM[entry.workout] || lvGet(base, "customWorkouts", entry.workout, null) || {}).exercises || [];
+  plan.forEach(function (e) { swaps[e.id] = e.id; });
+  Object.keys(old).forEach(function (id) {
+    const n = kpLastDone(old[id]), slot = plan.filter(function (e) { return e.id === id; })[0];
+    if (!n) return;
+    if (slot) { if (slot.sets < n) sets[id] = n; return; }
+    sets[id] = n;
+    added.push(Object.assign({ name: "Упражнение", reps: "8-12", rest: "2 мин", steps: [], warn: false, danger: "" }, lvFind(id), { id: id, sets: n, _added: true }));
+  });
+  let out = lvPut(base, "sessions", key, lvClone(old));
+  [["customSets", sets], ["swaps", swaps], ["skipped", null], ["started", null], ["order", null], ["addedEx", added.length ? added : null]].forEach(function (p) { out = lvPut(out, p[0], key, p[1]); });
+  return out;
+}
+
+// Автозапись тренировки, которая идёт сейчас: её не правят, а продолжают
+function kpToday(data, entry, today) {
+  const key = today + "_" + entry.workout, r = kpRes(data, key);
+  return entry.date === today && entry.src === "auto" && !(r && !r.own) && kpHasDone(lvGet(data, "sessions", key, null)) &&
+    !!(PROGRAM[entry.workout] || lvGet(data, "customWorkouts", entry.workout, null));
+}
+
 // Начать правку записи
 function kpResume(data, entry, today) {
   const base = kpLive(data, today) ? kpCancel(data) : kpDrop(data, today);
   const key = today + "_" + entry.workout;
   const mark = { ts: entry.ts, date: entry.date, workout: entry.workout, name: entry.name, key: key, snap: lvSnapshot(base, key), began: lvGet(base, "started", key, null), orig: lvClone(entry) };
-  if (entry.date === today && entry.src === "auto" && kpHasDone(lvGet(base, "sessions", key, null))) {
-    return Object.assign({}, base, { resuming: Object.assign(mark, { own: true }) });
+  if (kpToday(base, entry, today)) {
+    return Object.assign({}, base, { resuming: null });      // это сегодняшняя тренировка: она просто продолжается
   }
-  // старая запись без подробностей: её подходы лежат только в сессии того дня, список - нынешний план
-  if (!(entry.detail || []).length) {
-    const old = lvGet(base, "sessions", entry.date + "_" + entry.workout, null);
-    return Object.assign({}, lvPut(old ? lvPut(base, "sessions", key, lvClone(old)) : base, "started", key, null), { resuming: mark });
-  }
+  if (!(entry.detail || []).length) return Object.assign({}, kpBare(base, entry, key), { resuming: mark });
   const list = kpList(entry);
   const sess = {}, sets = {}, swaps = {};
   (entry.detail || []).forEach(function (d) {
@@ -141,7 +169,8 @@ function kpReplan(data, key, was, now) {
   const dup = Object.keys(plan).filter(function (slot) { return plan[slot] !== slot && inPlan(plan[slot]); });
   dup.forEach(function (slot) { delete plan[slot]; });
   if (dup.length) data = lvPut(data, "planSwaps", day, Object.keys(plan).length ? plan : null);
-  if (kpRes(data, key)) return data;
+  const res = kpRes(data, key);
+  if (res && !res.own) return data;       // на экране старая запись, а не эта тренировка
   const swaps = Object.assign({}, lvGet(data, "swaps", key, {})), twice = Object.keys(swaps).filter(function (slot) { return swaps[slot] !== slot && inPlan(swaps[slot]); });
   twice.forEach(function (slot) { delete swaps[slot]; });
   if (twice.length) data = lvPut(data, "swaps", key, Object.keys(swaps).length ? swaps : null);
@@ -152,28 +181,38 @@ function kpReplan(data, key, was, now) {
   const sets = Object.assign({}, lvGet(data, "customSets", key, {})), skip = lvGet(data, "skipped", key, []);
   (was || []).forEach(function (e) {
     const id = lvSwapOf(data, key, e.id, e) || e.id;      // в слоте могла стоять замена
-    let n = 0;
-    Object.keys(sess[id] || {}).forEach(function (i) { if (sess[id][i] && sess[id][i].done) n = Math.max(n, Number(i) + 1); });
+    const n = kpLastDone(sess[id]);
     if (!n || skip.indexOf(e.id) >= 0) return;
-    const slot = now.filter(function (x) { return x.id === e.id; })[0] || now.filter(function (x) { return x.id === id; })[0];
-    if (slot) {
-      if ((sets[slot.id] !== undefined ? sets[slot.id] : slot.sets) < n) sets[slot.id] = n;
-    } else if (!added.some(function (x) { return x.id === id; })) {
+    if (!inPlan(e.id) && !inPlan(id) && !added.some(function (x) { return x.id === id; })) {
       added.push(Object.assign({}, id === e.id ? e : lvFind(id) || e, { id: id, sets: n, _added: true }));
       sets[id] = n;
     }
   });
+  now.forEach(function (x) {
+    const n = kpLastDone(sess[lvSwapOf(data, key, x.id, x) || x.id]);
+    if ((sets[x.id] !== undefined ? sets[x.id] : x.sets) < n) sets[x.id] = n;
+  });
   return lvPut(lvPut(data, "customSets", key, sets), "addedEx", key, added.length ? added : null);
 }
 
-// Отменить правку: запись и сегодняшняя тренировка - как были
+// Есть ли всё сделанное в автозаписи (a) и в завершённой позже записи (b): тогда это одна тренировка
+function kpInside(a, b) {
+  return b.src !== "auto" && b.date === a.date && b.ts > a.ts && (a.detail || []).every(function (d) {
+    const same = (b.detail || []).filter(function (x) { return x.id === d.id; })[0];
+    return (d.sets || []).every(function (s, i) { const t = same && (same.sets || [])[i]; return !s.done || !!(t && t.done && String(t.w || "") === String(s.w || "")); });
+  });
+}
+
+// Отменить правку: запись и сегодняшняя тренировка - как были. own - это сама сегодняшняя тренировка, отменять в ней
+// нечего: сделанные после "Дополнить" подходы остаются
 function kpCancel(data) {
   const r = data.resuming;
   if (!r) return data;
+  if (r.own) return Object.assign({}, data, { resuming: null });
   let out = data;
   if (r.snap) out = lvRestore(out, r.snap);
   else if (r.key) out = lvPut(lvPut(out, "sessions", r.key, r.snapSession || null), "addedEx", r.key, r.snapAdded || null);   // правка начата в прежней версии
-  if (r.orig && !r.own) {
+  if (r.orig) {
     const list = lvGet(out, "history", r.workout, []);
     if (list.some(function (e) { return e.ts === r.ts; })) out = lvPut(out, "history", r.workout, list.map(function (e) { return e.ts === r.ts ? lvClone(r.orig) : e; }));
   }

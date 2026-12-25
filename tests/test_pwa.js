@@ -7235,7 +7235,7 @@ test('Records: an edit belongs to its own workout and does not leak into another
   // своя же автосохранённая тренировка продолжается с экрана, список не подменяется
   const auto = kpEntry(KP_T, 9, { dl: { sets: [[110]] } }, { src: 'auto' });
   const own = nx.kpResume(kpData({ history: { pull: [auto] }, sessions: s2 }), auto, KP_T);
-  assert(own.resuming.own && !own.resuming.list && own.sessions[KP_KEY].dl[0].weight === '110', 'today\'s autosave continues as it is');
+  assert(own.resuming === null && own.sessions[KP_KEY].dl[0].weight === '110', 'today\'s autosave continues as it is');
   assert(src.includes('const res = kpRes(data, sessionKey);') && src.includes('return kpClose(prev, { ...prev, history, sessions, resuming: null }, sessionKey);'), 'finishWorkout asks whose edit it is');
   assert(JSON.stringify(nx.kpMark({ src: 'manual', dbMode: 'total' }, { src: 'auto', dbMode: 'single' })) === '{"src":"manual","dbMode":"total"}' && nx.kpMark({ src: 'auto' }, { dbMode: 'single' }).src === 'auto', 'an autosave during an edit does not turn a finished entry into an unfinished one');
   assert(src.includes('kpMark(arr[ri], entry));'), 'the autosave uses it');
@@ -8125,7 +8125,7 @@ test('Edges: an old record opens for editing exactly as it was saved', () => {
 
 test('Edges: only today\'s own unfinished record is continued in place', () => {
   const kp = loadKp(), T = '2026-12-24', K = T + '_push', e = more => Object.assign({ ts: 1, date: T, workout: 'push', src: 'auto', detail: [{ id: 'bench', sets: [{ w: '1', done: true }] }] }, more);
-  const live = { sessions: { [K]: { bench: { 0: { weight: '70', done: true } } } }, history: { push: [] } }, own = (d, x) => !!kp.kpResume(rxFreeze(d), x, T).resuming.own;
+  const live = { sessions: { [K]: { bench: { 0: { weight: '70', done: true } } } }, history: { push: [] } }, own = (d, x) => kp.kpResume(rxFreeze(d), x, T).resuming === null;
   assert(own(live, e({})) && !own(live, e({ src: 'manual' })) && !own(live, e({ date: '2026-12-23' })) && !own({ sessions: { [K]: { bench: { 0: { weight: '70', done: false } } } }, history: {} }, e({})), 'autosaved, today, with marked sets - all three');
   assert(kp.kpIndex([e({ src: 'manual' }), null, e({ date: '2026-12-23' }), e({}), e({})], T) === 3 && kp.kpIndex([e({})], T) === 0 && kp.kpIndex([], T) === -1 && kp.kpIndex(undefined, T) === -1, 'which record is replaced');
   const r = { key: K, workout: 'push', ts: 1, snapSession: { bench: { 0: { weight: '5', done: false } } }, snapAdded: [{ id: 'dips' }] };
@@ -9345,6 +9345,55 @@ test('Second audit: marks taken off after "Дополнить", a record restore
   assert(y.a.activeDay === 'push' && runApp({ at: '2026-12-21T19:00:00', store: y.store }).a.activeDay === 'pull', 'one is finished, the other is still going on');
   const b = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }); b.act(a => a.startBuilder('custom_1')); b.act(a => a.updateBuilderExSets(L[0].id, 'sets', '')); b.act(a => a.saveBuilder('custom_1'));
   assert(b.saved().customWorkouts.custom_1.exercises[0].sets === L[0].sets, 'the usual number of sets, not one');
+});
+
+test('Third audit: sets done after "Дополнить" stay, whatever comes next', () => {
+  const S = runSeed(), start = () => { const r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }), L = r.a.getSessionExercises(); L.slice(0, 3).forEach(e => auEx(r, e, 50)); r.hide(); r.show(); r.act(a => a.resumeSession(r.a.data.history.push[0])); assert(!r.a.data.resuming && r.a.toast === 'Тренировка продолжается' && !/ПРАВКА ЗАПИСИ/.test(r.screen()), 'today is continued, not edited'); auEx(r, L[3], 50); return r; };
+  const r = start(), n = r.a.getDayProgress().done;
+  const old = Object.assign({}, r.a.data, { resuming: { ts: 1, date: '2026-12-21', workout: 'push', key: r.a.sessionKey, own: true, snap: { key: r.a.sessionKey, parts: {}, plan: null } } }); r.act(a => a.setData(old)); r.act(a => a.cancelResume());
+  assert(r.a.getDayProgress().done === n && !r.a.data.resuming, 'opened by the previous version and cancelled: ' + r.a.getDayProgress().done);
+  r.hide(); assert(r.saved().history.push[0].done === n, 'and in the journal');
+  const q = start(); q.act(a => a.resumeSession(S.data.history.push[1])); q.act(a => a.finishWorkout()); assert(q.a.getDayProgress().done === n, 'an old record in between: ' + q.a.getDayProgress().done);
+  q.act(a => a.finishWorkout()); assert(q.saved().history.push.filter(e => e.date === '2026-12-21').map(e => e.done + e.src).join() === n + 'manual', 'one full record');
+});
+
+test('Third audit: an old record without details keeps the exercises that left the plan', () => {
+  const S = runSeed(), P = loadExercises(2).PROGRAM, gone = P.pull.exercises[0].id, one = w => ({ 0: { weight: w, done: true }, 1: { weight: w, done: true } });
+  S.data.history.push[1] = { date: '2026-12-07', ts: S.data.history.push[1].ts, workout: 'push', name: 'ЖИМОВОЙ', done: 8, total: 8 };
+  const five = {}; for (let i = 0; i < 6; i++) five[i] = { weight: '60', done: true };
+  S.data.sessions = { '2026-12-07_push': { [S.ex[0].id]: five, [S.ex[1].id]: one('20'), [S.ex[2].id]: one('10'), [gone]: one('90') } }; S.data.planSwaps = { push: { [S.ex[1].id]: gone } };
+  const r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }); r.act(a => a.resumeSession(S.data.history.push[1]));
+  assert(r.a.getDayProgress().done === 12, 'all of it is on the screen: ' + r.a.getDayProgress().done);
+  for (const i of [1, 2]) for (let k = 2; k < r.a.getExSets(S.ex[i].id); k++) auSet(r, S.ex[i], k, 20);
+  r.act(a => a.finishWorkout()); const e = r.saved().history.push[1];
+  assert(e.detail.find(d => d.id === gone).sets.filter(x => x.done).length === 2 && e.detail.find(d => d.id === S.ex[0].id).sets.filter(x => x.done).length === 6, JSON.stringify(e.detail.map(d => d.id + d.sets.length)));
+  assert(r.a.collectExerciseData().some(x => x.id === gone) && r.saved().planSwaps.push[S.ex[1].id] === gone, 'in the progress; the remembered swap is untouched');
+  const c = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }); c.act(a => a.resumeSession(S.data.history.push[1])); c.act(a => a.cancelResume()); assert(JSON.stringify(c.saved().sessions) === JSON.stringify(S.data.sessions), 'cancelled without a trace');
+});
+
+test('Third audit: one autosave of the day after a backup, one record after the trash', () => {
+  const r = runApp({ at: '2026-12-21T18:00:00' }), L = r.a.getSessionExercises(); L.slice(0, 3).forEach(e => auEx(r, e, 50)); r.hide(); r.show(); const few = { text: JSON.stringify({ history: r.a.data.history }) }, n = r.a.getDayProgress().done;
+  r.go(5); auSet(r, L[3], 0, 50); r.hide(); r.show(); const more = { text: JSON.stringify({ history: r.a.data.history }) };
+  const list = x => x.saved().history.push.map(e => e.done + e.src).join();
+  r.act(a => a.importBackup(few)); assert(list(r) === (n + 1) + 'auto', 'an earlier copy: ' + list(r));
+  const x = runApp({ at: '2026-12-22T18:00:00' }); x.act(a => a.importBackup(few)); x.act(a => a.importBackup(more)); assert(list(x) === (n + 1) + 'auto', 'a later copy: ' + list(x));
+  const ts = r.a.data.history.push[0].ts; r.act(a => a.deleteHistoryEntry('push', ts)); r.go(1); r.act(a => a.finishWorkout()); r.act(a => a.setSummary(null)); r.act(a => a.restoreHistoryEntry(ts));
+  assert(list(r) === (n + 1) + 'manual' && !r.saved().trash.length, 'finished and restored: ' + list(r));
+  r.go(60); L.slice(0, 3).forEach(e => auEx(r, e, 70)); r.hide(); r.show(); const t2 = r.a.data.history.push.find(e => e.src === 'auto').ts; r.act(a => a.deleteHistoryEntry('push', t2)); r.act(a => a.restoreHistoryEntry(t2));
+  assert(r.saved().history.push.length === 2, 'the second workout of the day is another one');
+});
+
+test('Third audit: the builder and the deletion in the middle of an own workout lose no sets', () => {
+  const S = runSeed(), P = loadExercises(2).PROGRAM, own = P.push.exercises.slice(0, 4).map(e => Object.assign({}, e, { sets: 2 })), X = P.pull.exercises[0];
+  S.data.customWorkouts = { custom_1: { label: 'СВОЙ', name: 'МОЯ', sub: '', color: '#4488ff', exercises: own, isCustom: true } };
+  const start = () => { const r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }); r.act(a => a.openDay('custom_1')); own.slice(0, 3).forEach(e => auEx(r, e, 50)); return r; };
+  const r = start(); r.hide(); r.show(); r.act(a => a.resumeSession(r.a.data.history.custom_1[0])); r.act(a => a.startBuilder('custom_1')); r.act(a => a.toggleBuilderExercise(own[0])); r.act(a => a.saveBuilder('custom_1'));
+  assert(r.a.getDayProgress().done === 6, 'after "Дополнить": ' + r.a.getDayProgress().done);
+  const q = start(); q.act(a => a.addExerciseToSession(Object.assign({}, X, { sets: 4 }))); for (let i = 0; i < 4; i++) auSet(q, X, i, 100);
+  q.act(a => a.startBuilder('custom_1')); q.act(a => a.toggleBuilderExercise(X)); q.act(a => a.updateBuilderExSets(X.id, 'sets', 3)); q.act(a => a.saveBuilder('custom_1'));
+  assert(q.a.getExSets(X.id) === 4 && q.a.getDayProgress().done === 10, 'the fourth set is still there: ' + q.a.getDayProgress().done);
+  const d = start(); d.act(a => a.deleteCustomWorkout('custom_1')); d.hide(); d.sleep(24 * 60); d.show(); d.go(1);
+  assert(d.saved().history.custom_1.length === 1 && d.saved().history.custom_1[0].name === 'МОЯ' && d.saved().history.custom_1[0].done === 6, 'the workout is deleted, what was done is in the journal');
 });
 
 test('Colours: every program day and every colour of the picker is its own', () => {
