@@ -1357,8 +1357,9 @@ function calendarDay() {
   const p = n => (n < 10 ? "0" : "") + n;
   return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 }
-// Последнее действие в тренировке: { day, workout, at }. Свежее (до 4 часов) - тренировка ещё идёт: день остаётся
-// прежним и после полуночи, а перезапуск открывает её, а не тренировку по расписанию. Завершение ключ стирает.
+// Дата на экране и "СЕГОДНЯ" - всегда по часам телефона (calendarDay). Прошлым днём после полуночи живёт только сама
+// начатая тренировка (dayHold), пока открыта она.
+// Последнее действие в тренировке: { day, workout, at }. Свежее (до 4 часов) - тренировка ещё идёт, а перезапуск открывает её, а не тренировку по расписанию. Завершение ключ стирает.
 // full - отмечены все подходы: тренировка кончилась, даже если "Завершить" не нажали. Четверть часа остаётся на повторы
 // последнего подхода и кнопку, потом день может смениться: иначе правки завтрашней тренировки ложились на вчера и пропадали
 const LAST_KEY = APP_VARIANT === "beta" ? "sila_last_beta" : "sila_last";
@@ -1370,6 +1371,16 @@ function dayLast(now) {
   } catch (e) { return null; }
 }
 function dayPick(cal, last, now) { return last && last.day < cal && !(last.full && now - last.at >= DAY_FULL_MS) ? last.day : cal; }
+// День открытой тренировки: прошлый - только если она начата (есть отмеченный подход) или правится запись, и это было
+// недавно. Вписанный вес день не держит. workout не задан - запуск приложения: откроется та, что шла
+function dayHold(data, workout, now) {
+  const cal = calendarDay(), l = dayLast(now), r = data.resuming;
+  if (!l || dayPick(cal, l, now) === cal) return cal;
+  if (r && String(r.key).slice(0, 10) === l.day && (!workout || workout === r.workout)) return l.day;
+  return (!workout || workout === l.workout) && kpHasDone((data.sessions || {})[l.day + "_" + l.workout]) ? l.day : cal;
+}
+// Данные на начало дня: брошенная правка закрыта, правки сегодняшней тренировки, сделанные накануне, - на месте
+function dayData(data, day) { const d = kpDrop(data, day); return day === calendarDay() ? kpCarry(d, day) : d; }
 function dayTouch(workout) { try { localStorage.setItem(LAST_KEY, JSON.stringify({ day: todayKey(), workout: workout, at: Date.now() })); } catch (e) {} }
 function dayFull(workout, full) {
   try {
@@ -1817,8 +1828,13 @@ const moreBtn = { width: "100%", minHeight: 48, marginBottom: 12, borderRadius: 
 const cardBtn = { flex: 1, minWidth: 0, height: 44, padding: 0, background: "var(--bg-1a1a22)", border: "1px solid transparent", borderRadius: 12, color: "var(--tx-ccc)", fontSize: 13, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
 
 export default function App() {
-  if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()), Date.now());   // раньше всего, что спрашивает todayKey()
-  const [data, setData] = useState(() => kpDrop(loadData(), todayKey()));   // kp* - сохранность записей, src/features/keep.jsx
+  const [data, setData] = useState(() => {   // первым: здесь закрепляется день, его спрашивает todayKey()
+    const d = loadData();
+    if (!dayPin) dayPin = dayHold(d, null, Date.now());
+    return dayData(d, todayKey());           // kp* - сохранность записей, src/features/keep.jsx
+  });
+  const dayShown = useRef("");               // какая дата сейчас на экране
+  dayShown.current = calendarDay();
   const [activeDay, setActiveDay] = useState(() => {
     const fix = kpLive(data, todayKey());   // открыта правка записи - показываем её, иначе она осталась бы незамеченной
     if (fix && (PROGRAM[fix.workout] || (data.customWorkouts || {})[fix.workout])) return fix.workout;
@@ -1846,7 +1862,6 @@ export default function App() {
     tabBack.current = null;
   }, [activeTab]);
   const saveNow = useRef(null);                    // автосохранение открытой тренировки: нужно и при уходе на другой день
-  const rollNow = useRef(null);                    // смена дня: openDay
   const recCache = useRef({});                     // веса из журнала для прогрессии: collectExerciseData
   const [warmPick, setWarmPick] = useState(null);            // разминка другого дня: { from - день тренировки, day }
   const foldTimers = useRef({});
@@ -2122,18 +2137,18 @@ export default function App() {
     // Смена дня: вчерашнее досохраняем, день и тренировку берём новые. Пока тренировка идёт, день не меняется
     function roll() {
       if (document.visibilityState === "hidden") return;
-      var next = dayPick(calendarDay(), dayLast(Date.now()), Date.now());
-      if (next === dayPin) return;
+      var next = dayHold(data, activeDay, Date.now());
+      if (next === dayPin) {
+        if (dayShown.current !== calendarDay()) setDayTick(function(n) { return n + 1; });   // тренировка идёт, а дата сверху новая
+        return;
+      }
       autoSave();
       stopTimer();   // отдых кончился вместе с днём: вопрос "Сколько повторов?" записал бы ответ в новую тренировку
-      dayPin = next;
-      var d = kpDrop(loadData(), next);
-      setData(d);
+      var d = pinDay(next);
       if (typeof betaInitialTab === "function") setActiveTab(betaInitialTab());
       setActiveDay(scheduledDay(d.schedule)); setExpandedEx(null); setSavePrompt(false); setLiveEdit(null); setAddExModal(false); setRxPick(null); setRxFix(null);
       setDayTick(function(n) { return n + 1; });
     }
-    rollNow.current = roll;
     function onHide() { if (document.visibilityState === "hidden") autoSave(); else roll(); }
     var dayTimer = setInterval(roll, 30000);
     document.addEventListener("visibilitychange", onHide);
@@ -2403,12 +2418,20 @@ export default function App() {
   // уходит в журнал: при скрытии приложения сохраняется только открытая
   function openDay(key) {
     if (key !== activeDay) { stopTimer(); if (saveNow.current) saveNow.current(); }
-    if (key !== activeDay) {
-      // За полночь сделано всё и открыта другая тренировка: это уже новый день, её правки не должны лечь на вчера
-      const last = dayLast(Date.now());
-      if (last && last.full && last.day < calendarDay() && rollNow.current) { dayDone(); rollNow.current(); }
-    }
+    dayFor(key);
     setActiveDay(key); setExpandedEx(null);
+  }
+  // После полуночи начатая тренировка остаётся во вчерашнем дне, а другая открывается уже сегодняшней: иначе её правки
+  // легли бы на вчера и пропали. Вернулись к начатой - она на месте
+  function dayFor(key) {
+    const day = dayHold(data, key, Date.now());
+    if (day !== dayPin) pinDay(day);
+  }
+  function pinDay(day) {
+    dayPin = day;
+    const d = dayData(loadData(), day);
+    setData(d);
+    return d;
   }
 
   function deleteCustomWorkout(id) {
@@ -2805,6 +2828,11 @@ export default function App() {
   }
 
   function resumeSession(entry) {
+    // Начатая вчера и ещё идущая: продолжаем её саму, а не правим запись
+    if (entry.src === "auto" && entry.date < todayKey() && dayHold(data, entry.workout, Date.now()) === entry.date) {
+      openDay(entry.workout); setActiveTab("workout"); showToast("Тренировка продолжается");
+      return;
+    }
     const switching = !!(data.resuming && data.resuming.ts !== entry.ts);
     const eKey = `${entry.date}_${entry.workout}`;   // у старых записей без detail подходы лежат только в сессии того дня
     const hasSession = data.sessions[eKey] && Object.keys(data.sessions[eKey]).length > 0;
@@ -3411,7 +3439,7 @@ export default function App() {
 
   // Всё, что новым экранам тестовой версии нужно от App, одним объектом (в основной сборке их нет и nx - null)
   const nxGo = tab => { setActiveTab(tab); setJournalEx(null); window.scrollTo(0, 0); };
-  const nxDay = key => { if (key === activeDay) return; setActiveDay(key); setExpandedEx(null); setSavePrompt(false); stopTimer(); };
+  const nxDay = key => { if (key === activeDay) return; dayFor(key); setActiveDay(key); setExpandedEx(null); setSavePrompt(false); stopTimer(); };
   const nx = typeof NxHome !== "function" ? null : {
     data: data, setData: setData, prog: prog, w: w, ink: ink, activeDay: activeDay, sessionKey: sessionKey, fxItems: fxItems, fxNow: fxNow,
     go: nxGo, pickDay: nxDay, startDay: key => { nxDay(key); nxGo("workout"); }, dayKeys: getScheduledDayKeys, openPlan: s => { setPlanScreen(null); nxGo(s === "settings" ? "settings" : "plan"); },
@@ -3443,7 +3471,7 @@ export default function App() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, height: 44, marginBottom: 4 }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.2, color: "var(--tx-fff)" }}>Workout Routine</div>
-              <div style={{ fontSize: 13, color: "var(--tx-888)", marginTop: 2 }}>{new Date(todayKey() + "T12:00:00").toLocaleDateString("ru", { weekday: "long", day: "numeric", month: "long" })}</div>
+              <div style={{ fontSize: 13, color: "var(--tx-888)", marginTop: 2 }}>{new Date().toLocaleDateString("ru", { weekday: "long", day: "numeric", month: "long" })}</div>
             </div>
             <MenuButton onClick={() => setMenuOpen(true)} />
           </div>
@@ -3497,12 +3525,12 @@ export default function App() {
                   if (!day) return null;
                   const isActive = activeDay === key;
                   // день недели стоит прямо на кнопке: отдельная полоса с неделей повторяла то же самое точками
-                  const when = weekdaysOf(data.schedule, key, todayKey());
+                  const when = weekdaysOf(data.schedule, key, calendarDay());
                   return (
                     <button key={key} aria-pressed={isActive} onClick={() => openDay(key)}
                       style={{ minWidth: 0, padding: "9px 8px", borderRadius: 10, border: "1px solid", borderColor: isActive ? day.color : "var(--bd-1a1a22)", background: isActive ? `${day.color}18` : "var(--bg-0f0f12)", cursor: "pointer", transition: "all 0.2s", fontFamily: "inherit", position: "relative" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 11, color: isActive || when.today ? ink(day.color) : "var(--tx-888)", fontWeight: when.today ? 700 : 400, marginBottom: 3 }}>
-                        {weekDone((data.history || {})[key], data.schedule, key, todayKey())
+                        {weekDone((data.history || {})[key], data.schedule, key, calendarDay())
                           ? <span role="img" aria-label="Сделано на этой неделе" style={{ color: ink(day.color), flexShrink: 0 }}><LineIcon name="check" size={13} /></span>
                           : <span style={{ width: 7, height: 7, borderRadius: "50%", background: day.color, flexShrink: 0 }} />}
                         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{when.text || "ВНЕ ПЛАНА"}</span>

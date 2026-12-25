@@ -551,7 +551,7 @@ test('All 3 hooks imported: useState useEffect useRef', () => {
   assert(src.includes('useState') && src.includes('useEffect') && src.includes('useRef'), 'Missing hook imports');
 });
 test('Core state: data, activeDay, activeTab, timer, notifEnabled', () => {
-  assert(src.includes('useState(() => kpDrop(loadData(), todayKey()))'), 'data state missing');
+  assert(src.includes('const [data, setData] = useState(() => {'), 'data state missing');
   assert(src.includes('"push"') && (src.includes('useState("push")') || src.includes("useState('push')") || src.includes('todayWorkout || "push"') || src.includes('return scheduledDay(data.schedule);') || src.includes("parsed.schedule")), 'activeDay state missing');
   assert(src.includes("useState(null)"), 'timer state (null initial) missing');
   assert(src.includes('[notifEnabled, setNotifEnabled]'), 'notifEnabled useState declaration missing — variable will be undefined at runtime');
@@ -7558,12 +7558,12 @@ test('Day change: today stays pinned until the app switches it, a workout over m
 });
 
 test('Day change in App: yesterday is saved first, the journal in memory gets autosaved records', () => {
-  assert(src.includes('if (!dayPin) dayPin = dayPick(calendarDay(), dayLast(Date.now()), Date.now());') && src.indexOf('if (!dayPin)') < src.indexOf('useState(() => kpDrop(loadData()'), 'pinned before the first use');
+  assert(src.indexOf('if (!dayPin) dayPin = dayHold(d, null, Date.now());') > 0 && src.indexOf('if (!dayPin)') < src.indexOf('return dayData(d, todayKey());'), 'pinned before the first use');
   const fx = src.slice(src.indexOf('function autoSave'), src.indexOf('function parseRestSeconds'));
   assert(fx.includes('var today = sessionKey.slice(0, 10);'), 'an autosaved record carries the day of its own session: no copy of yesterday');
   assert(fx.split('keep(d);').length === 3 && fx.includes('setData(function(prev) { return Object.assign({}, prev, { history: d.history }); })'), 'autosaved records reach data, or the next action would erase them');
   const roll = fx.slice(fx.indexOf('function roll()'), fx.indexOf('function onHide()'));
-  assert(roll.indexOf('autoSave();') > 0 && roll.indexOf('autoSave();') < roll.indexOf('dayPin = next;') && roll.indexOf('dayPin = next;') < roll.indexOf('kpDrop(loadData(), next)'), 'save, switch, drop the abandoned edit');
+  assert(roll.indexOf('autoSave();') > 0 && roll.indexOf('autoSave();') < roll.indexOf('var d = pinDay(next);') && /dayPin = day;\s*const d = dayData\(loadData\(\), day\);/.test(src) && src.includes('const d = kpDrop(data, day);'), 'save, switch, drop the abandoned edit');
   assert(fx.includes('else roll();') && fx.includes('setInterval(roll, 30000)') && fx.includes('clearInterval(dayTimer)'), 'on return and while open');
   assert(src.includes('const LAST_KEY = APP_VARIANT === "beta" ? "sila_last_beta" : "sila_last";'), 'the beta has its own key');
   assert(/function updateSet\([^)]*\) \{\s*dayTouch\(activeDay\);/.test(src) && src.includes('afterEdit(kpClose(data, { ...data, sessions: left }, sessionKey), res);') && src.includes('if (going) dayTouch(going); else dayDone();'), 'a set prolongs, saving ends');
@@ -9331,10 +9331,36 @@ test('Midnight: a fully marked workout does not hold the day, changes of the nex
   r.act(a => a.openDay('custom_1')); assert(r.a.sessionKey === '2026-12-26_custom_1' && legs(r).length === 1, 'another workout is opened on the new day'); swap(r); r.go(60);
   assert(r.a.getExercise(S.ex[0].id).id === 'squat' && r.a.sessionKey === '2026-12-26_custom_1', 'and stays');
   // не всё отмечено: тренировка идёт за полночь, дата сверху - её же
-  r = start(); runEx(r, [0, 1, 2], 60); r.go(60); assert(r.a.sessionKey === '2026-12-25_legs' && /пятница, 25 декабря/.test(r.screen()) && /СЕГОДНЯ НОГИ/.test(r.screen()), 'the date is the day of the workout');
+  r = start(); runEx(r, [0, 1, 2], 60); r.go(60); assert(r.a.sessionKey === '2026-12-25_legs' && /суббота, 26 декабря/.test(r.screen()) && /СЕГОДНЯ ЛАПЫ/.test(r.screen()), 'the workout goes on, the date is that of the phone');
+  // заглянул в другую: она уже субботняя, правки в ней остаются; вернулся - начатая на месте, из журнала и после перезапуска тоже
+  const done = r.a.getDayProgress().done; r.act(a => a.openDay('custom_1')); assert(r.a.sessionKey === '2026-12-26_custom_1', 'another one is of today: ' + r.a.sessionKey); swap(r);
+  r.act(a => a.openDay('legs')); assert(r.a.sessionKey === '2026-12-25_legs' && r.a.getDayProgress().done === done, 'back to the started one');
+  r.act(a => a.openDay('custom_1')); assert(r.a.getExercise(S.ex[0].id).id === 'squat', 'the change is kept');
+  r.act(a => a.resumeSession(legs(r)[0])); assert(r.a.sessionKey === '2026-12-25_legs' && !r.a.data.resuming, 'from the journal - the same workout, not an edit');
+  r.act(a => a.openDay('custom_1')); r.hide(); r.reopen(); assert(r.a.sessionKey === '2026-12-25_legs' && r.a.getDayProgress().done === done, 'after a restart the started one is open'); r.act(a => a.finishWorkout());
+  assert(legs(r).length === 1 && legs(r)[0].src === 'manual', 'finished under its own day');
   // отметку сняли - снова идёт
   r = start(); all(r); const e = r.a.getSessionExercises()[0]; r.act(a => a.toggleDone(r.a.getExercise(e.id).id, 0, e.rest, e.name, e.reps)); r.go(60); assert(r.a.sessionKey === '2026-12-25_legs', 'a mark is taken off - it goes on');
   info('23:30 -> 01:30: Saturday');
+});
+
+test('The date is that of the phone: a typed weight does not hold the day, changes made the evening before move to today', () => {
+  const S = runSeed(), own = { label: 'СВОЙ', name: 'ЛАПЫ', sub: '', color: '#b6e84a', isCustom: true, exercises: JSON.parse(JSON.stringify(S.ex.slice(0, 3))) };
+  const plan = ['push', null, 'pull', null, 'legs', 'custom_1', null], id = S.ex[0].id;
+  // со скриншота: ноги завершены вечером, в "Лапах" замена и вписанный вес, 1:53
+  const r = runApp({ at: '2026-12-25T23:30:00', store: runStore(Object.assign({}, S.data, { customWorkouts: { custom_1: own }, schedule: plan })) });
+  runEx(r, [0, 1, 2], 60); r.act(a => a.finishWorkout()); r.act(a => a.setSummary(null)); r.act(a => a.openDay('custom_1'));
+  r.act(a => a.setData(d => Object.assign({}, d, { swaps: Object.assign({}, d.swaps, { [a.sessionKey]: { [id]: 'squat' } }) }))); r.act(a => a.updateSet('squat', 0, 'weight', '25'));
+  const look = n => assert(r.a.sessionKey === '2026-12-26_custom_1' && /суббота, 26 декабря/.test(r.screen()) && /СЕГОДНЯ ЛАПЫ/.test(r.screen()) && r.a.getExercise(id).id === 'squat' && r.a.getSetData('squat', 0).weight === '25', n + ': ' + r.a.sessionKey);
+  const store = JSON.stringify(r.store); r.go(31); look('at midnight, on the screen');
+  assert(!r.saved().swaps['2026-12-25_custom_1'] && (r.saved().history.legs || []).filter(e => e.date === '2026-12-25').length === 1, 'moved, not copied');
+  const q = runApp({ at: '2026-12-26T01:53:00', store: JSON.parse(store) }); assert(q.a.sessionKey === '2026-12-26_custom_1' && q.a.getExercise(id).id === 'squat' && q.a.getSetData('squat', 0).weight === '25', 'opened at 1:53');
+  // что не переезжает
+  const nx = loadNx(), F = '2026-12-25_custom_1', T = '2026-12-26_custom_1', base = x => Object.assign({ schedule: plan, sessions: {}, history: {}, swaps: { [F]: { a: 'b' } } }, x), same = (d, n) => assert(nx.kpCarry(d, '2026-12-26') === d, n);
+  assert(nx.kpCarry(base(), '2026-12-26').swaps[T].a === 'b' && !(F in nx.kpCarry(base(), '2026-12-26').swaps), 'moves');
+  same(base({ swaps: { [F]: { a: 'b' }, [T]: { a: 'c' } } }), 'today has its own'); same(base({ sessions: { [F]: { a: { 0: { weight: '5', done: true } } } } }), 'it was started');
+  same(base({ history: { custom_1: [{ date: '2026-12-25' }] } }), 'it was done yesterday'); same(base({ schedule: [null, null, null, null, 'custom_1', 'custom_1', null] }), 'it was in the plan of yesterday'); same(base({ schedule: plan.map(() => null) }), 'a day of rest');
+  info('1:53 -> Saturday');
 });
 
 test('Second audit: a workout left for another day or for an old record still gets into the journal', () => {

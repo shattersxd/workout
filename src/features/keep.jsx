@@ -140,6 +140,19 @@ function kpDrop(data, today) {
   return kpCancel(Object.assign({}, data, { resuming: Object.assign({}, r, { orig: null, snap: r.snap ? Object.assign({}, r.snap, { plan: plan }) : null }) }));
 }
 
+// Сегодняшнюю по плану тренировку подправили накануне (замена, добавленное, вписанный вес), но не начали: правки
+// переезжают на сегодня. Если она стояла и во вчерашнем плане или вчера сделана, правки были для вчера
+function kpCarry(data, today) {
+  const noon = new Date(today + "T12:00:00"), at = (noon.getDay() + 6) % 7, plan = data.schedule || ["push", null, "pull", null, "legs", null, null], day = plan[at];
+  if (!day || plan[(at + 6) % 7] === day) return data;
+  noon.setDate(noon.getDate() - 1);
+  const p = function (n) { return (n < 10 ? "0" : "") + n; }, was = noon.getFullYear() + "-" + p(noon.getMonth() + 1) + "-" + p(noon.getDate());
+  const from = was + "_" + day, to = today + "_" + day;
+  const has = function (key) { return LV_PARTS.some(function (b) { const v = lvGet(data, b, key, null); return !!v && Object.keys(v).length > 0; }); };
+  if (!has(from) || has(to) || kpHasDone(lvGet(data, "sessions", from, null)) || lvGet(data, "history", day, []).some(function (e) { return e && (e.date === was || e.date === today); })) return data;
+  return LV_PARTS.reduce(function (d, b) { return lvPut(lvPut(d, b, to, lvGet(d, b, from, null)), b, from, null); }, data);
+}
+
 // Начало сегодняшней тренировки, отложенной на время правки, - на место (began нет у правок, начатых в прежней версии)
 function kpBegan(data, r) { return r.own || r.began === undefined ? data : lvPut(data, "started", r.key, r.began); }
 
