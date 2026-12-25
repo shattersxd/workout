@@ -217,7 +217,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '827eff165cd2';
+var APP_BUILD = '44d93c9180bc';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -2862,14 +2862,18 @@ function LvSkipped(props) {
 }
 
 // Нижнее окно: общий каркас
+// foot - кнопка, закреплённая внизу: прокручивается только содержимое над ней
 function LvSheet(props) {
   return (
     <div role="dialog" aria-modal="true" aria-label={props.label} className="app-anim lv-fade" onClick={props.onClose}
       style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 640, background: "var(--scrim)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div className="app-anim lv-up" onClick={e => e.stopPropagation()}
-        style={{ width: "100%", maxWidth: 560, maxHeight: "88vh", overflowY: "auto", WebkitOverflowScrolling: "touch", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", padding: "10px 16px calc(20px + env(safe-area-inset-bottom))", boxShadow: "var(--shadow-pop)" }}>
-        <div style={{ width: 40, height: 4, borderRadius: 2, background: "var(--bd-2a2a35)", margin: "0 auto 14px" }} />
-        {props.children}
+        style={{ width: "100%", maxWidth: 560, maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden", background: "var(--bg-111)", borderRadius: "22px 22px 0 0", borderTop: "1px solid var(--bd-2a2a35)", boxShadow: "var(--shadow-pop)" }}>
+        <div style={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: props.foot ? "10px 16px 4px" : "10px 16px calc(20px + env(safe-area-inset-bottom))" }}>
+          <div style={{ width: 40, height: 4, borderRadius: 2, background: "var(--bd-2a2a35)", margin: "0 auto 14px" }} />
+          {props.children}
+        </div>
+        {props.foot && <div style={{ flexShrink: 0, padding: "8px 16px calc(12px + env(safe-area-inset-bottom))", borderTop: "1px solid var(--bd-2a2a35)" }}>{props.foot}</div>}
       </div>
     </div>
   );
@@ -3043,7 +3047,7 @@ function LvOverview(props) {
     </button>
   );
   return (
-    <LvSheet label="Состав тренировки" onClose={props.onClose}>
+    <LvSheet label="Состав тренировки" onClose={props.onClose} foot={<LvClose onClick={props.onClose} text="ГОТОВО" />}>
       <div style={{ padding: "0 4px 12px" }}>
         <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 6 }}>{lvCaps("СОСТАВ НА СЕГОДНЯ")}</div>
         <div style={{ fontSize: 12, color: "var(--tx-999)", lineHeight: 1.5 }}>Правки действуют только на эту тренировку. Нажатие на название - переход к упражнению.</div>
@@ -3094,7 +3098,6 @@ function LvOverview(props) {
           <span style={{ display: "block", fontSize: 11, color: "var(--tx-888)", marginTop: 3, lineHeight: 1.4 }}>Всё, что ещё не начато, станет как в программе</span>
         </button>
       )}
-      <LvClose onClick={props.onClose} text="ГОТОВО" />
     </LvSheet>
   );
 }

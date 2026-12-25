@@ -8879,6 +8879,15 @@ test('Main version: no false alarms, no stretched words, no text arrows; the bui
   info('card, dividers, builder, achievements, spacing');
 });
 
+test('Workout list window: the closing button stays in view, only the list above it scrolls', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '../src/features/liveedit.jsx'), 'utf8');
+  const sheet = ui.slice(ui.indexOf('function LvSheet('), ui.indexOf('function LvAction('));
+  assert(/maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden"/.test(sheet) && /minHeight: 0, overflowY: "auto"/.test(sheet), 'the window is a column, its list scrolls');
+  assert(sheet.indexOf('{props.foot && <div style={{ flexShrink: 0') > sheet.indexOf('{props.children}') && sheet.includes('calc(12px + env(safe-area-inset-bottom))'), 'the button is outside the list and above the home indicator');
+  assert(ui.includes('foot={<LvClose onClick={props.onClose} text="ГОТОВО" />}') && ui.split('text="ГОТОВО"').length === 2, 'one button, and it is the pinned one');
+  info('foot of LvSheet');
+});
+
 test('Main version: tabs are as wide as their words, so the gaps are equal; the line measures the tab', () => {
   const at = src.indexOf('{mainTabs.map(([id, label]) => ('), row = src.slice(at, at + 700), line = src.slice(src.indexOf('function TabLine('), src.indexOf('function MenuButton('));
   assert(row.includes('flex: "1 1 auto", minHeight: 46, padding: 0') && row.includes('fontWeight: 600') && !/fontWeight: activeTab/.test(row), 'one weight for all: a bold word would push the others');
