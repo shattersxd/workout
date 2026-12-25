@@ -174,7 +174,8 @@ function uxSummary(entry, history, schedule) {
   const before = [];
   let weekOthers = 0;
   uxFlat(history).forEach(function (e) {
-    if (e.ts === entry.ts || (e.date === entry.date && e.workout === entry.workout)) return;
+    // автозапись этого дня - та же тренировка до сохранения; завершённая раньше сегодня - уже другая ("Ещё раз")
+    if (e.ts === entry.ts || (e.date === entry.date && e.workout === entry.workout && e.src === "auto")) return;
     if (uxWeek(e.date) === uxWeek(entry.date)) weekOthers++;
     if (e.date < entry.date || (e.date === entry.date && (e.ts || 0) < (entry.ts || 0))) before.push(e);
   });
@@ -212,7 +213,7 @@ function uxSummary(entry, history, schedule) {
 // Дополнительные поля записи при сохранении: сколько шла тренировка (минуты). Доп. запись (res) хранит
 // прежнее время: новое от первого подхода дополнения было бы неполным.
 function uxEntryExtra(data, sessionKey, res, now) {
-  if (res) {
+  if (res && !res.own) {      // own - та же сегодняшняя тренировка, её время идёт с первого подхода
     const arr = (data.history || {})[res.workout] || [];
     const old = arr.filter(function (e) { return e.ts === res.ts; })[0];
     return old && old.dur ? { dur: old.dur } : null;
@@ -233,7 +234,7 @@ function uxOnFinish(p) {
     sum.update = !!p.update;
     p.show(sum);
     p.setData(function (prev) {
-      if (!prev.started || prev.started[p.sessionKey] === undefined) return prev;
+      if (!prev.started || prev.started[p.sessionKey] === undefined || (res && !res.own)) return prev;   // после правки начало вернул kpClose
       const s = Object.assign({}, prev.started);
       delete s[p.sessionKey];
       return Object.assign({}, prev, { started: s });
@@ -562,7 +563,7 @@ function UxCalendar(props) {
           {canNext && (
             <button onClick={() => setYm(cur)}
               style={{ minHeight: 44, margin: "-10px 0 -12px", padding: "0 10px", background: "none", border: "none", display: "flex", alignItems: "center", cursor: "pointer", fontFamily: "inherit" }}>
-              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid #f7a84450", background: "#f7a84410", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 0.3, fontWeight: 700 }}>Сегодня</span>
+              <span style={{ padding: "4px 12px", borderRadius: 14, border: "1px solid var(--bd-333)", background: "none", color: "var(--tx-ccc)", fontSize: 11, letterSpacing: 0.3, fontWeight: 700 }}>Сегодня</span>
             </button>
           )}
         </div>
@@ -577,11 +578,12 @@ function UxCalendar(props) {
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, marginBottom: 16 }}>
         {cal.cells.map((c, i) => {
+          // «сегодня» - белой рамкой: цветные рамки у дней с тренировками, и жёлтая есть у ФУЛБАДИ B
           if (!c.date) return <div key={i} style={{ height: 48 }} />;
           const has = c.items.length > 0;
           const color = has ? props.colorOf(c.items[0].workout) : "";
           const base = { height: 48, borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, padding: 0, fontFamily: "inherit" };
-          const numColor = has ? ink(color) : c.today ? "var(--tx-f7a844)" : c.future ? "var(--tx-888)" : "var(--tx-999)";
+          const numColor = has ? ink(color) : c.today ? "var(--tx-fff)" : c.future ? "var(--tx-888)" : "var(--tx-999)";
           const inner = (
             <>
               <span style={{ fontSize: 13, fontWeight: has || c.today ? 800 : 500, color: numColor, lineHeight: 1 }}>{c.day}</span>
@@ -591,11 +593,11 @@ function UxCalendar(props) {
             </>
           );
           if (!has) {
-            return <div key={i} style={Object.assign({}, base, { border: c.today ? "1px solid #f7a84480" : "1px solid transparent", background: c.today ? "#f7a84410" : "transparent" })}>{inner}</div>;
+            return <div key={i} style={Object.assign({}, base, { border: c.today ? "1px solid var(--tx-888)" : "1px solid transparent", background: "transparent" })}>{inner}</div>;
           }
           return (
-            <button key={i} onClick={() => (c.items.length > 1 ? setSel(c) : props.onOpen(c.items[0]))} aria-label={c.day + ": тренировок " + c.items.length}
-              style={Object.assign({}, base, { cursor: "pointer", border: c.today ? "1px solid #f7a844" : `1px solid ${color}66`, background: `${color}16` })}>{inner}</button>
+            <button key={i} onClick={() => (c.items.length > 1 ? setSel(c) : props.onOpen(c.items[0]))} aria-label={c.day + (c.today ? ", сегодня" : "") + ": " + c.items.map(e => e.name).join(", ")}
+              style={Object.assign({}, base, { cursor: "pointer", border: c.today ? "1px solid var(--tx-fff)" : `1px solid ${color}66`, background: `${color}16` })}>{inner}</button>
           );
         })}
       </div>

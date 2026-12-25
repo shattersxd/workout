@@ -10,7 +10,7 @@
 // Отмена возвращает и запись (автосохранение могло её уже изменить), и сегодняшнюю тренировку, если она шла.
 // Интерфейса здесь нет; функции lv* - src/features/liveedit.jsx. App вызывает kp* напрямую, без typeof: запасного пути
 // нет, старый путь и терял подходы. Данные: resuming = { ts, date, workout, name, key,
-// snap (снимок тренировки до правки), orig (запись до правки), list (упражнения записи), own }.
+// snap (снимок тренировки до правки), began (когда начата сегодняшняя тренировка этого дня), orig (запись до правки), list (упражнения записи), own }.
 // own - продолжается сегодняшняя автосохранённая тренировка: её подходы и так на экране, список не подменяется.
 
 // Правка, которая относится к тренировке с этим ключом, или null
@@ -61,14 +61,14 @@ function kpSet(s) {
 function kpResume(data, entry, today) {
   const base = kpLive(data, today) ? kpCancel(data) : kpDrop(data, today);
   const key = today + "_" + entry.workout;
-  const mark = { ts: entry.ts, date: entry.date, workout: entry.workout, name: entry.name, key: key, snap: lvSnapshot(base, key), orig: lvClone(entry) };
+  const mark = { ts: entry.ts, date: entry.date, workout: entry.workout, name: entry.name, key: key, snap: lvSnapshot(base, key), began: lvGet(base, "started", key, null), orig: lvClone(entry) };
   if (entry.date === today && entry.src === "auto" && kpHasDone(lvGet(base, "sessions", key, null))) {
     return Object.assign({}, base, { resuming: Object.assign(mark, { own: true }) });
   }
   // старая запись без подробностей: её подходы лежат только в сессии того дня, список - нынешний план
   if (!(entry.detail || []).length) {
     const old = lvGet(base, "sessions", entry.date + "_" + entry.workout, null);
-    return Object.assign({}, old ? lvPut(base, "sessions", key, lvClone(old)) : base, { resuming: mark });
+    return Object.assign({}, lvPut(old ? lvPut(base, "sessions", key, lvClone(old)) : base, "started", key, null), { resuming: mark });
   }
   const list = kpList(entry);
   const sess = {}, sets = {}, swaps = {};
@@ -85,6 +85,7 @@ function kpResume(data, entry, today) {
   // добавленные на лету остаются добавленными: их можно убрать; order держит порядок записи
   const added = list.filter(function (e) { return e._added; });
   out = lvPut(out, "skipped", key, null);
+  out = lvPut(out, "started", key, null);      // время правки - не время тренировки; прежнее начало - в began
   out = lvPut(out, "addedEx", key, added.length ? added : null);
   out = lvPut(out, "order", key, added.length ? list.map(function (e) { return e.id; }) : null);
   return Object.assign({}, out, { resuming: Object.assign(mark, { list: list.filter(function (e) { return !e._added; }) }) });
@@ -101,6 +102,53 @@ function kpDrop(data, today) {
   return kpCancel(Object.assign({}, data, { resuming: Object.assign({}, r, { orig: null, snap: r.snap ? Object.assign({}, r.snap, { plan: plan }) : null }) }));
 }
 
+// Начало сегодняшней тренировки, отложенной на время правки, - на место (began нет у правок, начатых в прежней версии)
+function kpBegan(data, r) { return r.own || r.began === undefined ? data : lvPut(data, "started", r.key, r.began); }
+
+// Сегодняшняя неоконченная тренировка: день, где есть сделанные подходы; null - такой нет. Правка старой записи кончилась -
+// экран возвращается к ней, а не к пустому дню
+function kpGoing(data, today) {
+  const keys = Object.keys(data.sessions || {}).filter(function (k) { return k.slice(0, 10) === today && kpHasDone(data.sessions[k]); });
+  return keys.length ? keys[keys.length - 1].slice(11) : null;
+}
+
+// В какой единице сейчас вес гантелей: у правимой записи - в той, с которой она сделана, иначе из настроек
+function kpMode(data, key) {
+  const r = kpRes(data, key);
+  return (r && !r.own && r.orig && r.orig.dbMode) || data.dbMode || "single";
+}
+
+// Сегодняшняя автозапись, которую сделала именно эта тренировка: каждый её сделанный подход на экране трогали. Чужую
+// (загружена из копии, вернули из корзины) неполная тренировка заменить не должна
+function kpAuto(data, key) {
+  const list = lvGet(data, "history", key.slice(11), []), at = kpIndex(list, key.slice(0, 10)), sess = lvGet(data, "sessions", key, null);
+  if (at < 0 || !sess || kpRes(data, key)) return null;
+  const same = (list[at].detail || []).every(function (d) { return (d.sets || []).every(function (s, i) { return !s.done || !!(sess[d.id] && sess[d.id][i]); }); });
+  return same ? list[at] : null;
+}
+
+// План дня изменили в конструкторе посреди тренировки (was -> now): сделанное не пропадает. Начатое упражнение, которого в
+// плане больше нет, остаётся на сегодня добавленным, а подходов не меньше, чем уже отмечено
+function kpReplan(data, key, was, now) {
+  const sess = lvGet(data, "sessions", key, null);
+  if (!kpHasDone(sess) || kpRes(data, key)) return data;
+  const sets = Object.assign({}, lvGet(data, "customSets", key, {})), added = lvGet(data, "addedEx", key, []).slice(), skip = lvGet(data, "skipped", key, []);
+  (was || []).forEach(function (e) {
+    const id = lvSwapOf(data, key, e.id, e) || e.id;      // в слоте могла стоять замена
+    let n = 0;
+    Object.keys(sess[id] || {}).forEach(function (i) { if (sess[id][i] && sess[id][i].done) n = Math.max(n, Number(i) + 1); });
+    if (!n || skip.indexOf(e.id) >= 0) return;
+    const slot = now.filter(function (x) { return x.id === e.id; })[0] || now.filter(function (x) { return x.id === id; })[0];
+    if (slot) {
+      if ((sets[slot.id] !== undefined ? sets[slot.id] : slot.sets) < n) sets[slot.id] = n;
+    } else if (!added.some(function (x) { return x.id === id; })) {
+      added.push(Object.assign({}, id === e.id ? e : lvFind(id) || e, { id: id, sets: n, _added: true }));
+      sets[id] = n;
+    }
+  });
+  return lvPut(lvPut(data, "customSets", key, sets), "addedEx", key, added.length ? added : null);
+}
+
 // Отменить правку: запись и сегодняшняя тренировка - как были
 function kpCancel(data) {
   const r = data.resuming;
@@ -112,7 +160,7 @@ function kpCancel(data) {
     const list = lvGet(out, "history", r.workout, []);
     if (list.some(function (e) { return e.ts === r.ts; })) out = lvPut(out, "history", r.workout, list.map(function (e) { return e.ts === r.ts ? lvClone(r.orig) : e; }));
   }
-  return Object.assign({}, out, { resuming: null });
+  return Object.assign({}, kpBegan(out, r), { resuming: null });
 }
 
 // После сохранения (next - данные с готовым журналом и без сессии key): вернуть сегодняшнюю тренировку, отложенную на
@@ -122,7 +170,7 @@ function kpClose(prev, next, key) {
   if (!r) return Object.assign({}, next, { resuming: prev.resuming || null });
   if (r.own || !r.snap) return Object.assign({}, next, { resuming: null });
   const plan = lvGet(next, "planSwaps", r.workout, null);
-  return Object.assign({}, lvRestore(next, Object.assign({}, r.snap, { plan: plan })), { resuming: null });
+  return Object.assign({}, kpBegan(lvRestore(next, Object.assign({}, r.snap, { plan: plan })), r), { resuming: null });
 }
 
 // ---- Интерфейс ----

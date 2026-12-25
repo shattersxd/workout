@@ -74,7 +74,12 @@ function networkFirst(req, page) {
     // долго нет ответа - отдаём копию из кэша, а сеть пусть догружается в фоне
     const timer = setTimeout(() => { cached().then(finish); }, NETWORK_WAIT_MS);
     fetch(net)
-      .then(res => { clearTimeout(timer); finish(store(key, res)); })
+      .then(res => {
+        clearTimeout(timer);
+        // сервер ответил ошибкой (503, 404) - приложение открываем из копии, а не показываем страницу ошибки
+        if (page && !res.ok) return cached().then(r => finish(r || res));
+        finish(store(key, res));
+      })
       .catch(() => {
         clearTimeout(timer);
         cached().then(r => { if (r) finish(r); else if (!done) { done = true; resolve(Response.error()); } });

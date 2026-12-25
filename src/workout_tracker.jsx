@@ -112,7 +112,7 @@ const WARMUP = {
           { name: "Тяга верхнего блока или подтягивания с резинкой", sets: "2 x 10", tip: "Закрепляет паттерн тяги сверху  -  лопатки вниз и назад",
             steps: ["Тяга блока: сядь, возьми рукоять чуть шире плеч", "Перед тем как тянуть  -  опусти и сведи лопатки вниз. Это критически важно", "Тяни к груди, локти идут вниз вдоль тела", "С резинкой для подтягиваний: те же принципы, резинка поддерживает часть веса", "Лёгкий вес или сопротивление  -  задача закрепить правильный паттерн, не усталость"] },
           { name: "Становая тяга, 50% от рабочего веса", sets: "1 x 6", tip: "Отрабатываем позицию",
-            steps: ["Стань к грифу, ноги на ширине таза, гриф над серединой стопы", "Нагнись и возьми гриф хватом чуть шире коленей", "Подними таз так чтобы спина была прямой  -  угол зависит от твоей анатомии", "Напряги кор как будто тебя сейчас ударят в живот", "8 плавных повторений  -  проверяй нейтраль поясницы в зеркале или по ощущениям"] },
+            steps: ["Стань к грифу, ноги на ширине таза, гриф над серединой стопы", "Нагнись и возьми гриф хватом чуть шире коленей", "Подними таз так чтобы спина была прямой  -  угол зависит от твоей анатомии", "Напряги кор как будто тебя сейчас ударят в живот", "6 плавных повторений  -  проверяй нейтраль поясницы в зеркале или по ощущениям"] },
           { name: "Становая тяга, 70% от рабочего веса", sets: "1 x 4", tip: "Добавляем вес  -  проверяем что техника держится",
             steps: ["4 повторения с контролем", "Особое внимание: поясница не округляется даже в нижней точке", "Отдых 2 минуты"] },
           { name: "Становая тяга, 85% от рабочего веса", sets: "1 x 2", tip: "После этого  -  первый рабочий подход",
@@ -1107,7 +1107,7 @@ const PROGRAM = {
     ]
   },
   fullbody_b: {
-    label: "FB-B", name: "ФУЛБАДИ B", sub: "Наклонный жим  |  Тяга  |  Ноги", color: "#00d4aa",
+    label: "FB-B", name: "ФУЛБАДИ B", sub: "Наклонный жим  |  Тяга  |  Ноги", color: "#f7c948",
     exercises: [
       { id: "fb_leg_press", name: "Жим ногами", sets: 4, reps: "10-12", rest: "3 мин", warn: true,
         steps: ["Ноги средняя ширина на платформе, носки чуть наружу", "Опускай до угла 90 в коленях, не меньше", "Не блокируй колени в верхней точке", "Пятки в платформу, не жми носками"],
@@ -1133,7 +1133,7 @@ const PROGRAM = {
     ]
   },
   fullbody_c: {
-    label: "FB-C", name: "ФУЛБАДИ C", sub: "Тяга  |  Присед  |  Жим", color: "#c084fc",
+    label: "FB-C", name: "ФУЛБАДИ C", sub: "Тяга  |  Присед  |  Жим", color: "#ff4d88",
     exercises: [
       { id: "fb_deadlift_c", name: "Становая тяга", sets: 4, reps: "5-6", rest: "4 мин", warn: true,
         steps: ["Штанга у голени, хват чуть шире ног", "Спина нейтральная - не горб, не гиперлордоз", "Отжимай пол ногами, а не тяни спиной", "Штанга ведёт по ногам весь путь вверх", "В верхней точке: бёдра вперёд, не прогибайся назад"],
@@ -1201,7 +1201,7 @@ const ACHIEVEMENTS = [
   // СЕКРЕТНЫЕ
   { id: "night",  group: "secret", secret: true, icon: "🦉", name: "Ночная смена",      req: 1, type: "night",    desc: "Заверши тренировку между полуночью и 5 утра." },
   { id: "early",  group: "secret", secret: true, icon: "🌅", name: "Ранняя пташка",     req: 1, type: "early",    desc: "Заверши тренировку между 5 и 7 утра." },
-  { id: "twice",  group: "secret", secret: true, icon: "🥊", name: "Двойной удар",      req: 1, type: "double",   desc: "Проведи две разные тренировки в один день." },
+  { id: "twice",  group: "secret", secret: true, icon: "🥊", name: "Двойной удар",      req: 1, type: "double",   desc: "Проведи две тренировки в один день." },
   { id: "ny",     group: "secret", secret: true, icon: "🎄", name: "Новогодний подход", req: 1, type: "newyear",  desc: "Потренируйся 31 декабря или 1 января." },
   { id: "fri13",  group: "secret", secret: true, icon: "🃏", name: "Пятница, 13-е",     req: 1, type: "friday13", desc: "Потренируйся в пятницу, 13 числа." },
   { id: "back",   group: "secret", secret: true, icon: "🔁", name: "Возвращение",       req: 1, type: "comeback", desc: "Вернись к тренировкам после перерыва в 14 дней и больше." },
@@ -1410,7 +1410,8 @@ function parseBackup(text) {
     history: hist,
     schedule: Array.isArray(d.schedule) && d.schedule.length === 7 ? d.schedule : null,
     dbMode: d.dbMode === "total" ? "total" : "single",
-    dbRow: d.dbRow === "2" || d.dbRow === "2.5" ? d.dbRow : undefined
+    dbRow: d.dbRow === "2" || d.dbRow === "2.5" ? d.dbRow : undefined,
+    lastBackup: /^\d{4}-\d\d-\d\d/.test(o.exportedAt || "") ? o.exportedAt.slice(0, 10) : ""      // этот файл и есть копия
   };
   BACKUP_BUCKETS.forEach(function (b) {
     out[b] = d[b] && typeof d[b] === "object" && !Array.isArray(d[b]) ? d[b] : {};
@@ -1443,6 +1444,7 @@ function mergeBackup(cur, inc) {
     if (inc.schedule) out.schedule = inc.schedule;
     out.dbMode = inc.dbMode;
     if (inc.dbRow) out.dbRow = inc.dbRow;
+    if (inc.lastBackup && !out.lastBackup) out.lastBackup = inc.lastBackup;
   }
   return { data: out, added: added };
 }
@@ -1575,7 +1577,8 @@ function weekToDate(recs, today, countToday) {
     recs.forEach(function (r) {
       const d = dn(r.date);
       if (d < from || d > to) return;
-      out.volume += r.volume; out.sets += r.sets; days[d] = true;
+      out.volume += r.volume; out.sets += r.sets;
+      (r.of || [d]).forEach(function (x) { days[x] = true; });      // of - какие тренировки: за день их бывает две
       out.tons = out.tons === null || typeof r.tons !== "number" ? null : out.tons + r.tons;
     });
     out.workouts = Object.keys(days).length;
@@ -2045,8 +2048,18 @@ export default function App() {
   useEffect(function() {
     function autoSave() {
       var prog = getDayProgress();
-      if (prog.exDone < prog.need) return;
       var today = sessionKey.slice(0, 10);
+      // До порога новой записи нет, но прежняя автозапись этой тренировки обновляется всегда: иначе снятая отметка
+      // осталась бы в журнале. Сняли все отметки - записи больше нет
+      var mine = prog.exDone < prog.need ? kpAuto(data, sessionKey) : null;
+      if (prog.exDone < prog.need && !mine) return;
+      if (mine && !prog.done) {
+        var e0 = loadData();
+        e0.history[activeDay] = (e0.history[activeDay] || []).filter(function(e) { return e.ts !== mine.ts; });
+        if (!e0.history[activeDay].length) delete e0.history[activeDay];
+        keep(e0);
+        return;
+      }
       var detail = getSessionExercises().filter(function(e) { return !isSkipped(e.id); }).map(function(e) {
         var rex = getExercise(e.id);
         var n = getExSets(e.id);
@@ -2057,7 +2070,7 @@ export default function App() {
         }
         return { id: rex.id, name: rex.name, reps: rex.reps, sets: sets, added: !!e._added };
       });
-      var entry = { date: today, workout: activeDay, name: (getWorkout(activeDay) || {}).name || activeDay, done: prog.done, total: prog.total, ts: Date.now(), detail: detail, src: "auto", dbMode: (data.dbMode || "single") };
+      var entry = { date: today, workout: activeDay, name: (getWorkout(activeDay) || kpRes(data, sessionKey) || {}).name || activeDay, done: prog.done, total: prog.total, ts: Date.now(), detail: detail, src: "auto", dbMode: kpMode(data, sessionKey) };
       var d = loadData();
       if (!d.history) d.history = {};
       var res = kpRes(d, sessionKey);   // правка записи - только если она относится к этой тренировке (src/features/keep.jsx)
@@ -2351,9 +2364,17 @@ export default function App() {
   function saveCustomWorkout(id, workout) {
     setData(prev => {
       const cw = JSON.parse(JSON.stringify(prev.customWorkouts || {}));
+      const was = (cw[id] || {}).exercises;
       cw[id] = workout;
-      return { ...prev, customWorkouts: cw };
+      // тренировка могла уже идти: сделанные подходы остаются (kpReplan, src/features/keep.jsx)
+      return kpReplan({ ...prev, customWorkouts: cw }, `${todayKey()}_${id}`, was, workout.exercises);
     });
+  }
+
+  // Открыть другую тренировку: отдых и вопрос о повторах остались в прежней, ответ лёг бы не туда
+  function openDay(key) {
+    if (key !== activeDay) stopTimer();
+    setActiveDay(key); setExpandedEx(null);
   }
 
   function deleteCustomWorkout(id) {
@@ -2476,7 +2497,7 @@ export default function App() {
 
   function getPlanColor(key) {
     const w = getWorkout(key);
-    return w ? w.color : "#444";
+    return w ? w.color : "#888888";   // тренировку удалили; шесть знаков: дальше к цвету дописывают прозрачность
   }
 
   function getPlanName(key) {
@@ -2539,7 +2560,7 @@ export default function App() {
     if (!isDumbbell(name)) return "кг";
     // mode передаётся для исторических записей - они показываются в том режиме,
     // в котором записывались, а не в текущем
-    const m = mode || data.dbMode || "single";
+    const m = mode || kpMode(data, sessionKey);
     return m === "single" ? "кг/шт" : "кг общ";
   }
   // Записи упражнения с той же единицей, что у последней: "за одну" и "общий" вес гантелей на одном графике не сравнить
@@ -2618,7 +2639,7 @@ export default function App() {
       // во время отдыха карточка спросит, сколько повторов было (src/features/reps.jsx)
       if (typeof rxPlan === "function") setRxAsk(!past && rxPlan(repsStr) ? { exId: exId, setIdx: setIdx, name: exName, plan: repsStr } : null);
       // Звук (нужно нажатие), начало тренировки и рекорд: src/features/ux.jsx
-      if (typeof uxOnSetDone === "function") uxOnSetDone({ data: data, setData: setData, sessionKey: sessionKey, activeDay: activeDay, session: session, exId: exId, setIdx: setIdx, weight: usedWeight, name: exName, unit: weightUnit(exName), show: setRecordPop });
+      if (typeof uxOnSetDone === "function") uxOnSetDone({ data: { ...data, dbMode: kpMode(data, sessionKey) }, setData: setData, sessionKey: sessionKey, activeDay: activeDay, session: session, exId: exId, setIdx: setIdx, weight: usedWeight, name: exName, unit: weightUnit(exName), show: setRecordPop });
       // Этот подход был последним в тренировке - предлагаем её завершить. Свежий счёт берём из progRef: getDayProgress внутри
       // таймера видит данные до нажатия, и окно опаздывало на подход, а после последнего не появлялось вовсе
       const before = getDayProgress().exDone;
@@ -2687,12 +2708,15 @@ export default function App() {
       const trash = JSON.parse(JSON.stringify(prev.trash || []));
       const arr = history[workout] || [];
       const gone = arr.find(e => e.ts === ts);
+      // У автозаписи осталась тренировка того дня: без удаления она снова дала бы прошлые веса и прогрессию
+      const sessions = { ...prev.sessions };
+      if (gone && gone.src === "auto" && (gone.detail || []).length && gone.date !== todayKey()) delete sessions[`${gone.date}_${workout}`];
       if (gone) trash.unshift({ ...gone, _deletedAt: Date.now() });
       if (history[workout]) {
         history[workout] = arr.filter(e => e.ts !== ts);
         if (history[workout].length === 0) delete history[workout];
       }
-      return { ...prev, history, trash: trash.slice(0, 20) };
+      return { ...prev, history, sessions, trash: trash.slice(0, 20) };
     });
     showToast("Удалено  -  можно вернуть из корзины");
   }
@@ -2741,9 +2765,18 @@ export default function App() {
     showToast((switching ? "Переключились на " : "Правишь тренировку от ") + new Date(entry.date).toLocaleDateString("ru", { day: "numeric", month: "short" }));
   }
 
+  // Правка записи кончилась: если сегодня уже шла тренировка, возвращаемся к ней (и после выгрузки приложения тоже).
+  // Своей тренировки этой записи в плане могло уже не быть - тогда день по расписанию
+  function afterEdit(next, res) {
+    const going = kpGoing(next, todayKey());
+    if (going) dayTouch(going); else dayDone();
+    if (res && !res.own && going && getWorkout(going)) setActiveDay(going);
+    else if (!getWorkout(activeDay)) setActiveDay(scheduledDay(data.schedule));
+  }
+
   function cancelResume() {
     setData(prev => kpCancel(prev));   // и запись, и сегодняшняя тренировка - как были до правки
-    stopTimer(); dayDone();
+    stopTimer(); afterEdit(kpCancel(data), data.resuming);
     showToast("Правка отменена  -  запись не изменилась");
   }
 
@@ -2764,9 +2797,9 @@ export default function App() {
       }
       return { id: rex.id, name: rex.name, reps: rex.reps, sets: sets, added: !!e._added };
     });
-    const entry = { date: today, workout: activeDay, name: (getWorkout(activeDay) || {}).name || activeDay, done: prog.done, total: prog.total, ts: Date.now(), detail: detail, src: "manual", dbMode: (data.dbMode || "single") };
-    // сколько шла тренировка (src/features/ux.jsx); Object.assign молча пропускает null
     const res = kpRes(data, sessionKey);   // правка другой тренировки этого завершения не касается
+    const entry = { date: today, workout: activeDay, name: (getWorkout(activeDay) || res || {}).name || activeDay, done: prog.done, total: prog.total, ts: Date.now(), detail: detail, src: "manual", dbMode: kpMode(data, sessionKey) };
+    // сколько шла тренировка (src/features/ux.jsx); Object.assign молча пропускает null
     if (typeof uxEntryExtra === "function") Object.assign(entry, uxEntryExtra(data, sessionKey, res));
     const isUpdate = !!res;
     setData(prev => {
@@ -2791,7 +2824,8 @@ export default function App() {
       delete sessions[sessionKey];
       return kpClose(prev, { ...prev, history, sessions, resuming: null }, sessionKey);
     });
-    setSavePrompt(false); dayDone();
+    setSavePrompt(false);
+    if (res) { const left = { ...data.sessions }; delete left[sessionKey]; afterEdit(kpClose(data, { ...data, sessions: left }, sessionKey), res); } else dayDone();
     setAgainKey(null);   // повтор за день тоже закончен: снова "На сегодня готово", а не пустые подходы
     // итог тренировки вместо тоста (src/features/ux.jsx)
     stopTimer();   // тренировка сохранена - отдых больше не нужен
@@ -2863,12 +2897,12 @@ export default function App() {
   function collectExerciseData() {
     // Экран прогрессии зовёт функцию по два раза на упражнение: пока журнал и сессии те же, список собирается один раз
     const memo = recCache.current;
-    if (memo.list && memo.h === data.history && memo.s === data.sessions && memo.m === data.dbMode) return memo.list;
+    if (memo.list && memo.h === data.history && memo.s === data.sessions && memo.m === data.dbMode && memo.r === data.resuming) return memo.list;
     // Собирает веса из двух источников: detail в журнале и сырые сессии.
     // Старые записи не имели detail - их веса лежат только в sessions.
     // Ключ date|exId, чтобы одна тренировка не посчиталась дважды.
-    const byKey = {};
-    const put = (date, ts, exId, name, weights, workout, reps, plan, mode) => {
+    const byKey = {}, saved = {};   // saved - "дата|день" -> запись журнала: остаток её сессии - не вторая тренировка
+    const put = (date, ts, exId, name, weights, workout, reps, plan, mode, src) => {
       const w = weights.filter(x => x > 0);
       if (!w.length) return;
       const k = date + "|" + exId;
@@ -2879,23 +2913,30 @@ export default function App() {
       // Сортируем по дате тренировки: ts у записей журнала - момент сохранения,
       // у сессий - полночь даты. Разные основы дали бы неверный порядок.
       // detail точнее сессии - если уже есть, не перетираем
-      if (!byKey[k]) byKey[k] = rec;
+      const was = byKey[k];
+      if (src) saved[date + "|" + workout] = ts;
+      rec.of = [saved[date + "|" + workout] || date + "|" + workout];
+      rec.src = src || ""; rec.sig = JSON.stringify([weights, reps]);
+      if (!was) { byKey[k] = rec; return; }
+      // Две записи журнала за день ("Ещё раз") складываются. Автозапись с теми же подходами - та же тренировка, а не вторая
+      if (!src || was.mode !== rec.mode || (was.sig === rec.sig && (src === "auto" || was.src === "auto"))) return;
+      byKey[k] = { ...was, of: was.of.concat(rec.of), maxW: Math.max(was.maxW, rec.maxW), volume: was.volume + rec.volume, sets: was.sets + rec.sets, reps: [rec.reps, was.reps].filter(Boolean).join(", "),
+        tons: was.tons === null || rec.tons === null ? null : was.tons + rec.tons, best: !was.best || (rec.best && rec.best.e1 > was.best.e1) ? rec.best : was.best };
     };
 
     // 1) Журнал с деталями
     Object.values(data.history || {}).flat().forEach(entry => {
       (entry.detail || []).forEach(d => {
         const sets = (d.sets || []).filter(s => s.done && s.w);
-        put(entry.date, entry.ts, d.id, d.name, sets.map(s => parseFloat(s.w) || 0), entry.workout, sets.map(s => s.r), d.reps, entry.dbMode);
+        put(entry.date, entry.ts, d.id, d.name, sets.map(s => parseFloat(s.w) || 0), entry.workout, sets.map(s => s.r), d.reps, entry.dbMode, entry.src || "manual");
       });
     });
 
     // 2) Сырые сессии - покрывают записи, сохранённые до появления detail
     Object.keys(data.sessions || {}).forEach(key => {
-      const us = key.lastIndexOf("_");
-      if (us < 0) return;
-      const date = key.slice(0, us);
-      const wk = key.slice(us + 1);
+      const date = key.slice(0, 10), wk = key.slice(11);   // в дне тоже бывает "_": fullbody_a, custom_1
+      const res = data.resuming;
+      if (res && res.key === key && !res.own) return;      // правка старой записи - не сегодняшняя тренировка
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
       const ts = new Date(date).getTime();
       Object.keys(data.sessions[key] || {}).forEach(exId => {
@@ -2905,7 +2946,7 @@ export default function App() {
       });
     });
 
-    recCache.current = { h: data.history, s: data.sessions, m: data.dbMode, list: Object.values(byKey) };
+    recCache.current = { h: data.history, s: data.sessions, m: data.dbMode, r: data.resuming, list: Object.values(byKey) };
     return recCache.current.list;
   }
 
@@ -2947,7 +2988,7 @@ export default function App() {
       byWeek[wk].volume += r.volume;
       byWeek[wk].tons = byWeek[wk].tons === null || r.tons === null ? null : byWeek[wk].tons + r.tons;
       byWeek[wk].sets += r.sets;
-      byWeek[wk].days[r.date] = true;
+      r.of.forEach(x => { byWeek[wk].days[x] = true; });
     });
     return Object.values(byWeek)
       .map(w => ({ ...w, workouts: Object.keys(w.days).length }))
@@ -2959,13 +3000,15 @@ export default function App() {
     const weeks = getWeeklyStats();
     const today = todayKey();
     const saved = Object.values(data.history || {}).flat().some(e => e.date === today);
-    const wtd = weekToDate(recs, today, saved);
+    // Идущая и ещё не сохранённая тренировка в итоги не входит (в ачивках её тоже нет): of у неё - "дата|день", а не запись
+    const isOpen = r => r.date === today && !r.src && typeof r.of[0] === "string";
+    const todays = recs.filter(isOpen), kept = recs.filter(r => !isOpen(r));
+    const wtd = weekToDate(kept, today, saved);
     const cur = wtd.cur, prev = wtd.prev;
-    const totalVolume = recs.reduce((a, r) => a + r.volume, 0);
-    const totalSets = recs.reduce((a, r) => a + r.sets, 0);
+    const totalVolume = kept.reduce((a, r) => a + r.volume, 0);
+    const totalSets = kept.reduce((a, r) => a + r.sets, 0);
     const days = {};
-    recs.forEach(r => { days[r.date] = true; });
-    const todays = saved ? [] : recs.filter(r => r.date === today);
+    kept.forEach(r => r.of.forEach(x => { days[x] = true; }));
     return {
       totalVolume: totalVolume, totalSets: totalSets, totalWorkouts: Object.keys(days).length,
       curWeek: cur, prevWeek: prev,
@@ -2989,6 +3032,7 @@ export default function App() {
     const keys = Object.keys(weeks).sort().reverse();
     // "за неделю" - только между соседними неделями: после перерыва это сравнение с прошлым месяцем
     if (keys.length < 2 || new Date(keys[0]) - new Date(keys[1]) !== 7 * 86400000) return null;
+    if (new Date(weekKey(todayKey())) - new Date(keys[0]) > 7 * 86400000) return null;   // и только пока эта неделя - нынешняя или прошлая
     return { cur: weeks[keys[0]], prev: weeks[keys[1]], delta: Math.round((weeks[keys[0]] - weeks[keys[1]]) * 100) / 100 };
   }
 
@@ -3020,8 +3064,8 @@ export default function App() {
       const w = k === "_other" ? null : getWorkout(k);
       out.push({
         key: k,
-        name: w ? w.name : "ДРУГИЕ",
-        color: w ? w.color : "#666",
+        name: w ? w.name : (((data.history || {})[k] || [])[0] || {}).name || "ДРУГИЕ",   // удалённая тренировка - под своим именем
+        color: getPlanColor(k),
         items: groups[k].sort((a, b) => b.count - a.count),
       });
     });
@@ -3036,7 +3080,7 @@ export default function App() {
   // сохранения, поэтому у завершённых тренировок веса остаются только в журнале.
   // Текущую тренировку (сегодняшнюю или дополняемую запись) пропускаем.
   // other - вес гантелей записан не так, как сейчас в настройках (за одну или общий): показать можно, подсказывать нельзя
-  function pastUnit(p) { return p.mode && p.mode !== (data.dbMode || "single") ? { ...p, other: true } : p; }
+  function pastUnit(p) { return p.mode && p.mode !== kpMode(data, sessionKey) ? { ...p, other: true } : p; }
   function getPastExSets(exId) {
     const res = kpRes(data, sessionKey);
     const today = todayKey();
@@ -3060,7 +3104,7 @@ export default function App() {
       const date = k.slice(0, 10);
       if (byDate[date] || (res && date === res.date)) return;
       const ex = data.sessions[k] && data.sessions[k][exId];
-      const ws = Object.values(ex || {}).map(s => s && s.weight).filter(Boolean).map(String);
+      const ws = Object.values(ex || {}).filter(s => s && s.done && s.weight).map(s => String(s.weight));   // вписанный, но не сделанный вес - не прошлый
       if (ws.length) byDate[date] = ws;
     });
     const past = Object.keys(byDate).sort().reverse().map(date => pastUnit({ date: date, ws: byDate[date], all: !!allDone[date], mode: modes[date] }));
@@ -3383,13 +3427,13 @@ export default function App() {
                   // день недели стоит прямо на кнопке: отдельная полоса с неделей повторяла то же самое точками
                   const when = weekdaysOf(data.schedule, key, todayKey());
                   return (
-                    <button key={key} aria-pressed={isActive} onClick={() => { setActiveDay(key); setExpandedEx(null); stopTimer(); }}
+                    <button key={key} aria-pressed={isActive} onClick={() => openDay(key)}
                       style={{ minWidth: 92, padding: "9px 12px", borderRadius: 10, border: "1px solid", borderColor: isActive ? day.color : "var(--bd-1a1a22)", background: isActive ? `${day.color}18` : "var(--bg-0f0f12)", cursor: "pointer", transition: "all 0.2s", fontFamily: "inherit", position: "relative" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 11, color: isActive || when.today ? ink(day.color) : "var(--tx-888)", fontWeight: when.today ? 700 : 400, marginBottom: 3 }}>
                         {weekDone((data.history || {})[key], data.schedule, key, todayKey())
                           ? <span role="img" aria-label="Сделано на этой неделе" style={{ color: ink(day.color), flexShrink: 0 }}><LineIcon name="check" size={13} /></span>
                           : <span style={{ width: 7, height: 7, borderRadius: "50%", background: day.color, flexShrink: 0 }} />}
-                        {when.text || day.label}
+                        {when.text || "ВНЕ ПЛАНА"}
                       </div>
                       <div style={{ fontSize: 13, color: isActive ? "var(--tx-fff)" : "var(--tx-888)", fontWeight: 700 }}>{day.name}</div>
                     </button>
@@ -3504,7 +3548,7 @@ export default function App() {
               const bodyOff = folded || skipped || editMode;
               const flip = () => { setFoldEx(prev => ({ ...prev, [foldKey]: !folded })); if (!folded) setExpandedEx(null); };
               const lastMax = exHist.length ? exHist[exHist.length - 1].maxW : 0;
-              const wtHow = wtOf(data, ex.id, ex.name);
+              const wtHow = wtOf({ ...data, dbMode: kpMode(data, sessionKey) }, ex.id, ex.name);   // у правимой записи - её единица
               const note = data.notes && data.notes[ex.id];
               const cardOn = { background: `${w.color}18`, borderColor: `${w.color}70`, color: ink(w.color) };   // открытая кнопка внизу карточки
               // Разминочные подходы: у упражнения, с которого начинается тренировка, и у штанги - пока ни один подход не отмечен
@@ -3989,7 +4033,7 @@ export default function App() {
                         <div style={{ display: "flex", gap: 8, padding: "0 16px 14px", alignItems: "center" }}>
                           {isResuming && (
                             <>
-                              <button onClick={() => { setActiveTab("workout"); setActiveDay(entry.workout); }}
+                              <button onClick={() => { setActiveTab("workout"); openDay(entry.workout); }}
                                 style={{ flex: 1, padding: "11px 12px", borderRadius: 8, border: "1px solid #f7a844", background: "#f7a84418", color: "var(--tx-f7a844)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", minHeight: 44, fontWeight: 700 }}>
                                 ПРОДОЛЖИТЬ
                               </button>
@@ -4526,7 +4570,10 @@ export default function App() {
         const editingId = isEditing ? planScreen.editing : null;
         // Шапка с "Назад" остаётся наверху: списки здесь длинные, из середины было не выйти
         const planHead = { position: "sticky", top: 0, zIndex: 3, display: "flex", alignItems: "center", gap: 12, margin: "0 -20px 12px", padding: "8px 20px", background: "var(--bg-0c0c0f)", boxShadow: "0 -2px 0 var(--bg-0c0c0f)" };
-        const COLORS = ["#ff6b35","#00d4aa","#c084fc","#4488ff","#f7c948","#ff4d88","#44ddaa","#ff8844"];
+        const COLORS = ["#ff6b35","#00d4aa","#c084fc","#4488ff","#f7c948","#ff4d88","#a3e635","#67d0ff"];
+        const COLOR_NAMES = ["оранжевый", "бирюзовый", "сиреневый", "синий", "жёлтый", "розовый", "салатовый", "голубой"];
+        // прежние седьмой и восьмой цвета (почти повторяли первые два) остаются у тренировок, где уже выбраны
+        ["#44ddaa", "#ff8844"].forEach((c, i) => { if (builderColor === c) { COLORS[6 + i] = c; COLOR_NAMES[6 + i] = "прежний"; } });
 
         // Builder screen
         if (planScreen === "builder" || isEditing) {
@@ -4556,7 +4603,7 @@ export default function App() {
                   <div style={{ fontSize: 11, letterSpacing: 1, color: "var(--tx-888)", marginBottom: 8 }}>ЦВЕТ</div>
                   <div style={{ display: "flex", justifyContent: "space-between" }}>
                     {COLORS.map((c, ci) => (
-                      <button key={c} onClick={() => setBuilderColor(c)} aria-label={"Цвет " + (ci + 1)} aria-pressed={builderColor === c}
+                      <button key={c} onClick={() => setBuilderColor(c)} aria-label={"Цвет: " + COLOR_NAMES[ci]} aria-pressed={builderColor === c}
                         style={{ width: 44, height: 44, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", cursor: "pointer" }}>
                         <span style={{ width: 32, height: 32, borderRadius: "50%", background: c, color: "#000", display: "flex", alignItems: "center", justifyContent: "center" }}>{builderColor === c && <LineIcon name="check" size={18} />}</span>
                       </button>
@@ -4572,22 +4619,26 @@ export default function App() {
                       <div key={ex.id} style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--bg-0f0f12)", border: `1px solid ${builderColor}40`, borderRadius: 8, padding: "8px 12px", marginBottom: 6 }}>
                         <div style={{ flex: 1 }}>
                           <div style={{ fontSize: 13, color: "var(--tx-fff)", fontWeight: 600 }}>{ex.name}</div>
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
-                            <input type="number" inputMode="numeric" aria-label="Подходы" onFocus={e => e.target.select()} value={ex.sets} onChange={e => updateBuilderExSets(ex.id, "sets", Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))}
-                              style={{ width: 48, background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 6, padding: "8px 6px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", textAlign: "center" }} />
+                          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                            <input type="number" inputMode="numeric" aria-label="Подходы" onFocus={e => e.target.select()} value={ex.sets}
+                              onChange={e => updateBuilderExSets(ex.id, "sets", e.target.value === "" ? "" : Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))}
+                              onBlur={() => { if (ex.sets === "") updateBuilderExSets(ex.id, "sets", (getAllExercises().find(e => e.id === ex.id) || {}).sets || 3); }}
+                              style={{ width: 48, height: 44, boxSizing: "border-box", background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, padding: "0 4px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", textAlign: "center" }} />
                             <span style={{ fontSize: 12, color: "var(--tx-888)" }}>x</span>
                             <input aria-label="Повторы" value={ex.reps} onChange={e => updateBuilderExSets(ex.id, "reps", e.target.value)}
                               onBlur={() => { if (!String(ex.reps).trim()) updateBuilderExSets(ex.id, "reps", (getAllExercises().find(e => e.id === ex.id) || {}).reps || "8-12"); }}
-                              style={{ width: 64, background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 6, padding: "8px 6px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", textAlign: "center" }} />
-                            <span style={{ fontSize: 12, color: "var(--tx-888)" }}>отдых</span>
-                            <input aria-label="Отдых" value={ex.rest} onChange={e => updateBuilderExSets(ex.id, "rest", e.target.value)}
-                              onBlur={() => updateBuilderExSets(ex.id, "rest", restText(ex.rest))}
-                              style={{ width: 76, background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 6, padding: "8px 6px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", textAlign: "center" }} />
+                              style={{ width: Math.min(150, Math.max(64, String(ex.reps).length * 9 + 12)), height: 44, boxSizing: "border-box", background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, padding: "0 4px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", textAlign: "center" }} />
+                            <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                              <span style={{ fontSize: 12, color: "var(--tx-888)" }}>отдых</span>
+                              <input aria-label="Отдых" value={ex.rest} onChange={e => updateBuilderExSets(ex.id, "rest", e.target.value)}
+                                onBlur={() => updateBuilderExSets(ex.id, "rest", restText(ex.rest))}
+                                style={{ width: 68, height: 44, boxSizing: "border-box", background: "var(--bg-1a1a22)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, padding: "0 4px", color: "var(--tx-fff)", fontSize: 16, fontFamily: "inherit", textAlign: "center" }} />
+                            </span>
                           </div>
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                          <button onClick={() => moveBuilderEx(idx, -1)} aria-label={"Выше: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, color: "var(--tx-999)", cursor: "pointer", padding: 0, opacity: idx === 0 ? 0.35 : 1 }}><LineIcon name="up" size={20} /></button>
-                          <button onClick={() => moveBuilderEx(idx, 1)} aria-label={"Ниже: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, color: "var(--tx-999)", cursor: "pointer", padding: 0, opacity: idx === builderExercises.length - 1 ? 0.35 : 1 }}><LineIcon name="down" size={20} /></button>
+                          <button disabled={idx === 0} onClick={() => moveBuilderEx(idx, -1)} aria-label={"Выше: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, color: "var(--tx-999)", cursor: "pointer", padding: 0, opacity: idx === 0 ? 0.35 : 1 }}><LineIcon name="up" size={20} /></button>
+                          <button disabled={idx === builderExercises.length - 1} onClick={() => moveBuilderEx(idx, 1)} aria-label={"Ниже: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-111)", border: "1px solid var(--bd-2a2a2a)", borderRadius: 8, color: "var(--tx-999)", cursor: "pointer", padding: 0, opacity: idx === builderExercises.length - 1 ? 0.35 : 1 }}><LineIcon name="down" size={20} /></button>
                         </div>
                         <button onClick={() => toggleBuilderExercise(ex)} aria-label={"Убрать: " + ex.name} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", color: "var(--tx-ff5555)", cursor: "pointer", padding: 0, marginRight: -8 }}><LineIcon name="close" size={20} /></button>
                       </div>
@@ -4704,7 +4755,7 @@ export default function App() {
                       <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{day.sub}</div>
                       <div style={{ fontSize: 11, color: "var(--tx-888)", marginTop: 4 }}>{exCount(day.exercises.length)}</div>
                     </div>
-                    <button onClick={() => { setActiveDay(key); setPlanScreen(null); setActiveTab("workout"); }}
+                    <button onClick={() => { openDay(key); setPlanScreen(null); setActiveTab("workout"); }}
                       style={{ padding: "6px 12px", borderRadius: 6, border: `1px solid ${day.color}60`, background: `${day.color}15`, color: ink(day.color), fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
                       ОТКРЫТЬ
                     </button>
@@ -4725,7 +4776,7 @@ export default function App() {
                       <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx-fff)", marginBottom: 3, overflowWrap: "anywhere" }}>{cw.name}</div>
                       <div style={{ fontSize: 11, color: "var(--tx-888)" }}>{exCount(cw.exercises.length)}</div>
                       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                        <button onClick={() => { setActiveDay(id); setPlanScreen(null); setActiveTab("workout"); }}
+                        <button onClick={() => { openDay(id); setPlanScreen(null); setActiveTab("workout"); }}
                           style={{ flex: "1 1 auto", padding: "6px 8px", borderRadius: 6, border: `1px solid ${cw.color}60`, background: `${cw.color}15`, color: ink(cw.color), fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>ОТКРЫТЬ</button>
                         <button onClick={() => startBuilder(id)}
                           style={{ flex: "1 1 auto", padding: "6px 8px", borderRadius: 6, border: "1px solid var(--bd-2a2a2a)", background: "none", color: "var(--tx-999)", fontSize: 11, letterSpacing: 1, cursor: "pointer", fontFamily: "inherit" }}>ИЗМЕНИТЬ</button>
