@@ -1436,11 +1436,8 @@ function mergeBackup(cur, inc) {
     have.forEach(function (e) { seen[e.ts] = true; });
     inc.history[day].forEach(function (e) {
       if (seen[e.ts] || (e.src === "auto" && ended(day, e.date))) return;
-      // автозапись за день одна: её же более раннее или позднее сохранение. Остаётся та, где отмечено больше
-      const twin = e.src === "auto" ? kpIndex(have, e.date) : -1;
-      if (twin >= 0 && (have[twin].done || 0) >= (e.done || 0)) return;
-      seen[e.ts] = true;
-      if (twin >= 0) have[twin] = e; else { have.push(e); added++; }
+      if (kpTake(out, have, day, e, inc) === false) return;      // автозапись за день одна, и здешняя полнее
+      seen[e.ts] = true; have.push(e); added++;
     });
     have.sort(function (a, b) { return b.ts - a.ts; });
     if (have.length) out.history[day] = have.slice(0, HISTORY_LIMIT);

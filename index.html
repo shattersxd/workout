@@ -219,7 +219,7 @@ function onDocumentParsed(fn) {
 // localStorage не теряются). Не перезагружаем посреди сегодняшней тренировки (после перезагрузки открылся
 // бы день по расписанию), во время отдыха и с открытой клавиатурой - тогда при следующем возврате.
 // APP_BUILD и version.txt проставляет scripts/build.py; ключи у беты свои (build.py).
-var APP_BUILD = '6e893e8f0e09';
+var APP_BUILD = 'b6552e5ffe75';
 var UPDATE_DATA_KEY = 'ppl_tracker_v4';
 var UPDATE_TIMER_KEY = 'sila_timer';
 var UPDATE_EVERY_MS = 60000;
@@ -1764,11 +1764,8 @@ function mergeBackup(cur, inc) {
     have.forEach(function (e) { seen[e.ts] = true; });
     inc.history[day].forEach(function (e) {
       if (seen[e.ts] || (e.src === "auto" && ended(day, e.date))) return;
-      // автозапись за день одна: её же более раннее или позднее сохранение. Остаётся та, где отмечено больше
-      const twin = e.src === "auto" ? kpIndex(have, e.date) : -1;
-      if (twin >= 0 && (have[twin].done || 0) >= (e.done || 0)) return;
-      seen[e.ts] = true;
-      if (twin >= 0) have[twin] = e; else { have.push(e); added++; }
+      if (kpTake(out, have, day, e, inc) === false) return;      // автозапись за день одна, и здешняя полнее
+      seen[e.ts] = true; have.push(e); added++;
     });
     have.sort(function (a, b) { return b.ts - a.ts; });
     if (have.length) out.history[day] = have.slice(0, HISTORY_LIMIT);
@@ -2362,7 +2359,15 @@ function kpResume(data, entry, today) {
   if (kpToday(base, entry, today)) {
     return Object.assign({}, base, { resuming: null });      // это сегодняшняя тренировка: она просто продолжается
   }
-  if (!(entry.detail || []).length) return Object.assign({}, kpBare(base, entry, key), { resuming: mark });
+  if (!(entry.detail || []).length) {
+    let out = kpBare(base, entry, key);
+    // самой тренировки уже нет: список - только то, что было сделано, а не чужой план (dayBase)
+    if (!PROGRAM[entry.workout] && !lvGet(base, "customWorkouts", entry.workout, null)) {
+      mark.list = lvGet(out, "addedEx", key, []).map(function (e) { return Object.assign({}, e, { _added: false }); });
+      out = lvPut(out, "addedEx", key, null);
+    }
+    return Object.assign({}, out, { resuming: mark });
+  }
   const list = kpList(entry);
   const sess = {}, sets = {}, swaps = {};
   (entry.detail || []).forEach(function (d) {
@@ -2433,7 +2438,11 @@ function kpReplan(data, key, was, now) {
   dup.forEach(function (slot) { delete plan[slot]; });
   if (dup.length) data = lvPut(data, "planSwaps", day, Object.keys(plan).length ? plan : null);
   const res = kpRes(data, key);
-  if (res && !res.own) return data;       // на экране старая запись, а не эта тренировка
+  if (res && !res.own) {      // на экране старая запись; тренировка отложена в snap, под новый план подгоняется она
+    if (!res.snap) return data;
+    const held = kpReplan(Object.assign({}, lvRestore(data, res.snap), { resuming: null }), key, was, now);
+    return Object.assign({}, data, { resuming: Object.assign({}, res, { snap: lvSnapshot(held, key) }) });
+  }
   const swaps = Object.assign({}, lvGet(data, "swaps", key, {})), twice = Object.keys(swaps).filter(function (slot) { return swaps[slot] !== slot && inPlan(swaps[slot]); });
   twice.forEach(function (slot) { delete swaps[slot]; });
   if (twice.length) data = lvPut(data, "swaps", key, Object.keys(swaps).length ? swaps : null);
@@ -2458,12 +2467,36 @@ function kpReplan(data, key, was, now) {
   return lvPut(lvPut(data, "customSets", key, sets), "addedEx", key, added.length ? added : null);
 }
 
-// Есть ли всё сделанное в автозаписи (a) и в завершённой позже записи (b): тогда это одна тренировка
-function kpInside(a, b) {
-  return b.src !== "auto" && b.date === a.date && b.ts > a.ts && (a.detail || []).every(function (d) {
+// Есть ли в записи b все сделанные подходы: detail - упражнения другой записи; sess - сессия
+function kpHolds(detail, b) {
+  return (detail || []).every(function (d) {
     const same = (b.detail || []).filter(function (x) { return x.id === d.id; })[0];
-    return (d.sets || []).every(function (s, i) { const t = same && (same.sets || [])[i]; return !s.done || !!(t && t.done && String(t.w || "") === String(s.w || "")); });
+    return (d.sets || []).every(function (s, i) { const t = same && (same.sets || [])[i]; return !s || !s.done || !!(t && t.done && String(t.w || "") === String(s.w || "")); });
   });
+}
+function kpSessIn(sess, b) {
+  return kpHolds(Object.keys(sess || {}).map(function (id) {
+    const sets = [];
+    Object.keys(sess[id] || {}).forEach(function (i) { const s = sess[id][i]; if (s) sets[Number(i)] = { w: s.weight, done: !!s.done }; });
+    return { id: id, sets: sets };
+  }), b);
+}
+// Автозапись (a) и завершённая позже (b) с теми же подходами - одна тренировка
+function kpInside(a, b) { return b.src !== "auto" && b.date === a.date && b.ts > a.ts && kpHolds(a.detail, b); }
+
+// Загрузка копии: запись e из файла - более полное сохранение тренировки, которая здесь осталась незаконченной. Тогда её
+// автозапись и подходы заменяются (out меняется на месте). Есть здесь хоть один подход, которого в e нет, - ничего не трогаем.
+// null - такой тренировки здесь нет, true - заменена, false - здешняя полнее
+function kpTake(out, have, day, e, inc) {
+  const key = e.date + "_" + day, at = kpIndex(have, e.date), sess = lvGet(out, "sessions", key, null), auto = e.src === "auto";
+  if (out.resuming && out.resuming.key === key) return at >= 0 && auto ? false : null;
+  if (at < 0 && (!sess || auto)) return null;
+  const free = !sess || (kpSessIn(sess, e) && (!auto || !!lvGet(inc, "sessions", key, null)));
+  if (auto && !(free && (e.done || 0) > (have[at].done || 0))) return false;
+  if (!auto && !(free && (e.detail || []).length && (at < 0 || kpInside(have[at], e)))) return null;
+  if (at >= 0) have.splice(at, 1);
+  LV_PARTS.concat(["started"]).forEach(function (b) { if (out[b] && out[b][key] !== undefined) delete out[b][key]; });
+  return true;
 }
 
 // Отменить правку: запись и сегодняшняя тренировка - как были. own - это сама сегодняшняя тренировка, отменять в ней

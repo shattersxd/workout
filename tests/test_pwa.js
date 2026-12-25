@@ -713,6 +713,11 @@ test('No non-ASCII (non-Cyrillic) chars in JS string literals (Babel iOS crash)'
 // Сохранность записей (src/features/keep.jsx) - нужна и старым секциям
 const kpSrc = fs.readFileSync(path.join(ROOT, 'src', 'features', 'keep.jsx'), 'utf8').replace(/\r\n/g, '\n');
 const kpNames = [...kpSrc.matchAll(/^function (\w+)/gm)].map(m => m[1]);
+// Для загрузки копии хватает kp* и чистой части liveedit.jsx: программы и замены ей не нужны
+function kpLite() {
+  const lv = fs.readFileSync(path.join(ROOT, 'src', 'features', 'liveedit.jsx'), 'utf8').replace(/\r\n/g, '\n').split('// ---- Интерфейс ----')[0];
+  return new Function('PROGRAM', 'ALTERNATIVES', lv + '\n' + kpSrc + '; return { kpDrop, kpTake };')({}, {});
+}
 // Прошлые веса из другой тренировки (src/features/past.jsx) - нужны и подсказкам, и модулю повторов беты
 const pwSrc = fs.readFileSync(path.join(ROOT, 'src', 'features', 'past.jsx'), 'utf8').replace(/\r\n/g, '\n');
 // Какие упражнения делают без отягощения: нужно и past.jsx, и toggleDone
@@ -2566,7 +2571,7 @@ test('Marking an empty set takes the suggestion; with no suggestion it still ask
 function loadBackupFns() {
   const from = src.indexOf('const BACKUP_APP');
   const body = src.slice(from, src.indexOf('export default function App'));
-  return new Function('HISTORY_LIMIT', body + '; return { buildBackup, parseBackup, mergeBackup, backupDue, backupAgeDays };')(200);
+  return new Function('HISTORY_LIMIT', 'kp', 'const { kpDrop, kpTake } = kp;' + body + '; return { buildBackup, parseBackup, mergeBackup, backupDue, backupAgeDays };')(200, kpLite());
 }
 const emptyData = () => ({ sessions: {}, history: {}, swaps: {}, skipped: {}, customWorkouts: {}, customSets: {}, addedEx: {}, resuming: null, dbMode: 'single', trash: [], schedule: ['push', null, 'pull', null, 'legs', null, null] });
 
@@ -4114,7 +4119,7 @@ test('Copy from production only reads it and merges additively', () => {
   assert(r.error && !r.data, 'broken production data -> a message, not a crash');
 
   // слияние в пустую бету копирует историю, и повторное нажатие ничего не дублирует
-  const { mergeBackup, parseBackup } = new Function('HISTORY_LIMIT', prodBody + '; return { mergeBackup, parseBackup };')(200);
+  const { mergeBackup, parseBackup } = new Function('HISTORY_LIMIT', 'kp', 'const { kpDrop, kpTake } = kp;' + prodBody + '; return { mergeBackup, parseBackup };')(200, kpLite());
   const empty = { sessions: {}, history: {}, swaps: {}, skipped: {}, customWorkouts: {}, customSets: {}, addedEx: {}, resuming: null, dbMode: 'single', trash: [], schedule: [null, null, null, null, null, null, null] };
   const once = mergeBackup(empty, parseBackup(JSON.stringify(prodData)).data);
   assert(once.added === 2, 'first copy adds 2, got ' + once.added);
@@ -4128,8 +4133,8 @@ test('Moving data into the test app by file (home-screen apps on iPhone do not s
   const prodBody = src.slice(from, src.indexOf('export default function App', from));
   const betaBody = betaSrc.slice(betaSrc.indexOf('const PROD_STORAGE_KEY'), betaSrc.indexOf('function BetaSection'));
   let pruned = 0;
-  const f = new Function('localStorage', 'HISTORY_LIMIT', 'pruneOldKeys', prodBody + betaBody + '; return { betaMergeFile, readProdBackup, buildBackup };')(
-    { getItem: () => null }, 200, d => { pruned++; return d; });
+  const f = new Function('localStorage', 'HISTORY_LIMIT', 'pruneOldKeys', 'kp', 'const { kpDrop, kpTake } = kp;' + prodBody + betaBody + '; return { betaMergeFile, readProdBackup, buildBackup };')(
+    { getItem: () => null }, 200, d => { pruned++; return d; }, kpLite());
   const empty = () => ({ sessions: {}, history: {}, swaps: {}, skipped: {}, customWorkouts: {}, customSets: {}, addedEx: {}, resuming: null, dbMode: 'single', trash: [], schedule: [null, null, null, null, null, null, null] });
   const prod = empty();
   prod.history.push = [{ date: '2026-09-25', ts: 20, workout: 'push' }, { date: '2026-09-18', ts: 10, workout: 'push' }];
@@ -9394,6 +9399,36 @@ test('Third audit: the builder and the deletion in the middle of an own workout 
   assert(q.a.getExSets(X.id) === 4 && q.a.getDayProgress().done === 10, 'the fourth set is still there: ' + q.a.getDayProgress().done);
   const d = start(); d.act(a => a.deleteCustomWorkout('custom_1')); d.hide(); d.sleep(24 * 60); d.show(); d.go(1);
   assert(d.saved().history.custom_1.length === 1 && d.saved().history.custom_1[0].name === 'МОЯ' && d.saved().history.custom_1[0].done === 6, 'the workout is deleted, what was done is in the journal');
+});
+
+test('Fourth audit: an old record of a deleted workout is only what was done in it', () => {
+  const P = loadExercises(2).PROGRAM, ids = [P.push.exercises[0].id, P.legs.exercises[0].id, P.pull.exercises[0].id], two = { 0: { weight: '80', done: true }, 1: { weight: '80', done: true } }, sess = {}; ids.forEach(id => { sess[id] = two; });
+  const S = runSeed(); S.data.history = { custom_9: [{ date: '2026-12-07', ts: 5, workout: 'custom_9', name: 'СТАРАЯ', done: 6, total: 6 }] }; S.data.sessions = { '2026-12-07_custom_9': sess };
+  const r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }); r.act(a => a.resumeSession(S.data.history.custom_9[0]));
+  assert(r.a.getSessionExercises().map(e => e.id).sort().join() === ids.slice().sort().join() && r.a.getDayProgress().done === 6 && r.a.getDayProgress().total === 6, 'no foreign plan: ' + r.a.getSessionExercises().map(e => e.id).join());
+  r.act(a => a.finishWorkout()); const e = r.saved().history.custom_9[0]; assert(e.done === 6 && e.detail.length === 3 && !e.detail.some(d => d.added), JSON.stringify([e.done, e.detail.length]));
+});
+
+test('Fourth audit: the plan changed while an old record is corrected does not touch the workout put aside', () => {
+  const S = runSeed(), own = loadExercises(2).PROGRAM.push.exercises.slice(0, 4).map(e => Object.assign({}, e, { sets: 2 })); S.data.customWorkouts = { custom_1: { label: 'СВОЙ', name: 'МОЯ', sub: '', color: '#4488ff', exercises: own, isCustom: true } };
+  S.data.history.custom_1 = [S.rec('2026-12-15', 50, 5, { workout: 'custom_1', name: 'МОЯ' })];
+  ['cancelResume', 'finishWorkout'].forEach(end => {
+    const r = runApp({ at: '2026-12-21T18:00:00', store: runStore(S.data) }); r.act(a => a.openDay('custom_1')); own.slice(0, 3).forEach(e => auEx(r, e, 50));
+    r.act(a => a.resumeSession(S.data.history.custom_1[0])); r.act(a => a.startBuilder('custom_1')); r.act(a => a.toggleBuilderExercise(own[0])); r.act(a => a.saveBuilder('custom_1'));
+    assert(r.a.getSessionExercises().length === 3 && r.a.getDayProgress().done === 6, 'the record itself is as it was'); r.act(a => a[end]()); r.hide();
+    assert(r.a.getDayProgress().done === 6 && r.saved().history.custom_1.find(e => e.date === '2026-12-21').done === 6, end + ': ' + r.a.getDayProgress().done);
+  });
+});
+
+test('Fourth audit: a copy made after the workout replaces the unfinished one, sets of this phone are never lost', () => {
+  const file = r => ({ text: JSON.stringify({ history: r.a.data.history, sessions: r.a.data.sessions }) }), list = x => x.saved().history.push.map(e => e.done + e.src).join(), K = '2026-12-21_push';
+  const r = runApp({ at: '2026-12-21T18:00:00' }), L = r.a.getSessionExercises(); auEx(r, L[0], 50); const start = file(r); auEx(r, L[1], 50); auEx(r, L[2], 50); r.hide(); r.show(); const mid = file(r), n = r.a.getDayProgress().done;
+  r.go(5); auSet(r, L[3], 0, 50); r.hide(); r.show(); const later = file(r); r.go(1); r.act(a => a.finishWorkout()); const end = file(r);
+  const x = runApp({ at: '2026-12-22T18:00:00' }); [mid, end, mid, end].forEach(f => x.act(a => a.importBackup(f))); assert(list(x) === (n + 1) + 'manual' && !x.saved().sessions[K], 'first the older one: ' + list(x));
+  const y = runApp({ at: '2026-12-21T20:00:00' }); y.act(a => a.importBackup(start)); y.act(a => a.importBackup(end)); assert(list(y) === (n + 1) + 'manual' && !y.saved().sessions[K] && y.a.doneToday, 'and before the first record');
+  const z = runApp({ at: '2026-12-21T20:00:00' }); z.act(a => a.importBackup(mid)); z.act(a => a.importBackup(later)); z.hide(); z.show(); assert(list(z) === (n + 1) + 'auto' && z.a.getDayProgress().done === n + 1, 'the same workout, more of it: ' + list(z) + ' ' + z.a.getDayProgress().done);
+  const q = runApp({ at: '2026-12-21T20:00:00' }); L.slice(1, 4).forEach(e => auEx(q, e, 70)); q.hide(); q.show(); const mine = q.a.getDayProgress().done, was = JSON.stringify(q.saved().sessions[K]); q.act(a => a.importBackup(later)); q.act(a => a.importBackup(end));
+  assert(JSON.stringify(q.saved().sessions[K]) === was && q.saved().history.push.some(e => e.src === 'auto' && e.done === mine) && q.saved().history.push.some(e => e.src === 'manual'), 'another workout of this phone stays: ' + list(q));
 });
 
 test('Colours: every program day and every colour of the picker is its own', () => {
